@@ -1,0 +1,1 @@
+SD124-DC pass: 4 docs, prose/citations only, no code/version/frozen edits; verified foreverdb.py:36-45/48-53/451/472, wow-new-addon.md:228/266, LibKa0s v1.124.0 = 107 .lua + media sounds/waypoint, specs' max std cite v2.124.0 (agent-review.md:574); gate re-run: 9 unit-test files 205/205 OK, check_overlays OK: 14 overlays, 3 JSON manifests parse; LF, 0 CR
