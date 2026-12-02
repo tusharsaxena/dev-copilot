@@ -14,8 +14,8 @@ Engineer context for **this** repository, and the hub of its doc set (`documenta
 ## Overview
 
 A **Claude Code plugin**: Markdown command, agent and overlay specs, a stdlib-only Python profile
-detector, overlay checker, CurseForge journal fetcher, roster Clients reader and per-slot Interface
-rewriter, two hooks (line endings and bounded runs) with the bounded runner they
+detector, overlay checker, CurseForge journal fetcher, roster Clients reader, per-slot Interface
+rewriter and ForeverDB evidence helper, two hooks (line endings and bounded runs) with the bounded runner they
 point at, and two JSON manifests. There is no compiled code and no package manifest. The root
 `CLAUDE.md` is the full agent brief (purpose, repo profiles, the overlay contract, conventions and
 footguns); `README.md` is the user-facing description of every command; `DEPENDENCIES.md` is the
