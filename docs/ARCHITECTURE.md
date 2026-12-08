@@ -31,9 +31,9 @@ command Reads at run time from the detector's `root`.
 **One plugin, two profiles.** Every command first runs `dev-copilot-profile` to classify the repo it is
 in. In a `generic` repo it follows its base spec and never reads WoW text; in a `wow` repo (a Ka0s
 addon, `LibKa0s`, `WowAddonStandards`, or a tooling repo such as this one, which opts in through its
-`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Ten of the eleven
+`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Eleven of the twelve
 `wow-*` commands refuse in a generic repo; `wow-new-addon` never refuses, because the addon it
-scaffolds does not exist yet. Six of the WoW commands and the WoW review fetch the living
+scaffolds does not exist yet. Seven of the WoW commands and the WoW review fetch the living
 Ka0s WoW Addon Standard over HTTPS at run time, so the standard can change without a plugin release.
 
 ## Module Map
@@ -89,17 +89,17 @@ which are **addressed by name or path** and therefore breaking to rename.
   `roster_clients.py` "from the plugin root" (it finds the roster from the working directory),
   and the line-ending stray count (`wow-revendor-standards`, and the identical copy in
   `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name.
-- `commands/*.md` — **26** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
+- `commands/*.md` — **27** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
   of the same name:
   - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
     `execution-status`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
     `issue-fetch-all`, `issue-summary`, `validate-seeds`. Generic core; WoW behavior in an overlay.
-  - **11 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
-    `wow-perf-analysis`, `wow-settings-rework`, `wow-revendor-libka0s`, `wow-revendor-standards`, `wow-harvest-standards`,
+  - **12 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
+    `wow-perf-analysis`, `wow-settings-rework`, `wow-test-sim-mode-data`, `wow-revendor-libka0s`, `wow-revendor-standards`, `wow-harvest-standards`,
     `wow-standards-audit`, `wow-curseforge-releases`, `wow-curseforge-comments`. Each opens with a guard step (a refusal, or for
     `wow-new-addon` a nesting check); no overlay.
   - Two are thin **wrappers that dispatch to a subagent**: `review` → `dev-copilot:review`,
-    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other twenty-four act directly.
+    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other twenty-five act directly.
 - `agents/*.md` — **2** subagent specs: `review` (generic principal-level review → `reviews/<date>/`;
   in a WoW repo, via its overlay, the WoW review → `docs/reviews/<date>/` with `03_SMOKE_TESTS.md`;
   fetches the standard only to keep its own remediation compliant, and does **not** audit) and
@@ -199,7 +199,7 @@ a breaking change (a major version bump), not a refactor:
   verifies markers, sections and the Step 0 block, not that every WoW instruction survived; that walk
   is a human or agent reading `4914203^2:commands/<x>.md` section by section.
 - **The runtime-fetch commands need network and a reachable standard.** `wow-standards-audit`,
-  `wow-new-addon`, `wow-revendor-standards` and `wow-settings-rework` hard-stop without it; `review` degrades and says so.
+  `wow-new-addon`, `wow-revendor-standards`, `wow-settings-rework` and `wow-test-sim-mode-data` hard-stop without it; `review` degrades and says so.
   The `issue-*` family stops without an authenticated `gh`.
 - **The CurseForge comments come from an undocumented endpoint.** It is the site's own call, not part
   of the Core API, so it can change without notice. The fetcher reports a shape change per addon and
@@ -217,7 +217,7 @@ tree of executable specs, or a single row for a frozen store.
 | `DEPENDENCIES.md` | The toolchain contract (`documentation-§7`, read per `documentation-§8`) |
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
-| `commands/*.md` (26 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `commands/*.md` (27 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (14 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
 | `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file |
