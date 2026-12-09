@@ -358,7 +358,9 @@ Show the discovery list with it. The options:
 - **Refreshed:** proceed. The owner confirms or names the commits that refreshed the data; offer the
   ones since `<since>` that touched the listed files.
 - **Stale, stop now:** stop here and modify nothing. Print the files to refresh, then
-  `Nothing was modified; refresh, then re-run /dev-copilot:bump-version`.
+  `Nothing was modified; refresh, then re-run /dev-copilot:bump-version`. Name
+  `/dev-copilot:wow-test-sim-mode-data` as the command that inventories the gaps and refreshes the data;
+  this step only asks, and never runs that inventory itself.
 - **Release anyway (Deferred):** proceed. Ask for the reason and an optional issue number.
 - **Not applicable:** offered only when discovery found nothing, and taken only after the owner
   confirms the addon has no positionable display and no simulator. If the owner does not confirm, they
