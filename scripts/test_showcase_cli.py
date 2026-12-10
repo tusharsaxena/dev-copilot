@@ -163,6 +163,71 @@ class ScopeCli(unittest.TestCase):
             self.assertEqual(code, 2)
 
 
+class CfSeedCli(unittest.TestCase):
+    """`cf-seed` turns a live read into a docs/curseforge.json (SS-09: the spec's seeding step)."""
+
+    LIVE = {"name": "Thing (Retail)", "mainCategory": "Combat", "additionalCategories": ["Buffs & Debuffs"],
+            "allowComments": True, "unlisted": False, "wiki": "",
+            "socials": [{"type": "GitHub", "url": "https://github.com/o/Thing"},
+                        {"type": "Discord", "url": "https://discord.gg/x"}],
+            "relations": [], "categoryList": ["Combat", "Buffs & Debuffs"]}
+
+    def setup_repo(self, tmp, live=None):
+        d = os.path.join(tmp, "Thing")
+        os.makedirs(os.path.join(d, "libs", "AceAddon-3.0"))
+        os.makedirs(os.path.join(d, "libs", "LibStub"))
+        make_repo(d)
+        write(os.path.join(d, "Thing.toc"),
+              TOC + "## Dependencies: Ace3, LibStub\n## OptionalDeps: EllesmereUI\n")
+        os.makedirs(os.path.join(d, "media", "logos"))
+        with open(os.path.join(d, "media", "logos", "thing.logo.png"), "wb") as f:
+            f.write(b"logo-bytes")
+        git(d, "add", ".")
+        git(d, "commit", "-q", "-m", "init")
+        path = os.path.join(tmp, "live.json")
+        write(path, json.dumps(live or self.LIVE))
+        return d, path
+
+    def test_seed_prints_without_writing(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp)
+            code, out = run(["cf-seed", d, live])
+            self.assertEqual(code, 0, out)
+            cf = out["curseforge"]
+            self.assertEqual(cf["categories"], {"main": "Combat", "additional": ["Buffs & Debuffs"]})
+            self.assertEqual(cf["socials"], [{"type": "Discord", "url": "https://discord.gg/x"}])
+            self.assertEqual(cf["logo"]["sha256"], hashlib.sha256(b"logo-bytes").hexdigest())
+            self.assertEqual(out["suggestedRelations"],
+                             [{"project": "EllesmereUI", "type": "Optional Dependency"}])
+            self.assertEqual(out["errors"], [])
+            self.assertFalse(out["written"])
+            self.assertFalse(os.path.exists(os.path.join(d, "docs", "curseforge.json")))
+
+    def test_seed_write_refuses_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp)
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 0, out)
+            self.assertTrue(out["written"])
+            with open(os.path.join(d, "docs", "curseforge.json"), "rb") as f:
+                raw = f.read()
+            self.assertNotIn(b"\r", raw)
+            self.assertTrue(raw.endswith(b"\n"))
+            self.assertEqual(json.loads(raw)["schemaVersion"], 1)
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 2)
+            self.assertIn("already exists", out["errors"][0])
+
+    def test_seed_refuses_unknown_category(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp, dict(self.LIVE, mainCategory="Nope"))
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 2)
+            self.assertTrue(any("Nope" in e for e in out["errors"]), out)
+            self.assertFalse(os.path.exists(os.path.join(d, "docs", "curseforge.json")))
+
+
 class VenvCli(unittest.TestCase):
     def test_venv_ensure_without_yes_exits_3(self):
         with tempfile.TemporaryDirectory() as home:

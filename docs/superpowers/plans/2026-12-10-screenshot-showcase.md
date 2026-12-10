@@ -271,3 +271,5 @@ check/apply) runs after merge, per the owner rulings above.
 ## Execution notes
 
 (append-only)
+
+- SS-09: added `ka0s-showcase cf-seed <repo> <live.json> [--write]` (cli.py + 3 CLI tests) so the spec seeds `docs/curseforge.json` through `cfproject.seed_from_live`/`seed_relations` instead of hand-written JSON; SS-12 docs should list it with the other subcommands.

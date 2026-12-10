@@ -235,6 +235,29 @@ class RosterHelperCwd(unittest.TestCase):
                 self.assertNotIn("run from the plugin root", text)
 
 
+class CurseForgeProjectSpec(unittest.TestCase):
+    """wow-update-curseforge-project (SS-09): the showcase spec references its `## Description sync`
+    by heading, and every `ka0s-showcase` subcommand it names must exist in the CLI."""
+
+    SPEC = "commands/wow-update-curseforge-project.md"
+
+    def test_description_sync_heading(self):
+        lines = read(self.SPEC).splitlines()
+        self.assertEqual(lines.count("## Description sync"), 1)
+
+    def test_named_subcommands_exist(self):
+        sys.path.insert(0, HERE)
+        from showcase import cli
+        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure"}
+        named = set(re.findall(r"ka0s-showcase ([a-z][a-z-]*)", read(self.SPEC)))
+        self.assertTrue(named)
+        self.assertEqual(sorted(named - known), [])
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [--logo] [commit]\n",
+                      read(self.SPEC))
+
+
 if __name__ == "__main__":
     if not shutil.which("sh"):
         sys.exit("sh not found")

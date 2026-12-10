@@ -17,6 +17,9 @@ Every subcommand prints one JSON object on stdout. Exit codes:
   staleness <repo>                           UI commits since the capture commit
   cf-desired <repo>                          the CurseForge project fields the repo wants
   cf-diff <repo> <live.json>                 those fields against a live read
+  cf-seed <repo> <live.json> [--write]       a docs/curseforge.json seeded from a live read, plus
+                                             relations suggested by the TOC; --write creates the file
+                                             (refused when it already exists)
   venv-status                                what the render venv holds
   venv-ensure [--yes]                        create / complete the render venv
   crop|render|gif|social <repo>              render steps; re-exec under the venv's Python
@@ -265,6 +268,37 @@ def cmd_cf_diff(args):
     return EXIT_OK, {"ok": True, "rows": rows}
 
 
+def cmd_cf_seed(args):
+    cfproject = _cfproject()
+    repo_dir = _repo_path(args.repo)
+    try:
+        with open(args.live, encoding="utf-8") as f:
+            live = json.load(f)
+    except (OSError, ValueError) as e:
+        raise CliError("cannot read %s: %s" % (args.live, e))
+    if not isinstance(live, dict):
+        raise CliError("%s must hold a JSON object" % args.live)
+    path = os.path.join(repo_dir, CF_JSON)
+    if args.write and os.path.exists(path):
+        raise CliError("%s already exists; seeding never overwrites it" % path, path=path)
+    seed = cfproject.seed_from_live(live, cfproject.logo_sha(repo_dir))
+    errors = cfproject.validate_cfjson(seed, live.get("categoryList") or None)
+    toc = _toc_name(repo_dir)
+    fields = repo.toc_fields(repo.read_at(repo_dir, toc) or "") if toc else {}
+    have = {str(r.get("project", "")).lower() for r in seed.get("relations", [])}
+    suggested = [r for r in cfproject.seed_relations(fields, repo.vendored_libs(repo_dir))
+                 if r["project"].lower() not in have]
+    written = False
+    if args.write and not errors:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(seed, indent=2, ensure_ascii=False) + "\n")
+        written = True
+    return (EXIT_ERR if errors else EXIT_OK), {
+        "ok": not errors, "path": path, "written": written, "curseforge": seed,
+        "suggestedRelations": suggested, "errors": errors}
+
+
 def cmd_venv_status(args):
     st = venvboot.status()
     return EXIT_OK, dict(st, ready=venvboot.ready(st))
@@ -313,6 +347,10 @@ def _parser():
     s = sub.add_parser("cf-diff")
     s.add_argument("repo")
     s.add_argument("live")
+    s = sub.add_parser("cf-seed")
+    s.add_argument("repo")
+    s.add_argument("live")
+    s.add_argument("--write", action="store_true")
     sub.add_parser("venv-status")
     sub.add_parser("venv-ensure").add_argument("--yes", action="store_true")
     return p
@@ -322,6 +360,7 @@ COMMANDS = {
     "scope": cmd_scope, "validate": cmd_validate, "match": cmd_match,
     "readme-screenshots": cmd_readme_screenshots, "describe": cmd_describe,
     "staleness": cmd_staleness, "cf-desired": cmd_cf_desired, "cf-diff": cmd_cf_diff,
+    "cf-seed": cmd_cf_seed,
     "venv-status": cmd_venv_status,
 }
 
