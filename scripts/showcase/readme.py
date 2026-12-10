@@ -1,0 +1,197 @@
+"""README transforms for the showcase and CurseForge project commands (stdlib only).
+
+`rewrite_screenshots` replaces the image and caption pairs of a README's `## Screenshots` section
+with the published gallery, keeping every other line of the section after the new block, and
+inserts the section before the first `## ` heading when the README has none.
+
+`absolutize_links` is the README -> CurseForge description transform: every relative link becomes
+`https://github.com/<owner>/<repo>/blob/<branch>/<path>` and every relative image
+`https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`. Absolute URLs, pure anchors
+and code (fenced blocks and inline spans) are left alone; anchors and queries on rewritten links
+are kept.
+
+Both functions keep the input's line endings (LF or CRLF).
+"""
+
+import posixpath
+import re
+from dataclasses import dataclass
+from urllib.parse import quote
+
+
+@dataclass
+class ScreenshotItem:
+    caption: str
+    url: str
+    alt: str
+
+
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_H2 = re.compile(r"^##(?!#)\s")
+_SCREENSHOTS = re.compile(r"^##\s+screenshots\s*#*\s*$", re.IGNORECASE)
+_CAPTION = re.compile(r"^\s*(\*\*_.+_\*\*|_\*\*.+\*\*_|\*\*.+\*\*)\s*$")
+_MD_IMAGE = r"\[?!\[[^\]]*\]\([^)]*\)(?:\]\([^)]*\))?"
+_IMAGE_LINE = re.compile(r"^\s*(?:(?:" + _MD_IMAGE + r"|<img\b[^>]*>)\s*)+$", re.IGNORECASE)
+
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+_LINK_TARGET = re.compile(
+    r"\]\(\s*(<[^>\n]*>|[^\s)]+)((?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?\s*)\)"
+)
+_REF_DEF = re.compile(r"^( {0,3}\[[^\]]+\]:[ \t]*)(<[^>\n]*>|\S+)")
+_HTML_ATTR = re.compile(r"\b(src|href)(\s*=\s*)([\"'])(.*?)\3", re.IGNORECASE)
+_INLINE_CODE = re.compile(r"(`+[^`\n]*?`+)")
+_IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico")
+
+
+def _split_eol(text):
+    """(text with LF endings, the newline to restore)."""
+    if "\r\n" in text:
+        return text.replace("\r\n", "\n"), "\r\n"
+    return text, "\n"
+
+
+def _code_mask(lines):
+    """Per line: True when it is a fence line or inside a fenced code block."""
+    mask, fence = [], None
+    for line in lines:
+        m = _FENCE.match(line)
+        if fence is None and m:
+            fence = m.group(1)[0]
+            mask.append(True)
+        elif fence is not None:
+            mask.append(True)
+            if m and m.group(1)[0] == fence:
+                fence = None
+        else:
+            mask.append(False)
+    return mask
+
+
+def _render(items):
+    out = []
+    for it in items:
+        out += ["**_%s_**" % it.caption, "", "![%s](%s)" % (it.alt, it.url), ""]
+    return out
+
+
+def _collapse(lines):
+    """Drop leading/trailing blank lines and squeeze runs of blanks to one."""
+    out = []
+    for line in lines:
+        if not line.strip() and (not out or not out[-1].strip()):
+            continue
+        out.append(line)
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def rewrite_screenshots(readme, items):
+    """The README with its `## Screenshots` section rebuilt from items (see module doc)."""
+    text, eol = _split_eol(readme)
+    lines = text.split("\n")
+    mask = _code_mask(lines)
+    heads = [i for i, line in enumerate(lines) if not mask[i] and _H2.match(line)]
+    start = next((i for i in heads if _SCREENSHOTS.match(lines[i])), None)
+    block = _render(items)
+
+    if start is None:
+        if heads:
+            at = heads[0]
+            new = lines[:at] + ["## Screenshots", ""] + block + lines[at:]
+        else:
+            head = _collapse(lines)
+            new = head + ["", "## Screenshots", ""] + block[:-1] + [""]
+        return eol.join(new)
+
+    end = next((i for i in heads if i > start), len(lines))
+    body = lines[start + 1:end]
+    body_mask = mask[start + 1:end]
+    kept = _collapse([
+        line for line, code in zip(body, body_mask)
+        if code or not (_CAPTION.match(line) or _IMAGE_LINE.match(line))
+    ])
+    section = [lines[start], ""] + block + kept
+    if end < len(lines):
+        section = _collapse(section) + [""]
+        new = lines[:start] + section + lines[end:]
+    else:
+        new = lines[:start] + _collapse(section) + [""]
+    return eol.join(new)
+
+
+def _absolute(target, image, base_blob, base_raw):
+    """The absolute URL for a relative target, or None to leave it as written."""
+    t = target[1:-1].strip() if target.startswith("<") and target.endswith(">") else target
+    if not t or t.startswith(("#", "//")) or _SCHEME.match(t):
+        return None
+    path, anchor = (t.split("#", 1) + [None])[:2]
+    query = None
+    if "?" in path:
+        path, query = path.split("?", 1)
+    path = path.lstrip("/")
+    if not path:
+        return None
+    path = posixpath.normpath(path)
+    if path == "." or path.startswith("../") or path == "..":
+        return None
+    url = (base_raw if image else base_blob) + quote(path, safe="/-._~!$&'*+,;=:@%")
+    if query is not None:
+        url += "?" + query
+    if anchor is not None:
+        url += "#" + anchor
+    return url
+
+
+def _is_image_bracket(s, close):
+    """True when the bracket group ending at s[close] == ']' opens with '!['."""
+    depth = 0
+    for i in range(close - 1, -1, -1):
+        c = s[i]
+        if c == "]":
+            depth += 1
+        elif c == "[":
+            if depth == 0:
+                return i > 0 and s[i - 1] == "!"
+            depth -= 1
+    return False
+
+
+def _rewrite_span(s, base_blob, base_raw):
+    def link(m):
+        url = _absolute(m.group(1), _is_image_bracket(s, m.start()), base_blob, base_raw)
+        return m.group(0) if url is None else "](%s%s)" % (url, m.group(2).rstrip())
+
+    def attr(m):
+        url = _absolute(m.group(4), m.group(1).lower() == "src", base_blob, base_raw)
+        return m.group(0) if url is None else m.group(1) + m.group(2) + m.group(3) + url + m.group(3)
+
+    s = _LINK_TARGET.sub(link, s)
+    return _HTML_ATTR.sub(attr, s)
+
+
+def absolutize_links(readme, owner_repo, branch):
+    """The README with relative links and images made absolute GitHub URLs (see module doc)."""
+    base_blob = "https://github.com/%s/blob/%s/" % (owner_repo, branch)
+    base_raw = "https://raw.githubusercontent.com/%s/%s/" % (owner_repo, branch)
+    text, eol = _split_eol(readme)
+    lines = text.split("\n")
+    out = []
+    for line, code in zip(lines, _code_mask(lines)):
+        if code:
+            out.append(line)
+            continue
+        m = _REF_DEF.match(line)
+        if m:
+            target = m.group(2)
+            bare = target.strip("<>").split("#", 1)[0].split("?", 1)[0].lower()
+            url = _absolute(target, bare.endswith(_IMAGE_EXT), base_blob, base_raw)
+            if url is not None:
+                line = m.group(1) + url + line[m.end():]
+            out.append(line)
+            continue
+        parts = _INLINE_CODE.split(line)
+        for i in range(0, len(parts), 2):
+            parts[i] = _rewrite_span(parts[i], base_blob, base_raw)
+        out.append("".join(parts))
+    return eol.join(out)
