@@ -1,0 +1,210 @@
+"""`showcase.json` load/save, validation and capture matching (stdlib only).
+
+`validate` checks schema version 1 of `media/screenshots/showcase.json` as the screenshot-showcase
+design describes it and returns error strings (empty list = valid). Errors about a slide name the
+slide id, so the owner can find the entry to fix.
+
+`match_captures` maps the owner's raw captures in `media/screenshots/captures/` to shot ids: first
+by case-insensitive file stem against each shot's `file` (so `01-Hero.PNG` and `01-hero.jpg` both
+match `01-hero.png`), then unmatched shots take the unmatched files in modification-time order.
+"""
+
+import json
+import os
+import re
+
+LAYOUTS = ("title", "callouts", "strip", "skins")
+_ACCENT = re.compile(r"^#[0-9a-fA-F]{6}$")
+# Layouts that draw a capture and carry callout cards: (min, max) callouts.
+_CALLOUT_COUNTS = {"callouts": (1, 5), "strip": (4, 4)}
+
+
+def load(path: str) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(path: str, data: dict) -> None:
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _nonempty_str(v) -> bool:
+    return isinstance(v, str) and v.strip() != ""
+
+
+def _validate_shots(shots, errors: list) -> set:
+    ids = set()
+    if not isinstance(shots, list):
+        errors.append("shots: must be a list")
+        return ids
+    for i, shot in enumerate(shots):
+        if not isinstance(shot, dict):
+            errors.append("shots[%d]: must be an object" % i)
+            continue
+        sid = shot.get("id")
+        if not _nonempty_str(sid):
+            errors.append("shots[%d]: id must be a non-empty string" % i)
+            continue
+        if sid in ids:
+            errors.append("shot %s: duplicate id" % sid)
+        ids.add(sid)
+        if not _nonempty_str(shot.get("file")):
+            errors.append("shot %s: file must be a non-empty string" % sid)
+    return ids
+
+
+def _validate_callouts(name: str, layout: str, callouts, errors: list) -> None:
+    if layout not in _CALLOUT_COUNTS:
+        if callouts is not None and not isinstance(callouts, list):
+            errors.append("%s: callouts must be a list" % name)
+        if not isinstance(callouts, list):
+            return
+    else:
+        lo, hi = _CALLOUT_COUNTS[layout]
+        if not isinstance(callouts, list):
+            errors.append("%s: a %s slide needs a callouts list" % (name, layout))
+            return
+        if not lo <= len(callouts) <= hi:
+            want = "exactly %d" % lo if lo == hi else "%d to %d" % (lo, hi)
+            errors.append("%s: a %s slide has %s callouts, got %d" % (name, layout, want, len(callouts)))
+    for j, c in enumerate(callouts):
+        where = "%s: callouts[%d]" % (name, j)
+        if not isinstance(c, dict):
+            errors.append("%s must be an object" % where)
+            continue
+        if not _nonempty_str(c.get("title")):
+            errors.append("%s: title must be a non-empty string" % where)
+        if "text" in c and not isinstance(c["text"], str):
+            errors.append("%s: text must be a string" % where)
+        t = c.get("target")
+        if not (isinstance(t, list) and len(t) == 2 and all(_is_num(v) for v in t)):
+            errors.append("%s: target must be [x, y] fractions" % where)
+        elif not all(0 <= v <= 1 for v in t):
+            errors.append("%s: target %s is outside [0, 1]" % (where, t))
+
+
+def _validate_slide(i: int, s, shot_ids: set, seen: set, errors: list) -> str | None:
+    if not isinstance(s, dict):
+        errors.append("slides[%d]: must be an object" % i)
+        return None
+    sid = s.get("id")
+    if not _nonempty_str(sid):
+        errors.append("slides[%d]: id must be a non-empty string" % i)
+        sid = "#%d" % i
+    elif sid in seen:
+        errors.append("slide %s: duplicate id" % sid)
+    seen.add(sid)
+    name = "slide %s" % sid
+    layout = s.get("layout")
+    if layout not in LAYOUTS:
+        errors.append("%s: layout %r is not one of %s" % (name, layout, ", ".join(LAYOUTS)))
+        layout = None
+    shot = s.get("shot")
+    if shot is None:
+        if layout in _CALLOUT_COUNTS:
+            errors.append("%s: a %s slide needs a shot" % (name, layout))
+    elif shot not in shot_ids:
+        errors.append("%s: shot %r names no shot id" % (name, shot))
+    crop = s.get("crop", "auto")
+    if crop != "auto" and not (isinstance(crop, list) and len(crop) == 4
+                               and all(_is_int(v) and v >= 0 for v in crop)):
+        errors.append('%s: crop must be "auto" or [x, y, w, h] non-negative integers' % name)
+    headline = s.get("headline")
+    if headline is None:
+        if layout in _CALLOUT_COUNTS:
+            errors.append("%s: headline is required (two strings)" % name)
+    elif not (isinstance(headline, list) and len(headline) == 2 and all(isinstance(h, str) for h in headline)):
+        errors.append("%s: headline must be two strings" % name)
+    for key in ("kicker", "body"):
+        if key in s and not isinstance(s[key], str):
+            errors.append("%s: %s must be a string" % (name, key))
+    if layout:
+        _validate_callouts(name, layout, s.get("callouts"), errors)
+    return layout
+
+
+def validate(data: dict) -> list[str]:
+    if not isinstance(data, dict):
+        return ["showcase.json must be a JSON object"]
+    errors: list[str] = []
+    if data.get("schemaVersion") != 1:
+        errors.append("schemaVersion must be 1, got %r" % data.get("schemaVersion"))
+    addon = data.get("addon")
+    if not isinstance(addon, dict):
+        errors.append("addon: must be an object")
+    else:
+        if not _nonempty_str(addon.get("name")):
+            errors.append("addon.name must be a non-empty string")
+        if not (isinstance(addon.get("accent"), str) and _ACCENT.match(addon["accent"])):
+            errors.append("addon.accent must be #rrggbb, got %r" % addon.get("accent"))
+    shot_ids = _validate_shots(data.get("shots"), errors)
+    slides = data.get("slides")
+    if not isinstance(slides, list) or not slides:
+        errors.append("slides: must be a non-empty list")
+        return errors
+    seen: set = set()
+    layouts = [_validate_slide(i, s, shot_ids, seen, errors) for i, s in enumerate(slides)]
+    titles = [i for i, lay in enumerate(layouts) if lay == "title"]
+    if len(titles) != 1:
+        errors.append("slides: exactly one title slide is required, found %d" % len(titles))
+    if layouts[0] != "title":
+        errors.append("slides: the title slide must be first")
+    skins = [i for i, lay in enumerate(layouts) if lay == "skins"]
+    if len(skins) > 1:
+        errors.append("slides: at most one skins slide, found %d" % len(skins))
+    if skins and skins[-1] != len(layouts) - 1:
+        errors.append("slides: the skins slide must be last")
+    if skins:
+        sk = data.get("skins")
+        if not (isinstance(sk, dict) and isinstance(sk.get("shots"), dict) and sk["shots"]):
+            errors.append("skins: a skins slide needs skins.shots (skin key -> capture file)")
+    return errors
+
+
+def match_captures(shots: list[dict], files: list[tuple[str, float]]) -> tuple[dict[str, str], list[str]]:
+    """Map shot id -> capture file name. `files` is (name, mtime); dotfiles are ignored."""
+    errors: list[str] = []
+    by_stem: dict[str, list[str]] = {}
+    for name, _ in files:
+        if name.startswith("."):
+            continue
+        by_stem.setdefault(os.path.splitext(name)[0].lower(), []).append(name)
+    duplicated = set()
+    for stem, names in by_stem.items():
+        if len(names) > 1:
+            duplicated.update(names)
+            errors.append("captures %s share the stem %r; keep one" % (", ".join(sorted(names)), stem))
+    mapping: dict[str, str] = {}
+    used: set = set()
+    ambiguous: set = set()  # shots whose stem matches several files: already an error, no fallback
+    for shot in shots:
+        names = by_stem.get(os.path.splitext(shot.get("file", ""))[0].lower(), [])
+        if len(names) == 1:
+            mapping[shot["id"]] = names[0]
+            used.add(names[0])
+        elif names:
+            ambiguous.add(shot["id"])
+    spare = sorted(((mtime, name) for name, mtime in files
+                    if not name.startswith(".") and name not in used and name not in duplicated))
+    missing = []
+    for shot in shots:
+        if shot["id"] in mapping or shot["id"] in ambiguous:
+            continue
+        if spare:
+            mapping[shot["id"]] = spare.pop(0)[1]
+        else:
+            missing.append(shot["id"])
+    if missing:
+        errors.append("no capture for shot(s): %s" % ", ".join(missing))
+    # Keep the mapping in shot order.
+    return {s["id"]: mapping[s["id"]] for s in shots if s["id"] in mapping}, errors
