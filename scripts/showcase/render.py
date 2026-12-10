@@ -1,0 +1,413 @@
+"""Render the showcase deck of one addon repo (needs Pillow and Playwright: runs in the venv only).
+
+The CLI re-execs `crop|render|gif|social <repo>` under the venv's Python and calls the matching
+function here; each returns a JSON-able report (`errors` non-empty means the step failed).
+
+- `crop_all`: match the captures in `media/screenshots/captures/` to shots (as `ka0s-showcase match`
+  does), cut each to its window (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
+  `media/screenshots/showcase/crops/<shot-id>.png` (skin captures: `skin-<key>.png`), and record
+  `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`.
+- `render_all`: `crop_all`, then a blurred, darkened backdrop from the hero capture, each slide's HTML
+  (`slides.build_slide_html`) rendered by headless Chromium at 1920x1080 to `<NN>-<slug>.png`, a JPEG
+  beside it with the quality stepped down from 92 until it is <= 1.9 MB, then `gif_all` and
+  `social_all`.
+- `gif_all`: `showcase.gif` from the rendered slide PNGs, fitted to 1.9 MB by `gif.choose`.
+- `social_all`: `social-preview.png`, 1280x640, the title slide re-laid out at 2:1 and scaled.
+
+Slide pages are written to a temporary folder and opened with `page.goto(file://...)`, not
+`page.set_content`: a `set_content` page lives at about:blank, which Chromium forbids from loading
+the `file://` crops, logo and fonts.
+"""
+
+import datetime
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SCRIPTS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
+
+from showcase import crop, gif, repo, skindefs, slides, spec  # noqa: E402
+
+SHOWCASE_JSON = "media/screenshots/showcase.json"
+CAPTURES_DIR = "media/screenshots/captures"
+OUT_DIR = "media/screenshots/showcase"
+CROPS_DIR = OUT_DIR + "/crops"
+FONTS_DIR = "libs/LibKa0s/media/fonts"
+LOGOS_DIR = "media/logos"
+SKINDEF_FILES = ("libs/LibKa0s/SkinDefs.lua", "libs/LibKa0s/SkinDefsOthers.lua")
+
+SLIDE_W, SLIDE_H = 1920, 1080
+SOCIAL_W, SOCIAL_H = 1280, 640
+BUDGET = gif.BUDGET
+JPEG_QUALITIES = tuple(range(92, 39, -4))
+BACKDROP_W = 960
+BACKDROP_BLUR = 18
+BACKDROP_DIM = 0.7
+CAPTURE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif", ".tiff", ".webp")
+_SLIDE_FILE = re.compile(r"^\d{2}-.+\.(png|jpg)$")
+_LEADING_NN = re.compile(r"^\d+[-_ ]*")
+
+# Laid over the title slide for the 2:1 social card (rendered 1920x960, scaled to 1280x640).
+_SOCIAL_CSS = ("html,body,.slide{height:960px}.count{display:none}.left{top:180px}"
+               ".title-win{top:170px;max-height:720px}")
+
+
+class RenderError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- inputs
+
+def _paths(repo_dir: str) -> dict:
+    root = Path(repo_dir)
+    return {"json": root / SHOWCASE_JSON, "captures": root / CAPTURES_DIR,
+            "out": root / OUT_DIR, "crops": root / CROPS_DIR}
+
+
+def _load(repo_dir: str) -> dict:
+    p = _paths(repo_dir)["json"]
+    if not p.is_file():
+        raise RenderError("no %s in %s" % (SHOWCASE_JSON, repo_dir))
+    data = spec.load(str(p))
+    errors = spec.validate(data)
+    if errors:
+        raise RenderError("showcase.json is invalid: " + "; ".join(errors))
+    return data
+
+
+def _skin_shots(data: dict) -> list[dict]:
+    sk = data.get("skins") if isinstance(data.get("skins"), dict) else {}
+    shots = sk.get("shots") if isinstance(sk.get("shots"), dict) else {}
+    return [{"id": "skin:%s" % k, "file": v} for k, v in shots.items() if isinstance(v, str)]
+
+
+def _match(repo_dir: str, data: dict) -> dict:
+    """shot id (or `skin:<key>`) -> capture path; raises RenderError on any matching error."""
+    cap = _paths(repo_dir)["captures"]
+    if not cap.is_dir():
+        raise RenderError("no captures folder %s" % cap)
+    files = [(f.name, f.stat().st_mtime) for f in cap.iterdir()
+             if f.is_file() and f.suffix.lower() in CAPTURE_EXT]
+    mapping, errors = spec.match_captures(list(data.get("shots", [])) + _skin_shots(data), files)
+    if errors:
+        raise RenderError("; ".join(errors))
+    return {k: cap / v for k, v in mapping.items()}
+
+
+def _crop_file(shot_id: str) -> str:
+    return ("skin-%s.png" % shot_id[len("skin:"):]) if shot_id.startswith("skin:") else "%s.png" % shot_id
+
+
+def _slide_crops(data: dict) -> dict:
+    """shot id -> crop setting, from the first slide that uses the shot (default "auto")."""
+    out = {}
+    for s in data.get("slides", []):
+        if s.get("shot") and s["shot"] not in out:
+            out[s["shot"]] = s.get("crop", "auto")
+    return out
+
+
+def _git(repo_dir: str, *args) -> str:
+    r = subprocess.run(["git", "-C", repo_dir, *args], capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _clients(repo_dir: str) -> str:
+    roster = repo.roster_path(repo_dir)
+    if not roster:
+        return ""
+    try:
+        with open(roster, encoding="utf-8") as f:
+            rows = repo.roster_rows(f.read())
+    except OSError:
+        return ""
+    folder = os.path.basename(os.path.realpath(repo_dir)).lower()
+    for r in rows:
+        if r.folder.lower() == folder:
+            return r.clients
+    return ""
+
+
+def _logo(repo_dir: str) -> Path | None:
+    d = Path(repo_dir) / LOGOS_DIR
+    if not d.is_dir():
+        return None
+    files = sorted(f for f in d.iterdir() if f.is_file() and f.suffix.lower() in (".png", ".jpg", ".jpeg"))
+    for f in files:
+        if f.name.lower().endswith(".logo.png"):
+            return f
+    pngs = [f for f in files if f.suffix.lower() == ".png"]
+    return (pngs or files or [None])[0]
+
+
+def _skins(repo_dir: str) -> list:
+    texts = []
+    for rel in SKINDEF_FILES:
+        p = Path(repo_dir) / rel
+        if p.is_file():
+            texts.append(p.read_text(encoding="utf-8"))
+    return skindefs.parse_skindefs(texts) if texts else []
+
+
+def _slug(slide_id: str) -> str:
+    s = _LEADING_NN.sub("", slide_id).strip().lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s or "slide"
+
+
+def slide_files(data: dict) -> list[tuple[dict, str]]:
+    """(slide, file stem `<NN>-<slug>`) in deck order."""
+    return [(s, "%02d-%s" % (i + 1, _slug(s.get("id", "")))) for i, s in enumerate(data.get("slides", []))]
+
+
+def _rel(repo_dir: str, p: Path) -> str:
+    return os.path.relpath(str(p), repo_dir).replace(os.sep, "/")
+
+
+def _file_entry(repo_dir: str, p: Path) -> dict:
+    from PIL import Image
+    with Image.open(p) as im:
+        w, h = im.size
+    return {"path": _rel(repo_dir, p), "bytes": p.stat().st_size, "width": w, "height": h}
+
+
+# ---------------------------------------------------------------- steps
+
+def crop_all(repo_dir: str, data: dict | None = None, save: bool = True) -> dict:
+    """Crop every matched capture into showcase/crops/ and stamp `capture` in showcase.json."""
+    from PIL import Image
+    try:
+        data = data if data is not None else _load(repo_dir)
+        captures = _match(repo_dir, data)
+    except RenderError as e:
+        return {"ok": False, "errors": [str(e)]}
+    p = _paths(repo_dir)
+    p["crops"].mkdir(parents=True, exist_ok=True)
+    settings = _slide_crops(data)
+    report = {}
+    for shot_id, src in captures.items():
+        setting = settings.get(shot_id, "auto")
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            box = crop.auto_box(im) if setting == "auto" else tuple(setting)
+            out = p["crops"] / _crop_file(shot_id)
+            crop.apply(im, box).save(out, optimize=True)
+        report[shot_id] = {"capture": src.name, "crop": setting, "box": list(box), "file": _rel(repo_dir, out)}
+    data["capture"] = {"commit": _git(repo_dir, "rev-parse", "HEAD"),
+                       "date": datetime.date.today().isoformat()}
+    if save:
+        spec.save(str(p["json"]), data)
+    return {"ok": True, "errors": [], "crops": report, "capture": data["capture"]}
+
+
+def _backdrop(src: Path, out: Path) -> None:
+    from PIL import Image, ImageEnhance, ImageFilter
+    with Image.open(src) as im:
+        im = im.convert("RGB")
+        h = max(1, round(im.size[1] * BACKDROP_W / im.size[0]))
+        im = im.resize((BACKDROP_W, h), Image.LANCZOS).filter(ImageFilter.GaussianBlur(BACKDROP_BLUR))
+        ImageEnhance.Brightness(im).enhance(BACKDROP_DIM).save(out, quality=85)
+
+
+def _save_jpeg(png: Path, jpg: Path, budget: int = BUDGET) -> int:
+    """Write the JPEG at the highest stepped quality that fits `budget`; return the quality used."""
+    from PIL import Image
+    with Image.open(png) as im:
+        im = im.convert("RGB")
+        for q in JPEG_QUALITIES:
+            im.save(jpg, quality=q, optimize=True, progressive=True)
+            if jpg.stat().st_size <= budget:
+                return q
+    return JPEG_QUALITIES[-1]
+
+
+def _browser():
+    from playwright.sync_api import sync_playwright
+    pw = sync_playwright().start()
+    try:
+        return pw, pw.chromium.launch(headless=True)
+    except Exception:
+        pw.stop()
+        raise
+
+
+def _shoot(browser, html_text: str, tmp: Path, name: str, out: Path, size=(SLIDE_W, SLIDE_H)) -> None:
+    page_file = tmp / (name + ".html")
+    page_file.write_text(html_text, encoding="utf-8")
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
+    try:
+        page.goto(page_file.as_uri(), wait_until="load")
+        page.evaluate("document.fonts.ready.then(() => true)")
+        page.screenshot(path=str(out), full_page=False)
+    finally:
+        page.close()
+
+
+def _contexts(repo_dir: str, data: dict, tmp: Path, captures: dict) -> tuple[dict, list]:
+    """(shared SlideContext fields, warnings)."""
+    warnings = []
+    fonts = Path(repo_dir) / FONTS_DIR
+    if not fonts.is_dir():
+        warnings.append("no %s: slides fall back to system fonts" % FONTS_DIR)
+    logo = _logo(repo_dir)
+    if logo is None:
+        warnings.append("no logo in %s" % LOGOS_DIR)
+    clients = _clients(repo_dir)
+    if not clients:
+        warnings.append("no roster Clients value for this repo: the title kicker carries no client pill")
+    hero = next((s.get("shot") for s in data["slides"] if s.get("layout") == "title" and s.get("shot")), None)
+    hero = hero or next((s.get("shot") for s in data["slides"] if s.get("shot")), None)
+    backdrop = ""
+    if hero and hero in captures:
+        bd = tmp / "backdrop.jpg"
+        _backdrop(captures[hero], bd)
+        backdrop = bd.as_uri()
+    addon = data.get("addon", {})
+    return {"name": addon.get("name", ""), "tagline": addon.get("tagline", ""),
+            "accent": addon.get("accent", "#5aa9ff"), "logo_uri": logo.as_uri() if logo else "",
+            "fonts_dir_uri": fonts.as_uri() if fonts.is_dir() else "", "client_pill": clients,
+            "backdrop_uri": backdrop}, warnings
+
+
+def _prune_old(out_dir: Path, keep: set) -> list[str]:
+    removed = []
+    for f in sorted(out_dir.iterdir()):
+        if f.is_file() and _SLIDE_FILE.match(f.name) and f.name not in keep:
+            f.unlink()
+            removed.append(f.name)
+    return removed
+
+
+def render_all(repo_dir: str) -> dict:
+    """Crops, slides (PNG + JPEG), GIF and social preview; returns the files and their sizes."""
+    try:
+        data = _load(repo_dir)
+    except RenderError as e:
+        return {"ok": False, "errors": [str(e)]}
+    cropped = crop_all(repo_dir, data)
+    if cropped["errors"]:
+        return cropped
+    p = _paths(repo_dir)
+    p["out"].mkdir(parents=True, exist_ok=True)
+    captures = _match(repo_dir, data)
+    crops = {sid: p["crops"] / _crop_file(sid) for sid in captures}
+    shot_uris = {sid: f.as_uri() for sid, f in crops.items() if not sid.startswith("skin:")}
+    skin_uris = {sid[len("skin:"):]: f.as_uri() for sid, f in crops.items() if sid.startswith("skin:")}
+    skins = _skins(repo_dir)
+    errors, files = [], []
+    deck = slide_files(data)
+    with tempfile.TemporaryDirectory(prefix="ka0s-showcase-") as td:
+        tmp = Path(td)
+        base, warnings = _contexts(repo_dir, data, tmp, captures)
+        if any(s.get("layout") == "skins" for s, _ in deck) and not skins:
+            warnings.append("no skins in %s: the skins slide names none" % " / ".join(SKINDEF_FILES))
+        pw, browser = _browser()
+        try:
+            for i, (slide, stem) in enumerate(deck):
+                ctx = slides.SlideContext(index=i + 1, total=len(deck), **base)
+                uris = skin_uris if slide.get("layout") == "skins" else shot_uris
+                doc = slides.build_slide_html(slide, uris, ctx, skins)
+                png, jpg = p["out"] / (stem + ".png"), p["out"] / (stem + ".jpg")
+                _shoot(browser, doc, tmp, stem, png)
+                q = _save_jpeg(png, jpg)
+                if jpg.stat().st_size > BUDGET:
+                    errors.append("%s is %d bytes even at quality %d" % (jpg.name, jpg.stat().st_size, q))
+                files.append({"slide": slide.get("id"), "png": _file_entry(repo_dir, png),
+                              "jpg": dict(_file_entry(repo_dir, jpg), quality=q)})
+            social = _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp)
+        finally:
+            browser.close()
+            pw.stop()
+    removed = _prune_old(p["out"], {n for _, s in deck for n in (s + ".png", s + ".jpg")})
+    gif_report = gif_all(repo_dir, data)
+    errors += gif_report.get("errors", [])
+    return {"ok": not errors, "errors": errors, "warnings": warnings, "capture": cropped["capture"],
+            "crops": cropped["crops"], "slides": files, "gif": gif_report.get("gif"),
+            "social": social, "removed": removed}
+
+
+def gif_all(repo_dir: str, data: dict | None = None) -> dict:
+    """showcase.gif from the rendered slide PNGs, fitted to the budget by the ladder."""
+    try:
+        data = data if data is not None else _load(repo_dir)
+    except RenderError as e:
+        return {"ok": False, "errors": [str(e)]}
+    p = _paths(repo_dir)
+    deck = slide_files(data)
+    pngs = {s["id"]: p["out"] / (stem + ".png") for s, stem in deck}
+    missing = [_rel(repo_dir, f) for f in pngs.values() if not f.is_file()]
+    if missing:
+        return {"ok": False, "errors": ["render the slides first; missing: %s" % ", ".join(missing)]}
+    out = p["out"] / "showcase.gif"
+    tries = []
+    with tempfile.TemporaryDirectory(prefix="ka0s-showcase-gif-") as td:
+        cand = Path(td) / "cand.gif"
+
+        def size(st):
+            keep = [pngs[s["id"]] for s, _ in deck if s["id"] not in st["omit"]]
+            n = gif.build(keep, cand, st)
+            tries.append({k: st[k] for k in ("frames", "colors", "width", "omit")} | {"bytes": n})
+            return n
+
+        settings, omitted = gif.choose(size, BUDGET, [{"id": s["id"], "layout": s.get("layout")} for s, _ in deck])
+        # choose's last size call was for the settings it returned: keep that candidate.
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(cand, out)
+        n = out.stat().st_size
+    errors = [] if n <= BUDGET else ["showcase.gif is %d bytes even with every feature slide left out" % n]
+    return {"ok": not errors, "errors": errors,
+            "gif": {"path": _rel(repo_dir, out), "bytes": n, "width": settings["width"],
+                    "height": settings["height"], "frames": settings["frames"], "colors": settings["colors"],
+                    "omitted": omitted, "tries": tries}}
+
+
+def _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp: Path) -> dict | None:
+    from PIL import Image
+    title = next(((i, s) for i, (s, _) in enumerate(deck) if s.get("layout") == "title"), None)
+    if title is None:
+        return None
+    i, slide = title
+    ctx = slides.SlideContext(index=i + 1, total=len(deck), **base)
+    doc = slides.build_slide_html(slide, shot_uris, ctx, skins)
+    doc = doc.replace("</style>", _SOCIAL_CSS + "\n</style>", 1)
+    raw = tmp / "social-raw.png"
+    _shoot(browser, doc, tmp, "social", raw, size=(SLIDE_W, SLIDE_W // 2))
+    out = _paths(repo_dir)["out"] / "social-preview.png"
+    with Image.open(raw) as im:
+        im.convert("RGB").resize((SOCIAL_W, SOCIAL_H), Image.LANCZOS).save(out, optimize=True)
+    return _file_entry(repo_dir, out)
+
+
+def social_all(repo_dir: str) -> dict:
+    """social-preview.png alone (crops must exist: run `crop` or `render` first)."""
+    try:
+        data = _load(repo_dir)
+        captures = _match(repo_dir, data)
+    except RenderError as e:
+        return {"ok": False, "errors": [str(e)]}
+    p = _paths(repo_dir)
+    crops = {sid: p["crops"] / _crop_file(sid) for sid in captures if not sid.startswith("skin:")}
+    missing = [_rel(repo_dir, f) for f in crops.values() if not f.is_file()]
+    if missing:
+        return {"ok": False, "errors": ["crop first; missing: %s" % ", ".join(missing)]}
+    p["out"].mkdir(parents=True, exist_ok=True)
+    deck = slide_files(data)
+    with tempfile.TemporaryDirectory(prefix="ka0s-showcase-") as td:
+        tmp = Path(td)
+        base, warnings = _contexts(repo_dir, data, tmp, captures)
+        pw, browser = _browser()
+        try:
+            social = _social(repo_dir, data, deck, base, _skins(repo_dir),
+                             {sid: f.as_uri() for sid, f in crops.items()}, browser, tmp)
+        finally:
+            browser.close()
+            pw.stop()
+    if social is None:
+        return {"ok": False, "errors": ["the deck has no title slide"]}
+    return {"ok": True, "errors": [], "warnings": warnings, "social": social}
