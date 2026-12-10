@@ -7,12 +7,17 @@ function here; each returns a JSON-able report (`errors` non-empty means the ste
   does), cut each to its window (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
   `media/screenshots/showcase/crops/<shot-id>.png` (skin captures: `skin-<key>.png`), and record
   `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`.
-- `render_all`: `crop_all`, then a blurred, darkened backdrop from the hero capture, each slide's HTML
+- `render_all`: `crop_all` (keeping an existing capture stamp: only `crop` moves it), then a blurred, darkened backdrop from the hero capture, each slide's HTML
   (`slides.build_slide_html`) rendered by headless Chromium at 1920x1080 to `<NN>-<slug>.png`, a JPEG
   beside it with the quality stepped down from 92 until it is <= 1.9 MB, then `gif_all` and
   `social_all`.
 - `gif_all`: `showcase.gif` from the rendered slide PNGs, fitted to 1.9 MB by `gif.choose`.
-- `social_all`: `social-preview.png`, 1280x640, the title slide re-laid out at 2:1 and scaled.
+- `social_all`: `social-preview.png`, 1280x640, the title slide re-laid out at 2:1 and scaled; over
+  GitHub's 1 MB social-preview limit it is re-saved with a 256-color palette, and a warning names it
+  when even that is over.
+
+Only the uploaded files (the JPEGs and the GIF) are held to the 1.9 MB budget; the slide PNGs are
+the GIF's frames and the archive copy, and carry no budget.
 
 Slide pages are written to a temporary folder and opened with `page.goto(file://...)`, not
 `page.set_content`: a `set_content` page lives at about:blank, which Chromium forbids from loading
@@ -45,11 +50,12 @@ SKINDEF_FILES = ("libs/LibKa0s/SkinDefs.lua", "libs/LibKa0s/SkinDefsOthers.lua")
 SLIDE_W, SLIDE_H = 1920, 1080
 SOCIAL_W, SOCIAL_H = 1280, 640
 BUDGET = gif.BUDGET
+SOCIAL_BUDGET = 1_000_000  # GitHub's social preview limit ("less than 1 MB")
 JPEG_QUALITIES = tuple(range(92, 39, -4))
 BACKDROP_W = 960
 BACKDROP_BLUR = 18
 BACKDROP_DIM = 0.7
-CAPTURE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif", ".tiff", ".webp")
+CAPTURE_EXT = spec.CAPTURE_EXT
 _SLIDE_FILE = re.compile(r"^\d{2}-.+\.(png|jpg)$")
 _LEADING_NN = re.compile(r"^\d+[-_ ]*")
 
@@ -130,7 +136,7 @@ def _clients(repo_dir: str) -> str:
     folder = os.path.basename(os.path.realpath(repo_dir)).lower()
     for r in rows:
         if r.folder.lower() == folder:
-            return r.clients
+            return repo.clients_slug(r.clients)
     return ""
 
 
@@ -179,8 +185,12 @@ def _file_entry(repo_dir: str, p: Path) -> dict:
 
 # ---------------------------------------------------------------- steps
 
-def crop_all(repo_dir: str, data: dict | None = None, save: bool = True) -> dict:
-    """Crop every matched capture into showcase/crops/ and stamp `capture` in showcase.json."""
+def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: bool = True) -> dict:
+    """Crop every matched capture into showcase/crops/ and stamp `capture` in showcase.json.
+
+    `stamp=False` (a re-render) keeps an existing stamp, so a copy or target edit does not move
+    `capture.commit` past UI commits the captures never saw; a missing stamp is still written.
+    """
     from PIL import Image
     try:
         data = data if data is not None else _load(repo_dir)
@@ -199,10 +209,12 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True) -> dict
             out = p["crops"] / _crop_file(shot_id)
             crop.apply(im, box).save(out, optimize=True)
         report[shot_id] = {"capture": src.name, "crop": setting, "box": list(box), "file": _rel(repo_dir, out)}
-    data["capture"] = {"commit": _git(repo_dir, "rev-parse", "HEAD"),
-                       "date": datetime.date.today().isoformat()}
-    if save:
-        spec.save(str(p["json"]), data)
+    cap = data.get("capture") if isinstance(data.get("capture"), dict) else {}
+    if stamp or not (isinstance(cap.get("commit"), str) and cap["commit"].strip()):
+        data["capture"] = {"commit": _git(repo_dir, "rev-parse", "HEAD"),
+                           "date": datetime.date.today().isoformat()}
+        if save:
+            spec.save(str(p["json"]), data)
     return {"ok": True, "errors": [], "crops": report, "capture": data["capture"]}
 
 
@@ -290,7 +302,7 @@ def render_all(repo_dir: str) -> dict:
         data = _load(repo_dir)
     except RenderError as e:
         return {"ok": False, "errors": [str(e)]}
-    cropped = crop_all(repo_dir, data)
+    cropped = crop_all(repo_dir, data, stamp=False)
     if cropped["errors"]:
         return cropped
     p = _paths(repo_dir)
@@ -320,7 +332,8 @@ def render_all(repo_dir: str) -> dict:
                     errors.append("%s is %d bytes even at quality %d" % (jpg.name, jpg.stat().st_size, q))
                 files.append({"slide": slide.get("id"), "png": _file_entry(repo_dir, png),
                               "jpg": dict(_file_entry(repo_dir, jpg), quality=q)})
-            social = _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp)
+            social, social_warn = _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp)
+            warnings += social_warn
         finally:
             browser.close()
             pw.stop()
@@ -367,11 +380,12 @@ def gif_all(repo_dir: str, data: dict | None = None) -> dict:
                     "omitted": omitted, "tries": tries}}
 
 
-def _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp: Path) -> dict | None:
+def _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp: Path) -> tuple[dict | None, list]:
+    """(the social-preview file entry or None without a title slide, warnings)."""
     from PIL import Image
     title = next(((i, s) for i, (s, _) in enumerate(deck) if s.get("layout") == "title"), None)
     if title is None:
-        return None
+        return None, []
     i, slide = title
     ctx = slides.SlideContext(index=i + 1, total=len(deck), **base)
     doc = slides.build_slide_html(slide, shot_uris, ctx, skins)
@@ -380,8 +394,15 @@ def _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp: Path) ->
     _shoot(browser, doc, tmp, "social", raw, size=(SLIDE_W, SLIDE_W // 2))
     out = _paths(repo_dir)["out"] / "social-preview.png"
     with Image.open(raw) as im:
-        im.convert("RGB").resize((SOCIAL_W, SOCIAL_H), Image.LANCZOS).save(out, optimize=True)
-    return _file_entry(repo_dir, out)
+        card = im.convert("RGB").resize((SOCIAL_W, SOCIAL_H), Image.LANCZOS)
+        card.save(out, optimize=True)
+        if out.stat().st_size > SOCIAL_BUDGET:
+            card.quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(out, optimize=True)
+    warnings = []
+    if out.stat().st_size > SOCIAL_BUDGET:
+        warnings.append("social-preview.png is %d bytes, over GitHub's 1 MB social preview limit"
+                        % out.stat().st_size)
+    return _file_entry(repo_dir, out), warnings
 
 
 def social_all(repo_dir: str) -> dict:
@@ -403,8 +424,9 @@ def social_all(repo_dir: str) -> dict:
         base, warnings = _contexts(repo_dir, data, tmp, captures)
         pw, browser = _browser()
         try:
-            social = _social(repo_dir, data, deck, base, _skins(repo_dir),
-                             {sid: f.as_uri() for sid, f in crops.items()}, browser, tmp)
+            social, social_warn = _social(repo_dir, data, deck, base, _skins(repo_dir),
+                                          {sid: f.as_uri() for sid, f in crops.items()}, browser, tmp)
+            warnings += social_warn
         finally:
             browser.close()
             pw.stop()

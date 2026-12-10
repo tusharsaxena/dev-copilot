@@ -247,9 +247,9 @@ def desired(repo_dir, cf, roster_text=None):
     toc = toc_name(repo_dir, branch)
     fields = repo.toc_fields(repo.read_at(repo_dir, toc, branch) or "") if toc else {}
     if fields.get("Title"):
-        want["name"] = fields["Title"]
+        want["name"] = repo.plain_title(fields["Title"])
         if len(want["name"]) > NAME_MAX:
-            refused["name"] = "TOC Title is %d characters, over CurseForge's %d" % (len(want["name"]), NAME_MAX)
+            refused["name"] = "TOC Title (color codes removed) is %d characters, over CurseForge's %d" % (len(want["name"]), NAME_MAX)
     if fields.get("Notes"):
         want["summary"] = fields["Notes"]
         if len(want["summary"]) > SUMMARY_MAX:
@@ -344,6 +344,13 @@ def _live_value(live, field):
     return live.get(field)
 
 
+def _was_read(live, field):
+    """True when live.json carries the field (a key left out was not read from the page)."""
+    if field == "githubLink":
+        return "githubLink" in live or "socials" in live
+    return field in live
+
+
 def _category_refusal(live, field, value):
     known = live.get("categoryList")
     if not known:
@@ -354,7 +361,8 @@ def _category_refusal(live, field, value):
 
 
 def diff(live, want):
-    """Per-field rows {field, live, repo, action}; action is same, update, unmanaged or refused: <why>."""
+    """Per-field rows {field, live, repo, action}; action is same, update, unmanaged, unread
+    (a managed field live.json left out: it was never read, so it is never written) or refused: <why>."""
     refused = want.get("refused") or {}
     rows = []
     for field in FIELDS:
@@ -364,6 +372,8 @@ def diff(live, want):
             row["action"] = "refused: " + refused[field]
         elif field not in want:
             row["action"] = "unmanaged"
+        elif field != "logo" and not _was_read(live, field):
+            row["action"] = "unread"
         elif field == "logo":
             logo = want["logo"]
             row["live"] = logo.get("recorded")

@@ -82,6 +82,38 @@ class MatchCli(unittest.TestCase):
             self.assertEqual(out["mapping"]["01-hero"], "01-Hero.PNG")
             self.assertEqual(out["skins"], {"ka0s": "skin-ka0s.png", "obsidian": "skin-obsidian.png"})
 
+    def test_match_ignores_non_image_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            caps = os.path.join(d, "media", "screenshots", "captures")
+            write(os.path.join(caps, "Thumbs.db"), "x")
+            write(os.path.join(caps, "desktop.ini"), "x")
+            code, out = run(["match", d])
+            self.assertEqual(code, 2, out)
+            self.assertEqual(out["mapping"], {})
+            self.assertEqual(out["unused"], [])
+
+    def test_non_object_showcase_json_is_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), "[]")
+            os.makedirs(os.path.join(d, "media", "screenshots", "captures"))
+            for cmd in ("match", "staleness"):
+                code, out = run([cmd, d])
+                self.assertEqual(code, 2, (cmd, out))
+                self.assertIn("JSON object", out["errors"][0])
+
+    def test_unexpected_exception_is_json_exit_1(self):
+        orig = cli.COMMANDS["validate"]
+        cli.COMMANDS["validate"] = lambda args: 1 / 0
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code, out = run(["validate", "."])
+        finally:
+            cli.COMMANDS["validate"] = orig
+        self.assertEqual(code, 1)
+        self.assertFalse(out["ok"])
+        self.assertIn("ZeroDivisionError", out["errors"][0])
+
     def test_match_missing_capture_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
@@ -218,6 +250,17 @@ class CfSeedCli(unittest.TestCase):
             code, out = run(["cf-seed", d, live, "--write"])
             self.assertEqual(code, 2)
             self.assertIn("already exists", out["errors"][0])
+
+    def test_seed_write_follows_the_repo_eol_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp)
+            write(os.path.join(d, ".gitattributes"), "* text=auto eol=crlf\n")
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 0, out)
+            with open(os.path.join(d, "docs", "curseforge.json"), "rb") as f:
+                raw = f.read()
+            self.assertTrue(raw.endswith(b"}\r\n"))
+            self.assertNotIn(b"\n", raw.replace(b"\r\n", b""))
 
     def test_seed_refuses_unknown_category(self):
         with tempfile.TemporaryDirectory() as tmp:

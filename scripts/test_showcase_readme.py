@@ -128,6 +128,17 @@ class AbsolutizeLinks(unittest.TestCase):
             "```\n[d](docs/x.md)\n```\nUse `[d](docs/y.md)` here, [z](https://github.com/o/r/blob/master/z.md).\n",
         )
 
+    def test_footnote_definition_untouched(self):
+        text = "[^1]: Footnote text here.\n"
+        self.assertEqual(self.a(text), text)
+
+    def test_target_with_parentheses(self):
+        self.assertEqual(self.a("[i](docs/a(b).md)"), "[i](https://github.com/o/r/blob/master/docs/a(b).md)")
+
+    def test_double_backtick_code_span_untouched(self):
+        text = "``x ` [h](h.md) `` and [k](k.md)"
+        self.assertEqual(self.a(text), "``x ` [h](h.md) `` and [k](https://github.com/o/r/blob/master/k.md)")
+
     def test_branch_used_and_crlf_preserved(self):
         out = absolutize_links("[d](a.md)\r\nx\r\n", "o/r", "main")
         self.assertEqual(out, "[d](https://github.com/o/r/blob/main/a.md)\r\nx\r\n")

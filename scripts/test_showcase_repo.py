@@ -48,6 +48,17 @@ class DisplayNameTest(unittest.TestCase):
         self.assertEqual(repo.display_name("|cFF33FF99Ka0s|r |cffffffffKickCD|r"), "KickCD")
 
 
+    def test_plain_title_keeps_ka0s(self):
+        self.assertEqual(repo.plain_title("|cff33ff99Ka0s|r Pretty Chat"), "Ka0s Pretty Chat")
+        self.assertEqual(repo.plain_title("Ka0s Aura Master"), "Ka0s Aura Master")
+
+    def test_clients_slug_maps_roster_cells(self):
+        self.assertEqual(repo.clients_slug("Retail · Forever"), "retail+forever")
+        self.assertEqual(repo.clients_slug("Retail (port pending)"), "retail-pending")
+        self.assertEqual(repo.clients_slug(" Forever "), "forever")
+        self.assertEqual(repo.clients_slug("retail+forever"), "retail+forever")
+
+
 class TocTest(unittest.TestCase):
     def test_toc_fields_ignores_comment_lines(self):
         f = repo.toc_fields("## Title: Ka0s Aura Master\n# X-Curse-Project-ID: not published\n")
@@ -83,6 +94,18 @@ class GitTest(unittest.TestCase):
             with open(os.path.join(d, "new.txt"), "w", encoding="utf-8") as f:
                 f.write("n")
             self.assertEqual(repo.dirty(d, ["clean.txt", "new.txt"]), ["new.txt"])
+
+    def test_default_branch_without_origin_head_finds_main(self):
+        with tempfile.TemporaryDirectory() as d:
+            git(d, "init", "-q", "-b", "main")
+            git(d, "config", "user.email", "t@example.com")
+            git(d, "config", "user.name", "T")
+            with open(os.path.join(d, "README.md"), "w", encoding="utf-8") as f:
+                f.write("x\n")
+            git(d, "add", "README.md")
+            git(d, "commit", "-q", "-m", "init")
+            self.assertEqual(repo.default_branch(d), "main")
+            self.assertEqual(repo.read_at(d, "README.md"), "x\n")
 
     def test_read_at_keeps_crlf(self):
         with tempfile.TemporaryDirectory() as d:

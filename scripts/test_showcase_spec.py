@@ -151,6 +151,36 @@ class LoadSave(unittest.TestCase):
             self.assertEqual(list(load(path)), ["zeta", "alpha"])
 
 
+    def _git_repo(self, d, attrs=None):
+        import subprocess
+        subprocess.run(["git", "-C", d, "init", "-q"], check=True)
+        if attrs is not None:
+            with open(os.path.join(d, ".gitattributes"), "w", encoding="utf-8") as f:
+                f.write(attrs)
+
+    def test_save_writes_crlf_where_the_repo_pins_eol_crlf(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._git_repo(d, "* text=auto eol=crlf\n")
+            path = os.path.join(d, "showcase.json")
+            with open(path, "wb") as f:
+                f.write(b'{\n  "a": 1\n}\n')  # an LF copy: the pin still wins
+            save(path, {"a": 1, "b": [2]})
+            with open(path, "rb") as f:
+                raw = f.read()
+            self.assertEqual(raw, b'{\r\n  "a": 1,\r\n  "b": [\r\n    2\r\n  ]\r\n}\r\n')
+            self.assertEqual(load(path), {"a": 1, "b": [2]})
+
+    def test_save_keeps_existing_crlf_without_a_pin(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._git_repo(d)
+            path = os.path.join(d, "showcase.json")
+            with open(path, "wb") as f:
+                f.write(b'{\r\n  "a": 1\r\n}\r\n')
+            save(path, {"a": 2})
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), b'{\r\n  "a": 2\r\n}\r\n')
+
+
 SHOTS = [{"id": "01-hero", "file": "01-hero.png"},
          {"id": "02-cats", "file": "02-cats.png"},
          {"id": "03-unlock", "file": "03-unlock.png"}]

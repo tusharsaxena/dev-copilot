@@ -70,7 +70,7 @@ What `desired` holds, and where each value comes from:
 
 | CurseForge field | Key | Source |
 |---|---|---|
-| Project name | `name` | TOC `## Title`, as written (e.g. "Ka0s Aura Master"); refused over 128 characters |
+| Project name | `name` | TOC `## Title` with WoW color codes (`\|cAARRGGBB`, `\|r`) removed and the `Ka0s ` prefix kept (e.g. "Ka0s Aura Master"); refused over 128 characters |
 | Summary | `summary` | TOC `## Notes`; refused over 256 characters |
 | Description | `description` | `README.md` with relative links made absolute (see `## Description sync`) |
 | License | `license` | TOC `## X-License` |
@@ -101,7 +101,8 @@ Read each tab in turn and collect one flat JSON object in the session scratchpad
 `<scratchpad>/cf-<folder>/live.json` (never inside the repo). Use `browser_snapshot` to find the
 controls and `browser_evaluate` to read values exactly (input values, the selected option, checkbox
 states, the Markdown text). A field you could not read is **left out** of `live.json`, never guessed:
-a left-out key compares as absent, and `apply` will not write a field whose live value was never seen.
+`cf-diff` marks a managed field whose key is left out `unread`, and `apply` never writes an `unread`
+field, since its live value was never seen.
 
 | Tab (URL `#/projects/<id>/<tab>`) | Keys |
 |---|---|
@@ -176,6 +177,8 @@ Run `ka0s-showcase cf-diff <path> <live.json>`. It prints `rows`: one per field,
 - `update`: `apply` will set the repo value.
 - `unmanaged`: the repo does not manage this field (no source, or a key absent from
   `docs/curseforge.json`); never written.
+- `unread`: the repo manages this field but `live.json` left it out (Step 4 could not read it); never
+  written. Read that tab again to compare it.
 - `refused: <reason>`: the repo value is not writable (a summary over 256 characters, a category the
   site does not offer, an invalid `docs/curseforge.json`); never written. Fix the source and rerun.
 

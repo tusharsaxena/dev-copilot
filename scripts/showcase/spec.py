@@ -12,9 +12,12 @@ match `01-hero.png`), then unmatched shots take the unmatched files in modificat
 import json
 import os
 import re
+import subprocess
 
 LAYOUTS = ("title", "callouts", "strip", "skins")
 _ACCENT = re.compile(r"^#[0-9a-fA-F]{6}$")
+# Files in captures/ that count as captures; anything else (Thumbs.db, desktop.ini) is ignored.
+CAPTURE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif", ".tiff", ".webp")
 # Layouts that draw a capture and carry callout cards: (min, max) callouts.
 _CALLOUT_COUNTS = {"callouts": (1, 5), "strip": (4, 4)}
 
@@ -24,10 +27,40 @@ def load(path: str) -> dict:
         return json.load(f)
 
 
-def save(path: str, data: dict) -> None:
+def file_eol(path: str) -> str:
+    """The line terminator a file at `path` should be written with.
+
+    The repo's declared `eol` attribute wins (every addon repo pins `* text=auto eol=crlf`, and the
+    kit's eol test checks each tracked file against it); with none declared, the existing file's
+    endings are kept; a new file with no declaration gets LF.
+    """
+    folder = os.path.dirname(os.path.abspath(path)) or "."
+    try:
+        r = subprocess.run(["git", "-C", folder, "check-attr", "eol", "--", os.path.basename(path)],
+                           capture_output=True, text=True, timeout=10)
+        value = r.stdout.strip().rsplit(": ", 1)[-1] if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        value = ""
+    if value == "crlf":
+        return "\r\n"
+    if value == "lf":
+        return "\n"
+    try:
+        with open(path, "rb") as f:
+            return "\r\n" if b"\r\n" in f.read() else "\n"
+    except OSError:
+        return "\n"
+
+
+def write_json(path: str, data) -> None:
+    """`data` as indented JSON, written with the line endings `file_eol` picks for `path`."""
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
+    with open(path, "w", encoding="utf-8", newline=file_eol(path)) as f:
         f.write(text)
+
+
+def save(path: str, data: dict) -> None:
+    write_json(path, data)
 
 
 def _is_num(v) -> bool:

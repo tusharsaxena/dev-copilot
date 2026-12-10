@@ -86,8 +86,8 @@ which are **addressed by name or path** and therefore breaking to rename.
   GPL-3.0. `scripts/test_foreverdb.py` — its unit test, over an invented fixture, with no network.
 - `scripts/showcase/` — the stdlib package behind `ka0s-showcase`, used by `wow-screenshot-showcase`,
   `wow-update-curseforge-project` and `bump-version`'s WoW Step 1c. `cli.py` is the entry point (run as a
-  script; every subcommand prints one JSON object; exit 0 ok, 2 invalid, 3 venv missing, 4 dirty source,
-  5 unbuilt): `scope`, `validate`, `match`, `readme-screenshots`, `describe`, `staleness`, `cf-desired`,
+  script; every subcommand prints one JSON object; exit 0 ok, 1 internal error, 2 invalid, 3 venv missing, 4
+  dirty source, 5 unbuilt): `scope`, `validate`, `match`, `readme-screenshots`, `describe`, `staleness`, `cf-desired`,
   `cf-diff`, `cf-seed`, `venv-status`, `venv-ensure`, and the render steps `crop|render|gif|social`, which
   re-exec under the venv's Python. `repo.py` reads the roster, the TOC and the README from the addon's
   default branch with `git show`; `readme.py` rewrites the README `## Screenshots` section and makes the

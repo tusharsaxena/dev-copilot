@@ -3,6 +3,7 @@
 
 Every subcommand prints one JSON object on stdout. Exit codes:
   0  ok
+  1  internal error: a bug in this helper (the JSON's `errors` names it; the traceback is on stderr)
   2  usage error, invalid input or a failed check (the JSON's `errors` says which)
   3  the render venv is missing or incomplete (run `venv-ensure --yes` with the owner's OK)
   4  refused: a source file has uncommitted changes (`dirty` lists them)
@@ -32,6 +33,7 @@ import os
 import re
 import subprocess
 import sys
+import traceback
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPTS = os.path.dirname(HERE)
@@ -44,7 +46,7 @@ elif SCRIPTS not in sys.path:
 
 from showcase import readme, repo, spec, venvboot  # noqa: E402
 
-EXIT_OK, EXIT_ERR, EXIT_VENV, EXIT_DIRTY, EXIT_UNBUILT = 0, 2, 3, 4, 5
+EXIT_OK, EXIT_INTERNAL, EXIT_ERR, EXIT_VENV, EXIT_DIRTY, EXIT_UNBUILT = 0, 1, 2, 3, 4, 5
 
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
@@ -82,9 +84,12 @@ def _load_showcase(repo_dir):
     if not os.path.isfile(path):
         raise CliError("no %s in %s" % (SHOWCASE_JSON, repo_dir), path=path)
     try:
-        return path, spec.load(path)
+        data = spec.load(path)
     except (OSError, ValueError) as e:
         raise CliError("cannot read %s: %s" % (path, e), path=path)
+    if not isinstance(data, dict):
+        raise CliError("%s must hold a JSON object" % path, path=path)
+    return path, data
 
 
 # ---------------------------------------------------------------- subcommands
@@ -139,7 +144,8 @@ def cmd_match(args):
     files = []
     for name in os.listdir(cap_dir):
         p = os.path.join(cap_dir, name)
-        if os.path.isfile(p):
+        # The renderer reads image files only; Thumbs.db, desktop.ini and the like never match.
+        if os.path.isfile(p) and os.path.splitext(name)[1].lower() in spec.CAPTURE_EXT:
             files.append((name, os.path.getmtime(p)))
     shots = [s for s in data.get("shots", []) if isinstance(s, dict) and "id" in s]
     mapping, errors = spec.match_captures(shots + _skin_shots(data), files)
@@ -310,8 +316,7 @@ def cmd_cf_seed(args):
     written = False
     if args.write and not errors:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(json.dumps(seed, indent=2, ensure_ascii=False) + "\n")
+        spec.write_json(path, seed)
         written = True
     return (EXIT_ERR if errors else EXIT_OK), {
         "ok": not errors, "path": path, "written": written, "curseforge": seed,
@@ -400,6 +405,10 @@ def main(argv=None) -> int:
     except CliError as e:
         _emit(dict({"ok": False, "errors": [str(e)]}, **e.extra))
         return e.code
+    except Exception as e:  # a bug: still print JSON, and the traceback for whoever fixes it
+        traceback.print_exc(file=sys.stderr)
+        _emit({"ok": False, "errors": ["internal error: %s: %s" % (type(e).__name__, e)]})
+        return EXIT_INTERNAL
     _emit(result)
     return code
 

@@ -34,8 +34,14 @@ def _run(repo, *args):
         return None
 
 
+def _has_ref(repo, ref):
+    r = _run(repo, "rev-parse", "--verify", "--quiet", ref)
+    return r is not None and r.returncode == 0
+
+
 def default_branch(repo):
-    """origin/HEAD's branch name, else master."""
+    """origin/HEAD's branch name; without one, whichever of master and main exists (local branch,
+    then origin's), master when both do; then `init.defaultBranch`; last, master."""
     r = _run(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     if r is not None and r.returncode == 0:
         name = r.stdout.decode("utf-8", "replace").strip()
@@ -43,7 +49,23 @@ def default_branch(repo):
             name = name[len("origin/"):]
         if name:
             return name
+    for prefix in ("refs/heads/", "refs/remotes/origin/"):
+        found = [b for b in ("master", "main") if _has_ref(repo, prefix + b)]
+        if found:
+            return found[0]
+    r = _run(repo, "config", "--get", "init.defaultBranch")
+    if r is not None and r.returncode == 0:
+        name = r.stdout.decode("utf-8", "replace").strip()
+        if name:
+            return name
     return "master"
+
+
+def clients_slug(value):
+    """A roster Clients cell ('Retail · Forever', 'Retail (port pending)', ...) as roster_clients'
+    slug (retail+forever, retail-pending, ...); a value already a slug, or unknown, is returned as is."""
+    raw = (value or "").strip()
+    return roster_clients.VALUES.get(raw.lower(), raw)
 
 
 def read_at(repo, path, ref=None):
@@ -94,9 +116,14 @@ def toc_fields(text):
     return out
 
 
+def plain_title(title):
+    """TOC Title without WoW color codes (`|cAARRGGBB` and `|r`), the `Ka0s ` prefix kept."""
+    return _COLOR.sub("", title).strip()
+
+
 def display_name(title):
     """TOC Title without WoW color codes and without a leading `Ka0s `."""
-    name = _COLOR.sub("", title).strip()
+    name = plain_title(title)
     if name.startswith("Ka0s "):
         name = name[len("Ka0s "):].strip()
     return name

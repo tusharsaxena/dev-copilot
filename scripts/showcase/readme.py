@@ -6,9 +6,10 @@ inserts the section before the first `## ` heading when the README has none.
 
 `absolutize_links` is the README -> CurseForge description transform: every relative link becomes
 `https://github.com/<owner>/<repo>/blob/<branch>/<path>` and every relative image
-`https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`. Absolute URLs, pure anchors
-and code (fenced blocks and inline spans) are left alone; anchors and queries on rewritten links
-are kept.
+`https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`. Absolute URLs, pure anchors,
+footnote definitions and code (fenced blocks and inline spans) are left alone; anchors and queries on
+rewritten links are kept. Indented (4-space) code blocks are not recognized: telling one from a
+nested list item's continuation needs a block parser, and no Ka0s README uses them.
 
 Both functions keep the input's line endings (LF or CRLF).
 """
@@ -34,12 +35,15 @@ _MD_IMAGE = r"\[?!\[[^\]]*\]\([^)]*\)(?:\]\([^)]*\))?"
 _IMAGE_LINE = re.compile(r"^\s*(?:(?:" + _MD_IMAGE + r"|<img\b[^>]*>)\s*)+$", re.IGNORECASE)
 
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+# A bare target may hold balanced parentheses one level deep (`docs/a(b).md`), as CommonMark allows.
 _LINK_TARGET = re.compile(
-    r"\]\(\s*(<[^>\n]*>|[^\s)]+)((?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?\s*)\)"
+    r"\]\(\s*(<[^>\n]*>|(?:[^\s()]|\([^\s()]*\))+)((?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?\s*)\)"
 )
-_REF_DEF = re.compile(r"^( {0,3}\[[^\]]+\]:[ \t]*)(<[^>\n]*>|\S+)")
+# A reference definition; `[^1]: text` is a footnote, not a link, and is left alone.
+_REF_DEF = re.compile(r"^( {0,3}\[(?!\^)[^\]]+\]:[ \t]*)(<[^>\n]*>|\S+)")
 _HTML_ATTR = re.compile(r"\b(src|href)(\s*=\s*)([\"'])(.*?)\3", re.IGNORECASE)
-_INLINE_CODE = re.compile(r"(`+[^`\n]*?`+)")
+# A code span: a backtick run closed by a run of the same length, so ``a ` b`` is one span.
+_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 _IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".bmp", ".ico")
 
 
@@ -135,7 +139,7 @@ def _absolute(target, image, base_blob, base_raw):
     path = posixpath.normpath(path)
     if path == "." or path.startswith("../") or path == "..":
         return None
-    url = (base_raw if image else base_blob) + quote(path, safe="/-._~!$&'*+,;=:@%")
+    url = (base_raw if image else base_blob) + quote(path, safe="/-._~!$&'()*+,;=:@%")
     if query is not None:
         url += "?" + query
     if anchor is not None:
@@ -190,8 +194,10 @@ def absolutize_links(readme, owner_repo, branch):
                 line = m.group(1) + url + line[m.end():]
             out.append(line)
             continue
-        parts = _INLINE_CODE.split(line)
-        for i in range(0, len(parts), 2):
-            parts[i] = _rewrite_span(parts[i], base_blob, base_raw)
+        parts, at = [], 0
+        for m in _INLINE_CODE.finditer(line):
+            parts += [_rewrite_span(line[at:m.start()], base_blob, base_raw), m.group(0)]
+            at = m.end()
+        parts.append(_rewrite_span(line[at:], base_blob, base_raw))
         out.append("".join(parts))
     return eol.join(out)

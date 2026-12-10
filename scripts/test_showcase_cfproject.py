@@ -142,6 +142,21 @@ class DesiredTest(unittest.TestCase):
             self.assertEqual(by_field(cfproject.diff(live_read(), other))["logo"]["action"], "update")
 
 
+    def test_name_strips_color_codes_keeps_ka0s(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            title = ("Ka0s |cffff0000P|cffff9900r|cffffff00e|cff00ff00t|cff00ffaat|cff00ffffy|r "
+                     "|cff0000ffC|cff9900ffh|cffff00ffa|cffff0099t|r")
+            write(os.path.join(fx.repo, "AuraMaster.toc"),
+                  toc_text().replace("## Title: Ka0s Aura Master", "## Title: " + title))
+            git(fx.repo, "commit", "-q", "-am", "colored title")
+            want = cfproject.desired(fx.repo, None)
+            self.assertEqual(want["name"], "Ka0s Pretty Chat")
+            self.assertNotIn("name", want.get("refused") or {})
+            row = by_field(cfproject.diff(live_read(name="Ka0s Pretty Chat"), want))["name"]
+            self.assertEqual(row["action"], "same")
+
+
 class DiffTest(unittest.TestCase):
     def test_diff_detects_aura_master_summary_drift(self):
         with tempfile.TemporaryDirectory() as d:
@@ -154,6 +169,18 @@ class DiffTest(unittest.TestCase):
             self.assertEqual(rows["license"]["action"], "same")
             self.assertEqual(rows["sourceUrl"]["action"], "same")
             self.assertEqual(rows["description"]["action"], "same")
+
+    def test_managed_field_left_out_of_live_is_unread(self):
+        want = {"name": "Ka0s X", "githubLink": "https://github.com/o/X", "summary": "s"}
+        rows = by_field(cfproject.diff({"summary": None}, want))
+        self.assertEqual(rows["name"]["action"], "unread")
+        self.assertEqual(rows["githubLink"]["action"], "unread")
+        # A key that was read, even as null, still compares.
+        self.assertEqual(rows["summary"]["action"], "update")
+        self.assertEqual(rows["license"]["action"], "unmanaged")
+        # githubLink counts as read when socials was read.
+        rows = by_field(cfproject.diff({"socials": []}, want))
+        self.assertEqual(rows["githubLink"]["action"], "update")
 
     def test_description_ignores_line_endings_and_trailing_spaces(self):
         want = {"description": "# T\n\nline\n"}

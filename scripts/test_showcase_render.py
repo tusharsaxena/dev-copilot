@@ -174,13 +174,21 @@ class RenderDeck(unittest.TestCase):
             head = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
             self.assertEqual(stamped["capture"]["commit"], head)
             self.assertRegex(stamped["capture"]["date"], r"^\d{4}-\d{2}-\d{2}$")
-            # A stale slide from a longer earlier deck is removed on re-render.
+            self.assertLessEqual(os.path.getsize(os.path.join(out, "social-preview.png")), render.SOCIAL_BUDGET)
+            # A stale slide from a longer earlier deck is removed on re-render, and the re-render keeps
+            # the capture stamp even after a new commit: only an explicit crop moves it.
+            git(d, "commit", "-q", "--allow-empty", "-m", "ui change")
             stale = os.path.join(out, "04-old.jpg")
             open(stale, "wb").close()
             report = render.render_all(d)
             self.assertEqual(report["errors"], [], report)
             self.assertFalse(os.path.exists(stale))
             self.assertIn("04-old.jpg", report["removed"])
+            self.assertEqual(report["capture"]["commit"], head)
+            with open(os.path.join(d, "media", "screenshots", "showcase.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["capture"]["commit"], head)
+            cropped = render.crop_all(d)
+            self.assertNotEqual(cropped["capture"]["commit"], head)
 
 
 if __name__ == "__main__":

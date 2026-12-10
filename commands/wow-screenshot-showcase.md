@@ -1,5 +1,5 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build_showcase matches the owner's captures, crops them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every file under 1.9 MB; check shows exactly what upload would change; upload replaces only the gallery images the command published before, rewrites the README Screenshots section and runs the CurseForge description sync. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build_showcase matches the owner's captures, crops them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; check shows exactly what upload would change; upload replaces only the gallery images the command published before, rewrites the README Screenshots section and runs the CurseForge description sync. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
 argument-hint: [identify | build_showcase | check | upload] [all | <Addon>...] [commit]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
@@ -157,12 +157,14 @@ A rerun overwrites `showcase/`; git keeps the history.
    on the exact element the card describes, as `[x, y]` fractions of the crop (a 1000-px-wide crop
    with the element at x = 545 gives 0.545). The renderer orders cards by target y, so the leaders
    never cross; still check that no two targets sit on the same element. Validate again.
-7. **Render.** `ka0s-showcase render <path>`. It re-crops, draws a blurred backdrop from the hero
-   capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
+7. **Render.** `ka0s-showcase render <path>`. It re-crops (keeping the capture stamp: only `crop`
+   moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
+   blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
    (quality stepped down from 92 until it fits 1.9 MB), builds `showcase.gif` (960x540, about 2.8 s per
    slide, wipe → iris → slide-over transitions, one 128-color palette, fitted to 1.9 MB by stepping
    frames, then colors, then width, then leaving feature slides out of the GIF), and
-   `social-preview.png`. Its report lists every file with bytes and size, `warnings`, the GIF's
+   `social-preview.png` (re-saved with a 256-color palette when over GitHub's 1 MB limit; a warning
+   names it when still over). Its report lists every file with bytes and size, `warnings`, the GIF's
    `omitted` slides and `errors`. Errors stop the step. To redo only the GIF or the card, run
    `ka0s-showcase gif <path>` or `ka0s-showcase social <path>`.
 8. **Show the owner every slide and the GIF**: view each PNG yourself first (a callout on the wrong
