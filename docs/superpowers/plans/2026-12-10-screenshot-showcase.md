@@ -273,3 +273,15 @@ check/apply) runs after merge, per the owner rulings above.
 (append-only)
 
 - SS-09: added `ka0s-showcase cf-seed <repo> <live.json> [--write]` (cli.py + 3 CLI tests) so the spec seeds `docs/curseforge.json` through `cfproject.seed_from_live`/`seed_relations` instead of hand-written JSON; SS-12 docs should list it with the other subcommands.
+
+- 2026-12-10 SS-01..SS-12 built by a workflow: one implement, review and fix pass per task (all 12 approved),
+  then a three-lens branch review (2 blocking and 8 minor findings; all fixed in 4ffd6f3 except indented code
+  blocks in `absolutize_links`, a known limit recorded in readme.py). Gate: 330 tests plus OK: 14 overlays;
+  the render venv suite passes. origin/master (2.14.1) merged in at 37eaea3, with 2.15.0 on top.
+- 2026-12-10 SS-13 step 1: rehearsal deck in a scratch clone of AuraMaster, with its old screenshots and Loot
+  History's skins/v2 as stand-ins. validate and match passed, and render took about 30 s: 5 slides at
+  1920×1080, JPEGs 199–331 KB, GIF 1.53 MB on the first try (8 frames, 128 colors, 960 px), social card 0.9 MB.
+  Visual check against the mockup found one drift: nine full skin names wrapped the legend onto two lines.
+  Fixed in 200cf80 (`fan_label_style`). Backdrop brightness matches the mockup (left-column mean 20 vs 22).
+- 2026-12-10 SS-13 step 2: skipped. The owner was using the shared browser (the navigation was aborted), so
+  the live read waits for the post-merge pilot.
