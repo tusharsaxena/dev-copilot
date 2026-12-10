@@ -15,6 +15,15 @@
 **Branch:** `feat/2026-12-10-screenshot-showcase` (dev-copilot). **Resume rule:** a task is done when a
 commit whose subject starts `SS-NN: ` exists on the branch (`git log --oneline master.. | grep '^.\{8\} SS-'`).
 
+## Owner rulings for this run (2026-12-10)
+
+- **Build only.** No live CurseForge change in this run: no upload, no apply. Read-only browser reads are allowed.
+- The AuraMaster pilot (old SS-13) happens **after** this branch is merged on the owner's go-ahead, the owner's
+  titles run (`feat/2026-12-10-curseforge-readme-titles`, dev-copilot 2.14.1) is merged first, and the owner has
+  updated the installed plugin. Pilot fixes ship as 2.15.x patches.
+- Version 2.15.0 sits on top of 2.14.1; re-check `plugin.json` on `origin/master` before finalize and renumber if
+  another run moved it.
+
 ## Global Constraints
 
 - Every uploaded file ≤ **1.9 MB** (CurseForge cap 2 MB).
@@ -240,15 +249,19 @@ commit whose subject starts `SS-NN: ` exists on the branch (`git log --oneline m
 - [ ] **Step 2:** Run every suite: `for t in scripts/test_*.py; do python3 "$t" || exit 1; done && python3 scripts/check_overlays.py` → all OK.
 - [ ] **Step 3:** Commit `SS-12: dev-copilot 2.15.0: wow-screenshot-showcase and wow-update-curseforge-project`.
 
-### Task SS-13: Pilot on AuraMaster (owner checkpoint)
+### Task SS-13: Offline rehearsal (no live changes)
 
-Not code. Needs the owner and the reloaded plugin (`/reload-plugins` after the owner updates the installed plugin from this branch, per the use-installed-plugin rule; if the installed plugin cannot point at the branch, run the specs by reading them from the branch and say so).
+- [ ] **Step 1:** In a temp copy of AuraMaster (never the live checkout), hand-write a 5-slide `showcase.json` and
+  feed AuraMaster's existing `media/screenshots/*.png` plus Loot History's `skins/v2/0*.png` as stand-in captures;
+  run `ka0s-showcase validate|match|crop|render|gif|social` end to end. Expect 5 slides 1920×1080, every JPEG and the
+  GIF ≤ 1.9 MB. The lead views every slide against the mockup and fixes drift as `SS-13:` commits.
+- [ ] **Step 2:** Read-only browser rehearsal by the lead (the browser lives in the lead session): read AuraMaster's
+  live General/License/Source/Default Relations/Description into `live.json`, run `ka0s-showcase cf-diff`, and check
+  the table shows the summary drift and the name change. Save nothing.
+- [ ] **Step 3:** Record results under Execution notes.
 
-- [ ] **Step 1:** `wow-update-curseforge-project check AuraMaster` → table shows the summary drift and the name change; owner reviews the seeded `docs/curseforge.json`.
-- [ ] **Step 2:** `wow-screenshot-showcase identify AuraMaster` → owner captures into `media/screenshots/captures/`.
-- [ ] **Step 3:** `build_showcase AuraMaster` → **owner approves the deck and GIF** (record in the run's notes); fix renderer issues as new `SS-13a…` commits.
-- [ ] **Step 4:** `check` then `upload AuraMaster` → owner confirms the delete list; gallery, README and (after merge) description verified by the owner in the browser.
-- [ ] **Step 5:** Record outcomes in `docs/superpowers/plans/2026-12-10-screenshot-showcase.md`'s **Execution notes** (append-only section below); never mark an owner check passed yourself.
+The real AuraMaster pilot (identify → owner captures → build → owner approval → check → upload; project
+check/apply) runs after merge, per the owner rulings above.
 
 ### Task SS-14: Finalize (owner go-ahead)
 
