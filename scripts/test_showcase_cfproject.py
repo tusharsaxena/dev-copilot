@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Tests for scripts/showcase/cfproject.py. Run: python3 scripts/test_showcase_cfproject.py"""
+
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+
+from showcase import cfproject  # noqa: E402
+
+ROSTER = """# Roster
+
+| Addon | Folder | Repository | Clients | Launcher menu entries (launcher-§2) | Skin picker preview (skinning-§10) |
+|---|---|---|---|---|---|
+| Ka0s Aura Master | `../../AuraMaster/` | https://github.com/o/AuraMaster | Retail · Forever | Enabled | test |
+"""
+
+NOTES_OLD = "Tracks buffs, debuffs and cooldowns as bars or icons."
+NOTES_NEW = "Tracks buffs, debuffs and cooldowns as bars, icons or lines of text."
+LOGO = b"\x89PNG\r\n\x1a\nfake-logo-bytes"
+
+CATEGORIES = ["Buffs & Debuffs", "Combat", "Combat > Healer", "Unit Frames > HUDs"]
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True)
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data.encode("utf-8") if isinstance(data, str) else data)
+
+
+def toc_text(notes=NOTES_NEW, extra=""):
+    return ("## Interface: 120001\n## Title: Ka0s Aura Master\n## Notes: %s\n"
+            "## X-License: MIT\n## X-Curse-Project-ID: 1698345\n%s" % (notes, extra))
+
+
+class Fixture:
+    """A collection folder: WowAddonStandards/standards/ADDONS.md beside an AuraMaster repo."""
+
+    def __init__(self, d, notes=NOTES_NEW):
+        self.root = d
+        write(os.path.join(d, "WowAddonStandards", "standards", "ADDONS.md"), ROSTER)
+        self.repo = os.path.join(d, "AuraMaster")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "master")
+        git(self.repo, "config", "user.email", "t@example.com")
+        git(self.repo, "config", "user.name", "T")
+        git(self.repo, "config", "core.autocrlf", "false")
+        write(os.path.join(self.repo, "AuraMaster.toc"), toc_text(notes))
+        write(os.path.join(self.repo, "README.md"), "# Aura Master\n\nSee [docs](docs/usage.md).\n")
+        write(os.path.join(self.repo, "media", "logos", "auramaster.logo.png"), LOGO)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "init")
+
+
+def live_read(**over):
+    live = {
+        "name": "Aura Master (Retail)",
+        "summary": NOTES_OLD,
+        "description": "# Aura Master\n\nSee [docs](https://github.com/o/AuraMaster/blob/master/docs/usage.md).\n",
+        "license": "MIT",
+        "sourceUrl": "https://github.com/o/AuraMaster",
+        "githubLink": "https://github.com/o/AuraMaster",
+        "mainCategory": "Buffs & Debuffs",
+        "additionalCategories": ["Combat"],
+        "allowComments": True,
+        "unlisted": False,
+        "projectPages": False,
+        "thirdPartyDistribution": False,
+        "automaticPackaging": True,
+        "wiki": "",
+        "donation": None,
+        "socials": [{"type": "GitHub", "url": "https://github.com/o/AuraMaster"},
+                    {"type": "Discord", "url": "https://discord.gg/x"}],
+        "relations": [],
+    }
+    live.update(over)
+    return live
+
+
+def by_field(rows):
+    return {r["field"]: r for r in rows}
+
+
+class DesiredTest(unittest.TestCase):
+    def test_desired_reads_master_not_worktree(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            write(os.path.join(fx.repo, "AuraMaster.toc"), toc_text("Uncommitted notes."))
+            write(os.path.join(fx.repo, "README.md"), "# Uncommitted\n")
+            want = cfproject.desired(fx.repo, None)
+            self.assertEqual(want["summary"], NOTES_NEW)
+            self.assertEqual(want["name"], "Ka0s Aura Master")
+            self.assertEqual(want["license"], "MIT")
+            self.assertEqual(want["sourceUrl"], "https://github.com/o/AuraMaster")
+            self.assertEqual(want["githubLink"], "https://github.com/o/AuraMaster")
+            self.assertIn("https://github.com/o/AuraMaster/blob/master/docs/usage.md",
+                          want["description"])
+            self.assertNotIn("Uncommitted", want["description"])
+
+    def test_absent_key_is_unmanaged(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            want = cfproject.desired(fx.repo, {"schemaVersion": 1,
+                                               "categories": {"main": "Combat", "additional": []}})
+            self.assertEqual(want["mainCategory"], "Combat")
+            for key in ("allowComments", "wiki", "donation", "socials", "relations", "logo"):
+                self.assertNotIn(key, want)
+            rows = by_field(cfproject.diff(live_read(), want))
+            self.assertEqual(rows["allowComments"]["action"], "unmanaged")
+            self.assertEqual(rows["relations"]["action"], "unmanaged")
+            self.assertEqual(rows["logo"]["action"], "unmanaged")
+            self.assertEqual(rows["mainCategory"]["action"], "update")
+            self.assertEqual(rows["additionalCategories"]["action"], "update")
+
+    def test_summary_over_256_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d, notes="x" * 257)
+            want = cfproject.desired(fx.repo, None)
+            self.assertIn("summary", want["refused"])
+            row = by_field(cfproject.diff(live_read(), want))["summary"]
+            self.assertTrue(row["action"].startswith("refused: "), row["action"])
+            self.assertIn("256", row["action"])
+
+    def test_logo_compared_by_sha(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            sha = hashlib.sha256(LOGO).hexdigest()
+            same = cfproject.desired(fx.repo, {"schemaVersion": 1,
+                                               "logo": {"sha256": sha, "date": "2026-12-10"}})
+            self.assertEqual(by_field(cfproject.diff(live_read(), same))["logo"]["action"], "same")
+            other = cfproject.desired(fx.repo, {"schemaVersion": 1,
+                                                "logo": {"sha256": "0" * 64, "date": "2026-12-10"}})
+            self.assertEqual(by_field(cfproject.diff(live_read(), other))["logo"]["action"], "update")
+
+
+class DiffTest(unittest.TestCase):
+    def test_diff_detects_aura_master_summary_drift(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            rows = by_field(cfproject.diff(live_read(), cfproject.desired(fx.repo, None)))
+            self.assertEqual(rows["summary"]["action"], "update")
+            self.assertEqual(rows["summary"]["live"], NOTES_OLD)
+            self.assertEqual(rows["summary"]["repo"], NOTES_NEW)
+            self.assertEqual(rows["name"]["action"], "update")
+            self.assertEqual(rows["license"]["action"], "same")
+            self.assertEqual(rows["sourceUrl"]["action"], "same")
+            self.assertEqual(rows["description"]["action"], "same")
+
+    def test_description_ignores_line_endings_and_trailing_spaces(self):
+        want = {"description": "# T\n\nline\n"}
+        live = {"description": "# T  \r\n\r\nline\r\n\r\n"}
+        self.assertEqual(by_field(cfproject.diff(live, want))["description"]["action"], "same")
+        live = {"description": "# T\n\nother\n"}
+        self.assertEqual(by_field(cfproject.diff(live, want))["description"]["action"], "update")
+
+    def test_category_order_does_not_matter(self):
+        want = {"additionalCategories": ["Combat", "Combat > Healer"]}
+        live = {"additionalCategories": ["Combat > Healer", "Combat"]}
+        self.assertEqual(by_field(cfproject.diff(live, want))["additionalCategories"]["action"], "same")
+
+    def test_unknown_live_category_list_refuses(self):
+        want = {"mainCategory": "Not A Category"}
+        live = {"mainCategory": "Combat", "categoryList": CATEGORIES}
+        row = by_field(cfproject.diff(live, want))["mainCategory"]
+        self.assertTrue(row["action"].startswith("refused: "), row["action"])
+
+
+class ValidateTest(unittest.TestCase):
+    def good(self):
+        return {"schemaVersion": 1,
+                "categories": {"main": "Buffs & Debuffs", "additional": ["Combat"]},
+                "flags": {"allowComments": True, "unlisted": False, "projectPages": False,
+                          "thirdPartyDistribution": False, "automaticPackaging": True},
+                "wiki": "", "donation": None,
+                "socials": [{"type": "Discord", "url": "https://discord.gg/x"}],
+                "relations": [{"project": "EllesmereUI", "type": "Optional Dependency"}],
+                "logo": {"sha256": "a" * 64, "date": "2026-12-10"}}
+
+    def test_good_file_passes(self):
+        self.assertEqual(cfproject.validate_cfjson(self.good(), CATEGORIES), [])
+        self.assertEqual(cfproject.validate_cfjson(self.good(), None), [])
+
+    def test_unknown_category_rejected(self):
+        data = self.good()
+        data["categories"]["additional"].append("Combat > Tank")
+        errors = cfproject.validate_cfjson(data, CATEGORIES)
+        self.assertTrue(any("Combat > Tank" in e for e in errors), errors)
+        # Without a live list the name is not checked.
+        self.assertEqual(cfproject.validate_cfjson(data, None), [])
+
+    def test_schema_errors(self):
+        data = self.good()
+        data["schemaVersion"] = 2
+        data["flags"]["bogus"] = True
+        data["socials"].append({"type": "GitHub", "url": "https://github.com/o/r"})
+        data["logo"]["sha256"] = "nothex"
+        data["extra"] = 1
+        errors = cfproject.validate_cfjson(data, None)
+        for word in ("schemaVersion", "bogus", "GitHub", "sha256", "extra"):
+            self.assertTrue(any(word in e for e in errors), (word, errors))
+
+
+class SeedTest(unittest.TestCase):
+    def test_seed_from_live_round_trips(self):
+        seeded = cfproject.seed_from_live(live_read(), "b" * 64)
+        self.assertEqual(cfproject.validate_cfjson(seeded, None), [])
+        self.assertEqual(seeded["categories"], {"main": "Buffs & Debuffs", "additional": ["Combat"]})
+        self.assertEqual(seeded["socials"], [{"type": "Discord", "url": "https://discord.gg/x"}])
+        self.assertEqual(seeded["logo"]["sha256"], "b" * 64)
+        self.assertTrue(seeded["flags"]["automaticPackaging"])
+
+    def test_seed_relations_drops_vendored(self):
+        toc = {"Dependencies": "", "OptionalDeps": "Ace3, LibStub, EllesmereUI"}
+        rel = cfproject.seed_relations(toc, {"Ace3", "LibStub", "AceDB-3.0"})
+        self.assertEqual([r["project"] for r in rel], ["EllesmereUI"])
+        self.assertEqual(rel[0]["type"], "Optional Dependency")
+        rel = cfproject.seed_relations({"Dependencies": "Details"}, set())
+        self.assertEqual(rel, [{"project": "Details", "type": "Required Dependency"}])
+
+
+if __name__ == "__main__":
+    unittest.main()
