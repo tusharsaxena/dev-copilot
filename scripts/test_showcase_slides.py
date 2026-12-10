@@ -100,6 +100,20 @@ class SlidesTest(unittest.TestCase):
         # The default is the flat card on top.
         self.assertRegex(html_doc, r'<div class="fan-card" data-skin="ka0s" style="[^"]*rotate\(0(\.0)?deg\)[^"]*z-index:9')
 
+    def test_fan_legend_fits_one_row(self):
+        from showcase.slides import fan_label_style
+        full = ["Ka0s Default", "Obsidian", "Azeroth", "Glass", "High Contrast", "Ember", "WoW Default",
+                "WoW Midnight", "WoW Forever"]
+        nine = [Skin(k, n, ["#000", "#fff"]) for k, n in zip(SKIN_KEYS, full)]
+        self.assertEqual(fan_label_style(nine[:3]), "font-size:18px;gap:22px")
+        style = fan_label_style(nine)
+        size = int(re.search(r"font-size:(\d+)px", style).group(1))
+        self.assertLess(size, 18)
+        self.assertGreaterEqual(size, 13)
+        html_doc = build_slide_html({"id": "s", "layout": "skins", "headline": ["a", "b"]},
+                                    {k: "file:///tmp/%s.png" % k for k in SKIN_KEYS}, _ctx(index=5, total=5), nine)
+        self.assertIn('<div class="fan-labels" style="%s">' % style, html_doc)
+
     def test_callouts_leaders_in_python_ordered_by_target_y(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "crop.png")

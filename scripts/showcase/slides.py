@@ -235,9 +235,7 @@ def _leader_script(targets_json: str, tops: list) -> str:
 
 
 def _skin_label(skin, is_default: bool) -> str:
-    label = skin.label
-    if is_default and label.endswith(" Default"):
-        label = label[:-len(" Default")]
+    label = _label_text(skin, is_default)
     pill = ' <span class="pill">DEFAULT</span>' if is_default else ""
     sw = skin.swatches[:1] + skin.swatches[-1:] if len(skin.swatches) > 1 else list(skin.swatches)
     chips = "".join('<i style="background:%s"></i>' % _e(c) for c in sw)
@@ -256,7 +254,35 @@ def _fan(skins: list, shot_uris: dict) -> str:
         cards.append('<div class="fan-card" data-skin="%s" style="transform:rotate(%sdeg);z-index:%d"><img src="%s" alt=""></div>'
                      % (_e(skins[i].key), angle, z, _e(uri)))
     labels = "".join(_skin_label(s, i == 0) for i, s in enumerate(skins))
-    return "".join(cards) + '<div class="fan-labels">%s</div>' % labels
+    return "".join(cards) + '<div class="fan-labels" style="%s">%s</div>' % (fan_label_style(skins), labels)
+
+
+FAN_LABEL_WIDTH = 1256          # px between .fan-labels' left (600) and right (64) edges
+FAN_LABEL_SIZES = (18, 16, 15, 14, 13)
+
+
+def _label_text(skin, is_default: bool) -> str:
+    label = skin.label
+    if is_default and label.endswith(" Default"):
+        label = label[:-len(" Default")]
+    return label
+
+
+def fan_label_style(skins: list) -> str:
+    """Inline font-size/gap for the skin legend: the largest step whose estimated width fits one row.
+
+    Oxanium semibold runs about 0.6 em a character; each label also carries its swatch chips and
+    an inner gap, and the default label its DEFAULT pill. Nine full skin names do not fit at 18 px.
+    """
+    names = [_label_text(s, i == 0) for i, s in enumerate(skins)]
+    for size in FAN_LABEL_SIZES:
+        gap = round(size * 1.2)
+        width = sum(len(n) * size * 0.6 + 8 + 30 for n in names) + gap * max(0, len(names) - 1)
+        width += 5.5 * size if names else 0
+        if width <= FAN_LABEL_WIDTH:
+            return "font-size:%dpx;gap:%dpx" % (size, gap)
+    size = FAN_LABEL_SIZES[-1]
+    return "font-size:%dpx;gap:%dpx" % (size, round(size * 1.2))
 
 
 def build_slide_html(slide: dict, shot_uris: dict, ctx: SlideContext, skins: list | None = None) -> str:

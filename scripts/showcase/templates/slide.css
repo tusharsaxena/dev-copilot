@@ -46,8 +46,8 @@ svg.lead{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-event
 /* Skins: the Fan, a hand of cards around a pivot below, the default flat and in front */
 .fan-card{position:absolute;left:910px;top:300px;width:640px;transform-origin:50% 230%}
 .fan-card img{width:640px;display:block;border-radius:8px;box-shadow:0 24px 60px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.14)}
-.fan-labels{position:absolute;left:600px;right:64px;top:930px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap;z-index:40}
-.lbl{font-family:Ox;font-weight:600;font-size:18px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.fan-labels{position:absolute;left:600px;right:64px;top:930px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap;z-index:40;font-size:18px}
+.lbl{font-family:Ox;font-weight:600;font-size:inherit;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .sw{display:inline-flex;gap:3px}
 .sw i{width:12px;height:12px;border-radius:3px;display:block}
-.pill{font-size:13px;padding:3px 9px;border-radius:999px;background:var(--accent);color:#08101c;letter-spacing:1px}
+.pill{font-size:.72em;padding:3px 9px;border-radius:999px;background:var(--accent);color:#08101c;letter-spacing:1px}
