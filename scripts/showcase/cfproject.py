@@ -1,0 +1,397 @@
+"""CurseForge project settings: the repo's desired state, `docs/curseforge.json`, and the diff (stdlib only).
+
+Both sides use one flat field vocabulary. The command spec reads the live author site into a
+`live.json` with these keys (any key it could not read is left out):
+
+  name, summary, description, license          General / License / Description tabs
+  sourceUrl                                    Source tab repository URL
+  githubLink                                   the GitHub social link (follows the roster)
+  mainCategory, additionalCategories           General tab categories
+  allowComments, unlisted, projectPages        General tab checkboxes
+  thirdPartyDistribution                       License tab checkbox
+  automaticPackaging                           Source tab checkbox
+  wiki, donation, socials (type + url, GitHub included), relations (project + type)
+  categoryList                                 optional: every category the dropdown offers
+
+`desired` builds the same keys from the default branch (`git show <branch>:<path>`): name, summary
+and license from the TOC, the description from the README with absolute links, the source URL and
+GitHub link from the roster, and every other field from `docs/curseforge.json`. A key `desired`
+leaves out is unmanaged: the command neither compares nor writes it. Values that must not be
+written (a summary over 256 characters, say) are listed in `desired()["refused"]`.
+
+The logo is not read back from the site: `desired()["logo"]` carries the repo file's sha256 and the
+sha256 recorded in `docs/curseforge.json` at the last upload, and `diff` compares those two.
+"""
+
+import datetime
+import difflib
+import hashlib
+import os
+import re
+
+from showcase import readme, repo
+
+SCHEMA_VERSION = 1
+SUMMARY_MAX = 256
+NAME_MAX = 128
+
+FLAG_KEYS = ("allowComments", "unlisted", "projectPages", "thirdPartyDistribution",
+             "automaticPackaging")
+CF_KEYS = {"schemaVersion", "categories", "flags", "wiki", "donation", "socials", "relations", "logo"}
+RELATION_TYPES = {"Dependencies": "Required Dependency", "OptionalDeps": "Optional Dependency"}
+
+# Row order of `diff`, which is also the order the tabs are visited in.
+FIELDS = ("name", "summary", "mainCategory", "additionalCategories", "allowComments", "unlisted",
+          "projectPages", "wiki", "donation", "githubLink", "socials", "logo", "license",
+          "thirdPartyDistribution", "sourceUrl", "automaticPackaging", "relations", "description")
+
+_SHA = re.compile(r"[0-9a-f]{64}")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_GITHUB = re.compile(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
+
+
+# ---------------------------------------------------------------- docs/curseforge.json
+
+def _is_str_list(v):
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def validate_cfjson(data, categories):
+    """Errors in a docs/curseforge.json (schema v1); category names checked when `categories` is given."""
+    if not isinstance(data, dict):
+        return ["docs/curseforge.json must hold a JSON object"]
+    errors = []
+    if data.get("schemaVersion") != SCHEMA_VERSION:
+        errors.append("schemaVersion must be %d, got %r" % (SCHEMA_VERSION, data.get("schemaVersion")))
+    for key in sorted(set(data) - CF_KEYS):
+        errors.append("unknown key %r" % key)
+
+    if "categories" in data:
+        cats = data["categories"]
+        if not isinstance(cats, dict):
+            errors.append("categories must be an object with main and additional")
+        else:
+            for key in sorted(set(cats) - {"main", "additional"}):
+                errors.append("categories: unknown key %r" % key)
+            names = []
+            if "main" in cats:
+                if not isinstance(cats["main"], str) or not cats["main"]:
+                    errors.append("categories.main must be a category name")
+                else:
+                    names.append(cats["main"])
+            if "additional" in cats:
+                if not _is_str_list(cats["additional"]):
+                    errors.append("categories.additional must be a list of category names")
+                else:
+                    names.extend(cats["additional"])
+                    if cats.get("main") in cats["additional"]:
+                        errors.append("categories: %r is both main and additional" % cats["main"])
+            if categories is not None:
+                known = set(categories)
+                for n in names:
+                    if n not in known:
+                        errors.append("categories: %r is not a CurseForge category" % n)
+
+    if "flags" in data:
+        flags = data["flags"]
+        if not isinstance(flags, dict):
+            errors.append("flags must be an object")
+        else:
+            for key, value in flags.items():
+                if key not in FLAG_KEYS:
+                    errors.append("flags: unknown flag %r" % key)
+                elif not isinstance(value, bool):
+                    errors.append("flags.%s must be true or false" % key)
+
+    if "wiki" in data and not isinstance(data["wiki"], str):
+        errors.append("wiki must be a URL string (\"\" for none)")
+    if "donation" in data and not (data["donation"] is None or isinstance(data["donation"], (str, dict))):
+        errors.append("donation must be null, a string or an object")
+
+    if "socials" in data:
+        socials = data["socials"]
+        if not isinstance(socials, list):
+            errors.append("socials must be a list of {type, url}")
+        else:
+            for i, s in enumerate(socials):
+                if not (isinstance(s, dict) and isinstance(s.get("type"), str) and s["type"]
+                        and isinstance(s.get("url"), str) and s["url"]):
+                    errors.append("socials[%d] must be {type, url}" % i)
+                elif s["type"].lower() == "github":
+                    errors.append("socials[%d]: the GitHub link follows the roster; leave it out" % i)
+
+    if "relations" in data:
+        rel = data["relations"]
+        if not isinstance(rel, list):
+            errors.append("relations must be a list of {project, type}")
+        else:
+            for i, r in enumerate(rel):
+                if not (isinstance(r, dict) and isinstance(r.get("project"), str) and r["project"]
+                        and isinstance(r.get("type"), str) and r["type"]):
+                    errors.append("relations[%d] must be {project, type}" % i)
+
+    if "logo" in data:
+        logo = data["logo"]
+        if not isinstance(logo, dict):
+            errors.append("logo must be {sha256, date}")
+        else:
+            if not (isinstance(logo.get("sha256"), str) and _SHA.fullmatch(logo["sha256"])):
+                errors.append("logo.sha256 must be 64 lowercase hex digits")
+            if "date" in logo and not (isinstance(logo["date"], str) and _DATE.fullmatch(logo["date"])):
+                errors.append("logo.date must be YYYY-MM-DD")
+    return errors
+
+
+def seed_from_live(live, logo_sha):
+    """A docs/curseforge.json from a live read, so the first apply touches only repo-sourced fields."""
+    out = {"schemaVersion": SCHEMA_VERSION}
+    cats = {}
+    if "mainCategory" in live:
+        cats["main"] = live["mainCategory"]
+    if "additionalCategories" in live:
+        cats["additional"] = list(live["additionalCategories"] or [])
+    if cats:
+        out["categories"] = cats
+    flags = {k: bool(live[k]) for k in FLAG_KEYS if k in live and live[k] is not None}
+    if flags:
+        out["flags"] = flags
+    if "wiki" in live:
+        out["wiki"] = live["wiki"] or ""
+    if "donation" in live:
+        out["donation"] = live["donation"]
+    if "socials" in live:
+        out["socials"] = [{"type": s["type"], "url": s["url"]} for s in live["socials"] or []
+                          if str(s.get("type", "")).lower() != "github"]
+    if "relations" in live:
+        out["relations"] = [{"project": r["project"], "type": r["type"]} for r in live["relations"] or []]
+    if logo_sha:
+        out["logo"] = {"sha256": logo_sha, "date": datetime.date.today().isoformat()}
+    return out
+
+
+def seed_relations(toc, vendored):
+    """Relations from TOC Dependencies / OptionalDeps, minus every library vendored under libs/."""
+    skip = {v.lower() for v in vendored}
+    out, seen = [], set()
+    for key, kind in RELATION_TYPES.items():
+        for name in (toc.get(key) or "").split(","):
+            name = name.strip()
+            if not name or name.lower() in skip or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            out.append({"project": name, "type": kind})
+    return out
+
+
+# ---------------------------------------------------------------- desired state
+
+def toc_name(repo_dir, branch=None):
+    """The addon TOC on the default branch: `<Folder>.toc` when present, else the first `*.toc`."""
+    r = repo._run(repo_dir, "ls-tree", "--name-only", branch or repo.default_branch(repo_dir))
+    if r is None or r.returncode != 0:
+        return None
+    tocs = sorted(n for n in r.stdout.decode("utf-8", "replace").splitlines() if n.lower().endswith(".toc"))
+    want = os.path.basename(os.path.realpath(repo_dir)).lower() + ".toc"
+    for n in tocs:
+        if n.lower() == want:
+            return n
+    return tocs[0] if tocs else None
+
+
+def _roster_row(repo_dir, roster_text=None):
+    if roster_text is None:
+        path = repo.roster_path(repo_dir)
+        if not path:
+            return None
+        try:
+            with open(path, encoding="utf-8") as f:
+                roster_text = f.read()
+        except OSError:
+            return None
+    folder = os.path.basename(os.path.realpath(repo_dir)).lower()
+    for row in repo.roster_rows(roster_text):
+        if row.folder.lower() == folder:
+            return row
+    return None
+
+
+def _owner_repo(repo_dir, repo_url):
+    m = _GITHUB.search(repo_url or "")
+    if m:
+        return "%s/%s" % (m.group(1), m.group(2))
+    r = repo._run(repo_dir, "remote", "get-url", "origin")
+    if r is not None and r.returncode == 0:
+        m = _GITHUB.search(r.stdout.decode("utf-8", "replace").strip())
+        if m:
+            return "%s/%s" % (m.group(1), m.group(2))
+    return None
+
+
+def logo_path(repo_dir):
+    return "media/logos/%s.logo.png" % os.path.basename(os.path.realpath(repo_dir)).lower()
+
+
+def logo_sha(repo_dir, branch=None):
+    """sha256 of the logo file on the default branch, or None when there is none."""
+    r = repo._run(repo_dir, "show", "%s:%s" % (branch or repo.default_branch(repo_dir), logo_path(repo_dir)))
+    if r is None or r.returncode != 0:
+        return None
+    return hashlib.sha256(r.stdout).hexdigest()
+
+
+def desired(repo_dir, cf, roster_text=None):
+    """The CurseForge fields the repo's default branch asks for (see module doc); absent = unmanaged."""
+    branch = repo.default_branch(repo_dir)
+    want, refused = {}, {}
+
+    toc = toc_name(repo_dir, branch)
+    fields = repo.toc_fields(repo.read_at(repo_dir, toc, branch) or "") if toc else {}
+    if fields.get("Title"):
+        want["name"] = repo.plain_title(fields["Title"])
+        if len(want["name"]) > NAME_MAX:
+            refused["name"] = "TOC Title (color codes removed) is %d characters, over CurseForge's %d" % (len(want["name"]), NAME_MAX)
+    if fields.get("Notes"):
+        want["summary"] = fields["Notes"]
+        if len(want["summary"]) > SUMMARY_MAX:
+            refused["summary"] = ("TOC Notes is %d characters, over CurseForge's %d"
+                                  % (len(want["summary"]), SUMMARY_MAX))
+    if fields.get("X-License"):
+        want["license"] = fields["X-License"]
+
+    row = _roster_row(repo_dir, roster_text)
+    repo_url = row.repo_url if row else ""
+    if repo_url:
+        want["sourceUrl"] = repo_url
+        want["githubLink"] = repo_url
+
+    text = repo.read_at(repo_dir, "README.md", branch)
+    if text is not None:
+        owner_repo = _owner_repo(repo_dir, repo_url)
+        if owner_repo:
+            want["description"] = readme.absolutize_links(text, owner_repo, branch)
+        else:
+            want["description"] = text
+            refused["description"] = "cannot tell the GitHub owner/repo (no roster row, no github origin)"
+
+    if cf:
+        errors = validate_cfjson(cf, None)
+        if errors:
+            refused["curseforge.json"] = "; ".join(errors)
+        cats = cf.get("categories") if isinstance(cf.get("categories"), dict) else {}
+        if "main" in cats:
+            want["mainCategory"] = cats["main"]
+        if "additional" in cats:
+            want["additionalCategories"] = list(cats["additional"] or [])
+        flags = cf.get("flags") if isinstance(cf.get("flags"), dict) else {}
+        for k in FLAG_KEYS:
+            if k in flags:
+                want[k] = flags[k]
+        for k in ("wiki", "donation", "relations"):
+            if k in cf:
+                want[k] = cf[k]
+        if "socials" in cf:
+            want["socials"] = list(cf["socials"] or [])
+        if isinstance(cf.get("logo"), dict):
+            sha = logo_sha(repo_dir, branch)
+            want["logo"] = {"path": logo_path(repo_dir), "sha256": sha,
+                            "recorded": cf["logo"].get("sha256")}
+            if sha is None:
+                refused["logo"] = "no %s on %s" % (logo_path(repo_dir), branch)
+
+    if refused:
+        want["refused"] = refused
+    return want
+
+
+# ---------------------------------------------------------------- diff
+
+def _norm_text(s):
+    lines = [ln.rstrip() for ln in (s or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    return "\n".join(lines).strip("\n")
+
+
+def _pairs(items, keys):
+    return sorted(tuple(str(i.get(k, "")) for k in keys) for i in items or [] if isinstance(i, dict))
+
+
+def _socials_live(live):
+    """Live socials without the GitHub link, which is its own field."""
+    return [s for s in live.get("socials") or [] if str(s.get("type", "")).lower() != "github"]
+
+
+def _same(field, live_value, want_value):
+    if field == "description":
+        return _norm_text(live_value) == _norm_text(want_value)
+    if field == "additionalCategories":
+        return sorted(live_value or []) == sorted(want_value or [])
+    if field == "socials":
+        return _pairs(live_value, ("type", "url")) == _pairs(want_value, ("type", "url"))
+    if field == "relations":
+        return _pairs(live_value, ("project", "type")) == _pairs(want_value, ("project", "type"))
+    if field in ("wiki", "sourceUrl", "githubLink"):
+        return (live_value or "").strip().rstrip("/") == (want_value or "").strip().rstrip("/")
+    return live_value == want_value
+
+
+def _live_value(live, field):
+    if field == "socials":
+        return _socials_live(live) if "socials" in live else None
+    if field == "githubLink" and "githubLink" not in live:
+        for s in live.get("socials") or []:
+            if str(s.get("type", "")).lower() == "github":
+                return s.get("url")
+        return None
+    return live.get(field)
+
+
+def _was_read(live, field):
+    """True when live.json carries the field (a key left out was not read from the page)."""
+    if field == "githubLink":
+        return "githubLink" in live or "socials" in live
+    return field in live
+
+
+def _category_refusal(live, field, value):
+    known = live.get("categoryList")
+    if not known:
+        return None
+    names = [value] if field == "mainCategory" else list(value or [])
+    bad = [n for n in names if n not in set(known)]
+    return ("not a CurseForge category: %s" % ", ".join(bad)) if bad else None
+
+
+def diff(live, want):
+    """Per-field rows {field, live, repo, action}; action is same, update, unmanaged, unread
+    (a managed field live.json left out: it was never read, so it is never written) or refused: <why>."""
+    refused = want.get("refused") or {}
+    rows = []
+    for field in FIELDS:
+        live_value = _live_value(live, field)
+        row = {"field": field, "live": live_value, "repo": want.get(field)}
+        if field in refused:
+            row["action"] = "refused: " + refused[field]
+        elif field not in want:
+            row["action"] = "unmanaged"
+        elif field != "logo" and not _was_read(live, field):
+            row["action"] = "unread"
+        elif field == "logo":
+            logo = want["logo"]
+            row["live"] = logo.get("recorded")
+            row["repo"] = logo.get("sha256")
+            row["action"] = "same" if logo.get("sha256") == logo.get("recorded") else "update"
+        else:
+            why = (_category_refusal(live, field, want[field])
+                   if field in ("mainCategory", "additionalCategories") else None)
+            if why:
+                row["action"] = "refused: " + why
+            else:
+                row["action"] = "same" if _same(field, live_value, want[field]) else "update"
+        if field == "description" and row["action"] == "update":
+            row["diff"] = "".join(difflib.unified_diff(
+                _norm_text(live_value).splitlines(True), _norm_text(want[field]).splitlines(True),
+                "live", "repo"))
+        rows.append(row)
+    if "curseforge.json" in refused:
+        rows.append({"field": "curseforge.json", "live": None, "repo": None,
+                     "action": "refused: " + refused["curseforge.json"]})
+    return rows

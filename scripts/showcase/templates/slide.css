@@ -1,0 +1,53 @@
+/* One 1920x1080 showcase slide, ported from the approved mockup
+   (docs/superpowers/specs/2026-12-10-screenshot-showcase-mockup/slides.html and skins.html, the Fan).
+   slides.py prepends the @font-face rules and the :root colors (--accent, --accent-soft, --accent-line),
+   which depend on the addon. No brand line: the owner removed it. */
+*{box-sizing:border-box;margin:0}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{background:#111;font-family:Fira,sans-serif;color:var(--ink)}
+.slide{width:1920px;height:1080px;position:relative;overflow:hidden}
+.bg{position:absolute;inset:0;background-size:cover;background-position:center;transform:scale(1.06)}
+.shade{position:absolute;inset:0;background:radial-gradient(ellipse at 60% 50%,rgba(10,14,24,.55),rgba(6,8,14,.92) 75%),linear-gradient(90deg,rgba(6,8,14,.85) 0%,rgba(6,8,14,.2) 45%,rgba(6,8,14,.6) 100%)}
+
+/* Header: logo, base name, divider, tagline (identical on every slide) */
+.hdr{position:absolute;left:64px;top:48px;display:flex;align-items:center;gap:18px;z-index:50}
+.hdr img{width:56px;height:56px;border-radius:12px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+.hdr .name{font-family:Ox;font-weight:700;font-size:30px;letter-spacing:.5px;white-space:nowrap}
+.hdr .div{width:2px;height:30px;background:rgba(255,255,255,.25)}
+.hdr .tag{font-size:21px;color:var(--mute);white-space:nowrap}
+
+/* Footer: slide counter */
+.count{position:absolute;right:64px;bottom:44px;font-family:Ox;font-weight:600;font-size:22px;color:var(--mute);letter-spacing:2px;z-index:50}
+.count b{color:var(--ink)}
+
+/* Left column: kicker, two-line headline, body */
+.left{position:absolute;left:64px;top:200px;width:470px;z-index:40}
+.kicker{display:inline-block;padding:7px 16px;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent);font-family:Ox;font-weight:600;font-size:17px;letter-spacing:2px}
+h1{font-family:Ox;font-weight:700;font-size:58px;line-height:1.04;margin-top:26px}
+h1 .g{background:linear-gradient(90deg,var(--warm1),var(--warm2));-webkit-background-clip:text;background-clip:text;color:transparent;display:block}
+.body{font-size:24px;line-height:1.5;color:#c9d2e0;margin-top:24px}
+
+/* The capture */
+.win{position:absolute;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.12)}
+.title-win{left:600px;top:200px;max-width:1256px;max-height:780px}
+.strip-win{left:580px;top:180px;max-width:1276px;max-height:660px}
+
+/* Numbered cards */
+.cards{position:absolute;right:64px;top:190px;width:300px}
+.card{background:rgba(14,18,28,.82);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:18px 20px 18px 74px;position:relative;backdrop-filter:blur(6px);overflow:hidden}
+.cards .card{position:absolute;left:0;width:300px}
+.card .n{position:absolute;left:18px;top:18px;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#08101c;font-family:Ox;font-weight:700;font-size:21px;display:flex;align-items:center;justify-content:center}
+.card .t{font-weight:600;font-size:23px;line-height:1.25}
+.card .d{font-size:18px;color:var(--mute);margin-top:4px;line-height:1.4}
+.cards .card .d{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+svg.lead{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none;z-index:30}
+.strip{position:absolute;left:64px;right:64px;bottom:110px;display:grid;grid-template-columns:repeat(4,1fr);gap:22px;z-index:40}
+
+/* Skins: the Fan, a hand of cards around a pivot below, the default flat and in front */
+.fan-card{position:absolute;left:910px;top:300px;width:640px;transform-origin:50% 230%}
+.fan-card img{width:640px;display:block;border-radius:8px;box-shadow:0 24px 60px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.14)}
+.fan-labels{position:absolute;left:600px;right:64px;top:930px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap;z-index:40;font-size:18px}
+.lbl{font-family:Ox;font-weight:600;font-size:inherit;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.sw{display:inline-flex;gap:3px}
+.sw i{width:12px;height:12px;border-radius:3px;display:block}
+.pill{font-size:.72em;padding:3px 9px;border-radius:999px;background:var(--accent);color:#08101c;letter-spacing:1px}

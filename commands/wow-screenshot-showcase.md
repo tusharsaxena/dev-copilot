@@ -1,0 +1,283 @@
+---
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build_showcase matches the owner's captures, crops them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; check shows exactly what upload would change; upload replaces only the gallery images the command published before, rewrites the README Screenshots section and runs the CurseForge description sync. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
+argument-hint: [identify | build_showcase | check | upload] [all | <Addon>...] [commit]
+allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
+---
+
+Turn a Ka0s addon's raw in-game captures into a branded showcase deck (a title slide, the main
+features with numbered callouts, and a Fan of every skin), an animated GIF of the deck and a GitHub
+social card; publish them to the addon's CurseForge gallery; and link them in the README, which then
+becomes the CurseForge description. For one addon, several, or the whole roster, and again whenever
+the UI changes. Design: `docs/superpowers/specs/2026-12-10-screenshot-showcase-design.md` in this
+plugin; the approved look is the mockup source beside it (`2026-12-10-screenshot-showcase-mockup/`).
+
+The command never takes a screenshot: in-game capture is the owner's, and the command tells them what
+to capture. Everything it writes in an addon lives under `media/screenshots/`, which `.pkgmeta`
+ignores, so nothing ships in the addon's zip.
+
+**Never, in any mode:**
+
+- delete a CurseForge image whose id is not in `published.curseforge.images` of `showcase.json` (on a
+  first run, one not on the list the owner confirmed), and never the project **Logo**;
+- upload or publish a capture that shows a character name, guild, chat, whisper, friend list or any
+  other personal data (stage shots through test or sim mode; when a capture still shows any, stop and
+  ask for a new one);
+- replace the live CurseForge description without the owner seeing the diff first;
+- write anything into this plugin repo, or slides anywhere but the addon's `media/screenshots/`;
+- merge, push, tag or bump a version.
+
+## Before anything — confirm this is a WoW repo
+
+Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-copilot-profile"`). It prints `profile=`, `kind=`, `repo=`, `name=`, `root=`, `reason=`.
+
+- **`profile=generic`**: print exactly this and stop: "`/dev-copilot:wow-screenshot-showcase` is for the Ka0s WoW collection; this repo is detected as generic (<reason>). Add a `.dev-copilot` file with `profile=wow` to override." Do nothing else.
+- **`profile=wow`**: continue. With no addon named, `kind` must be `addon`. From `Ka0sAddonsCommonTasks` or any other non-addon repo, the user names addons or passes `all`.
+
+## Step 1 — Parse the arguments
+
+`$ARGUMENTS` holds these words, in any order; matching ignores case:
+
+- **Step:** `identify`, `build_showcase`, `check` or `upload`, each runnable alone. No step runs
+  `identify` → `build_showcase` → `check` → `upload` in order, stopping wherever the owner's input is
+  needed (captures to take, a mapping or a delete list to confirm, a login); a rerun picks up at the
+  first step whose output is missing.
+- **Scope:** nothing (the addon at the cwd), `all` (every roster addon except `LibKa0sSkinTester`, a
+  developer showroom never published on CurseForge, which runs only when named), or one or more addon
+  names as the roster's Folder column writes them (`AuraMaster`, `KickCD`).
+- **`commit`:** commit the addon files this run writes (Step 9). Without it, leave them uncommitted and
+  list them.
+
+Any other word: say which one and stop.
+
+## Step 2 — Resolve the scope
+
+Run `ka0s-showcase scope <scope words>` (if the bare name is not found,
+`"${CLAUDE_PLUGIN_ROOT}/bin/ka0s-showcase"`; use the same fallback for every `ka0s-showcase` call
+below). It prints JSON with `addons[]`: `name`, `folder`, `path`, `repoUrl`, `clients`, `skinPreview`,
+`launcher` and `projectId`. On exit 2 print its `errors` and stop.
+
+- An addon whose `path` does not exist is not checked out: skip it and name it in the report.
+- An addon whose `projectId` is null has no `## X-Curse-Project-ID` in its TOC: `identify` and
+  `build_showcase` still run; `check` and `upload` skip it and name it. Never guess an id.
+
+The files, per addon (all under `media/screenshots/`):
+
+| Path | What | In git |
+|---|---|---|
+| `showcase.json` | shot list, slide copy, capture stamp, upload record | yes |
+| `captures/` | the owner's raw captures | no (git-ignored) |
+| `showcase/crops/<shot-id>.png`, `showcase/crops/skin-<key>.png` | cleaned crops | yes |
+| `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
+| `showcase/showcase.gif` | the animated deck, 960x540 | yes |
+| `showcase/social-preview.png` | 1280x640 GitHub social card | yes |
+
+Older files in `media/screenshots/` (hand-annotated shots, the `skins/vN/` galleries) are left alone.
+A rerun overwrites `showcase/`; git keeps the history.
+
+## Step 3 — `identify`
+
+1. **Read the addon.** Its `README.md`, `docs/ARCHITECTURE.md`, its slash commands (the command
+   table in the README or the code that registers them), its TOC `## Title` and `## Notes`, its logo
+   in `media/logos/`, and its roster row from Step 2: `clients`, `skinPreview` (the skin surface) and
+   `launcher` (a `Test mode` or `Sim mode` entry says how to stage demo data). Read the vendored skin
+   list from `libs/LibKa0s/SkinDefs.lua` and `libs/LibKa0s/SkinDefsOthers.lua`: the skin keys, their
+   labels and which is the default.
+2. **Draft `showcase.json`** (schema version 1, as the design describes it):
+   - `addon`: `name` is the TOC `## Title` minus the leading `Ka0s ` and minus WoW color codes
+     (`|cAARRGGBB`, `|r`), so "Aura Master", "Pretty Chat"; `tagline` is one short line; `accent` is
+     one `#rrggbb` taken from the logo's dominant color (view the logo). The owner may change any of it.
+   - **The deck.** Five slides by default: one `title` slide first, three feature slides, one `skins`
+     slide last. Size it to the addon: a simple addon may need one or two feature slides, a large one
+     four or five. Feature slides cover **major functionality only**; a settings panel is a feature
+     only when settings are the addon's core function (Pretty Chat).
+   - **Layouts.** `title` (the hero capture, large; its kicker carries the client pill, read from the
+     roster at render time and never stored); `callouts` (a window with 1 to 5 numbered cards, each
+     with a `title`, a short `text` and a `target`); `strip` (an in-world capture with exactly 4 cards
+     along the bottom); `skins` (the Fan, last). Every card needs a `target` `[x, y]` in [0, 1] of the
+     **cropped** image; draft `[0.5, 0.5]` and set the real points in `build_showcase`. Each
+     `headline` is two strings (the second takes the amber gradient), each `body` two or three lines.
+     Use `crop: "auto"` unless the window edge will be hard to find.
+   - **Shots.** One entry per capture the deck needs: `id`, `file` (the exact name the owner saves it
+     as, `NN-<slug>.png`), `skin` (the skin it is captured in, the default skin unless the slide is
+     about a skin), `setup` (the slash commands and clicks, in order) and `shows` (what must be in the
+     frame).
+   - **Skins.** `skins.surface` names what is captured once per skin, and `skins.shots` maps every
+     skin key to its file, `skin-<key>.png`. The roster's *Skin picker preview* column decides the
+     surface: `test` (the test-mode display), `window (...)` (that window), `console (...)` (the
+     debug console as described). For **`unlock`** addons, whose only surface is a small HUD frame
+     (AbsorbTracker, ConsumableMaster, KickCD, PanelMaster and PartyFrameEnhanced today), each skin
+     capture shows the addon's **debug console with the unlocked HUD element placed beside it**, in one
+     shot per skin, so the Fan has a real window to show.
+   - **Staging.** Set every shot up through the addon's **test or sim mode** where it has one
+     (`/<slash> test`, `/<slash> sim`, the launcher's Test mode or Sim mode entry), so the capture
+     shows full, clean demo data and no personal data. Where the addon has neither, say in `setup`
+     what to hide (chat frame, name plates, guild) before the capture.
+3. **Existing file.** When `showcase.json` already exists, never overwrite it silently: build the new
+   draft in the session scratchpad, show the owner a unified diff against the file, and ask
+   (AskUserQuestion: replace, keep the current file, or merge named parts). The owner edits the file
+   freely between runs; keep their edits unless they choose otherwise.
+4. Write the file (LF, two-space indent) and run `ka0s-showcase validate <path>`. Exit 2: fix every
+   error it names and validate again.
+5. **Folders and ignore lines.** Create `media/screenshots/captures/`. Add the line
+   `media/screenshots/captures/` to the addon's `.gitignore` when no line covers it. When `.pkgmeta`
+   has no `media/screenshots` entry under `ignore:`, add `- media/screenshots` there, as the standard's
+   `packaging` section requires once the folder exists. Edit both files in place, keeping their style.
+6. **Print the capture checklist.** First the two client settings to run once:
+   `/console screenshotFormat png` and `/console screenshotQuality 10`. Then numbered steps, one per
+   shot and per skin capture, each with the exact file name to save as, the setup commands in order,
+   the skin to select, and what the shot must show. End with where to drop the files
+   (`<path>/media/screenshots/captures/`; WoW saves screenshots in its `Screenshots` folder, and the
+   owner renames each one to its checklist name) and the command to run next
+   (`/dev-copilot:wow-screenshot-showcase build_showcase <Folder>`).
+
+## Step 4 — `build_showcase`
+
+1. **Render venv.** Run `ka0s-showcase venv-status`. When `ready` is false, run
+   `ka0s-showcase venv-ensure`: it changes nothing, exits 3 and prints `wouldDo` (create the venv at
+   `~/.claude/dev-copilot/showcase/venv/`, pip-install pinned Pillow and Playwright, reuse the Chromium
+   in `~/.cache/ms-playwright` or download one). Show the owner that list and ask; only on their OK run
+   `ka0s-showcase venv-ensure --yes`. Never install anything system-wide and never use sudo. Declined:
+   stop the step.
+2. **Validate.** `ka0s-showcase validate <path>`; exit 2 stops the step with its errors.
+3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/` to shots by file
+   stem, ignoring case and extension (`01-Hero.PNG` matches `01-hero.png`); a shot with no matching
+   name takes the next unmatched file in modification-time order. It prints `mapping` (shot id → file),
+   `skins` (skin key → file), `unused` and `errors`. Errors stop the step: two files sharing a stem
+   (keep one), or a shot with no capture (name it and the checklist step that makes it). Show the
+   mapping, flagging every pair that came from the time-order fallback rather than a name, and ask the
+   owner to confirm it before anything is rendered. A wrong pair is fixed by renaming the file.
+4. **Look at every capture** (Read the image). A capture that shows personal data, the wrong skin, or
+   not what its `shows` asks for goes back to the owner by name; stop until it is replaced.
+5. **Crop.** `ka0s-showcase crop <path>` cuts each capture to its window into `showcase/crops/` and
+   stamps `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops`
+   report gives each shot's box. View every crop: when the auto box clipped the window or kept the
+   world around it, set the slide's `crop` to an explicit `[x, y, w, h]` in source pixels and crop
+   again.
+6. **Place the callouts.** View each `callouts` and `strip` slide's crop and set each card's `target`
+   on the exact element the card describes, as `[x, y]` fractions of the crop (a 1000-px-wide crop
+   with the element at x = 545 gives 0.545). The renderer orders cards by target y, so the leaders
+   never cross; still check that no two targets sit on the same element. Validate again.
+7. **Render.** `ka0s-showcase render <path>`. It re-crops (keeping the capture stamp: only `crop`
+   moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
+   blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
+   (quality stepped down from 92 until it fits 1.9 MB), builds `showcase.gif` (960x540, about 2.8 s per
+   slide, wipe → iris → slide-over transitions, one 128-color palette, fitted to 1.9 MB by stepping
+   frames, then colors, then width, then leaving feature slides out of the GIF), and
+   `social-preview.png` (re-saved with a 256-color palette when over GitHub's 1 MB limit; a warning
+   names it when still over). Its report lists every file with bytes and size, `warnings`, the GIF's
+   `omitted` slides and `errors`. Errors stop the step. To redo only the GIF or the card, run
+   `ka0s-showcase gif <path>` or `ka0s-showcase social <path>`.
+8. **Show the owner every slide and the GIF**: view each PNG yourself first (a callout on the wrong
+   element, crossed leaders, clipped text or a misplaced marker means fix the target or copy and render
+   again), then send the files to the owner with SendUserFile when it is available, else list their
+   paths. Name any slide the GIF left out (each is still uploaded on its own). The owner may edit the
+   copy or targets; render again after each change.
+9. **First deck checkpoint.** The first deck the renderer produces for AuraMaster is the owner's
+   approval checkpoint for the look: until they approve it, `build_showcase all` builds AuraMaster alone
+   and stops.
+
+## Step 5 — `check`
+
+A dry run of `upload`; it writes nothing to CurseForge.
+
+1. **Ready?** Every slide's JPEG, `showcase.gif` and `social-preview.png` exist and `showcase.json`
+   validates. When not, say "run `build_showcase` first" and stop for this addon. When
+   `capture.commit` is not the addon's `HEAD`, say how many commits behind it is
+   (`git rev-list --count <commit>..HEAD`); it is informational.
+2. **Log in** as `## Upload` step 1 below says, and open
+   `https://authors.curseforge.com/#/projects/<projectId>/media`. Read the gallery (`browser_snapshot`,
+   then `browser_evaluate` for exact values): each image's id, title, file name, URL and featured
+   state, and which image is the Logo. Reading changes nothing.
+3. **Delete list.** The gallery images whose ids are in `published.curseforge.images`. On a **first
+   run** (no `published.curseforge`), list every current gallery image except the Logo, one by one with
+   its title and thumbnail URL; the owner confirms each in `upload`, and an unconfirmed one stays. An id
+   in `published` that is no longer in the gallery is reported and skipped.
+4. **Add list,** in upload order: the GIF first, then slides `01…N` (JPEGs), each with its title (the
+   slide headline, both lines joined with a space) and its description (the slide body; the caption
+   and alt text). Each upload copies the file to the session scratchpad under a stable name,
+   `<folder lowercased>-showcase.gif` and `<folder lowercased>-showcase-NN.jpg`, since CurseForge names
+   its CDN file after it.
+5. **Final order:** Logo, GIF, slides in deck order; the GIF starred as featured.
+6. **README diff.** Build the `## Screenshots` block the upload would write, with placeholder URLs, and
+   show it against the current section (Step 6.5 says what is replaced and what is kept).
+7. **Description diff.** Run `wow-update-curseforge-project`'s check for the description alone:
+   `ka0s-showcase describe <path>` and the description row of `ka0s-showcase cf-diff` against the live
+   text, as that command's `## Description sync` steps 1 to 3 do. Say that the published description
+   follows the README on the default branch, so the new Screenshots section reaches CurseForge only
+   after the README change is merged.
+
+Print one block per addon: Delete, Add, Order, README diff, Description diff.
+
+## Step 6 — `upload`
+
+1. **Log in.** Navigate to `https://authors.curseforge.com/#/projects/<projectId>/media` with
+   `browser_navigate`, then `browser_snapshot`. Logged out (a sign-in page or a login button): tell the
+   owner "Please log in to CurseForge in the browser window I opened, then tell me when you are done",
+   wait for their answer and snapshot again. Never type credentials, never ask for them, and never try
+   another login route. An access error or another project's name: skip the addon and name it. With
+   `all`, one login serves the run.
+2. **Run `check`** (Step 5) and ask the owner to confirm the delete list, image by image on a first
+   run (AskUserQuestion). Nothing is deleted that they did not confirm.
+3. **Apply exactly what `check` showed:**
+   - **Delete** the confirmed images, one at a time, confirming each site dialog. Never the Logo; never
+     an image not on the confirmed list.
+   - **Add** the GIF, then each slide JPEG, through the media page's upload control
+     (`browser_file_upload` with the scratchpad copy), setting each image's title and description
+     before saving it. Snapshot after each upload and check the new image shows with its title.
+   - **Order** through *Reorder gallery*: Logo, GIF, slides in deck order. Save the order.
+   - **Star** the GIF as the featured image.
+   - Reload the page and read the gallery back: the order, the featured star, and each new image's id
+     and `media.forgecdn.net` URL. An image that did not upload, or an order or star that did not
+     stick, is reported as such with what the site shows; never retry blindly.
+4. **Record.** Write `published.curseforge` into `showcase.json` with Edit: `projectId`, `date`
+   (today), and `images` (one entry per uploaded image: `id`, `file` (the repo file name, such as
+   `02-spell-categories.jpg` or `showcase.gif`), `title`, `url`). Replace the previous list whole: it
+   is the only source of ids a later `upload` may delete. Validate again.
+5. **README.** Write the items to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of
+   `{caption, url, alt}`: the GIF first (caption the addon name and tagline), then each slide in deck
+   order with its headline as `caption` and `alt` and its CDN `url`. Run
+   `ka0s-showcase readme-screenshots <path> <items.json>`. It rewrites `## Screenshots` on the addon's
+   current branch: `**_<caption>_**` above `![<alt>](<url>)` for each item; the section's old image and
+   caption pairs are replaced and every other line (AuraMaster's *Watch on YouTube* link, say) is kept,
+   in order, after the new block; a README with no section gets one before its first `## ` heading.
+   Show the diff (`git -C <path> diff README.md`).
+6. **Description.** The description is published from the default branch as committed (`describe`
+   refuses a dirty README). When the addon is on its default branch and the run has `commit`, commit
+   this step's files now (Step 9), then run the `## Description sync` of
+   `/dev-copilot:wow-update-curseforge-project` as written: it shows the diff and saves only on the
+   owner's OK. Otherwise (a feature branch, or no `commit`) say that the description waits: once the
+   README change is committed and merged, the owner runs
+   `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
+7. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
+   Social preview) from `media/screenshots/showcase/social-preview.png`; GitHub has no API for it.
+
+## Step 7 — `all`
+
+`identify all` drafts a `showcase.json` for every addon in scope and prints one combined checklist,
+grouped by addon in roster order. `build_showcase all`, `check all` and `upload all` run addon by
+addon in roster order, over one browser login, with each confirmation asked per addon (never once for
+the run). An addon that is not ready (not checked out, no `showcase.json`, missing captures, no project
+id, a failing render) is skipped and named, and the run goes on with the next.
+
+## Step 8 — Report
+
+End with, per addon:
+
+- the step's outcome: the checklist printed, the files rendered with their sizes (and any slide left
+  out of the GIF), the check blocks, or the upload results (deleted, added, ordered, starred, and
+  anything that did not stick);
+- every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, the `showcase/`
+  files, `README.md`) and whether it is committed;
+- what the owner still owes: captures to take, a mapping or deck to approve, a README change to merge
+  before the description sync, the social preview to set; and every addon skipped, with its reason.
+
+The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.
+
+## Step 9 — Commit (only with `commit`)
+
+With `commit`, commit each addon's written files in that addon's repo, on its current branch, by
+explicit path (`git add media/screenshots/showcase.json media/screenshots/showcase .gitignore .pkgmeta
+README.md`, only those this run touched; `captures/` is ignored and never committed): one commit per
+addon and step, subject `Showcase: shot list and capture checklist`, `Showcase: render the deck` or
+`Showcase: publish to CurseForge`, with the session's attribution trailers. Never push, never merge,
+never commit anything else in the addon. Without `commit`, write the files and list them.

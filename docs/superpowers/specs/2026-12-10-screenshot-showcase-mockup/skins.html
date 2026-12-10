@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Skin showcase variants</title>
+<style>
+@font-face{font-family:Fira;src:url(fonts/FiraSans-Regular.ttf)}
+@font-face{font-family:Fira;font-weight:600;src:url(fonts/FiraSans-SemiBold.ttf)}
+@font-face{font-family:Ox;font-weight:700;src:url(fonts/Oxanium-Bold.ttf)}
+@font-face{font-family:Ox;font-weight:600;src:url(fonts/Oxanium-SemiBold.ttf)}
+:root{--accent:#e2b04a;--warm1:#ffd36b;--warm2:#ff7a3d;--ink:#eef2f8;--mute:#a9b4c6}
+*{box-sizing:border-box;margin:0}
+body{background:#111;font-family:Fira,sans-serif;color:var(--ink)}
+.slide{width:1920px;height:1080px;position:relative;overflow:hidden;display:none}
+.slide.on{display:block}
+.bg{position:absolute;inset:0;background:url(img/bglh.jpg) center/cover;transform:scale(1.06)}
+.shade{position:absolute;inset:0;background:radial-gradient(ellipse at 60% 50%,rgba(10,14,24,.55),rgba(6,8,14,.92) 75%),linear-gradient(90deg,rgba(6,8,14,.85) 0%,rgba(6,8,14,.2) 45%,rgba(6,8,14,.6) 100%)}
+.hdr{position:absolute;left:64px;top:48px;display:flex;align-items:center;gap:18px;z-index:5}
+.hdr img{width:56px;height:56px;border-radius:12px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+.hdr .name{font-family:Ox;font-weight:700;font-size:30px}
+.hdr .div{width:2px;height:30px;background:rgba(255,255,255,.25)}
+.hdr .tag{font-size:21px;color:var(--mute)}
+.count{position:absolute;right:64px;bottom:44px;font-family:Ox;font-weight:600;font-size:22px;color:var(--mute);letter-spacing:2px;z-index:5}
+.count b{color:var(--ink)}
+.left{position:absolute;left:64px;top:200px;width:460px;z-index:5}
+.kicker{display:inline-block;padding:7px 16px;border-radius:999px;background:rgba(226,176,74,.14);border:1px solid rgba(226,176,74,.55);color:var(--accent);font-family:Ox;font-weight:600;font-size:17px;letter-spacing:2px}
+h1{font-family:Ox;font-weight:700;font-size:58px;line-height:1.04;margin-top:26px}
+h1 .g{background:linear-gradient(90deg,var(--warm1),var(--warm2));-webkit-background-clip:text;background-clip:text;color:transparent;display:block}
+.body{font-size:24px;line-height:1.5;color:#c9d2e0;margin-top:24px}
+.win{border-radius:8px;box-shadow:0 24px 60px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.14);display:block}
+.lbl{font-family:Ox;font-weight:600;font-size:18px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.sw{display:inline-flex;gap:3px}.sw i{width:12px;height:12px;border-radius:3px;display:block}
+.pill{font-size:13px;padding:3px 9px;border-radius:999px;background:var(--accent);color:#1a1206;letter-spacing:1px}
+.abs{position:absolute}
+.top{z-index:4}
+</style></head><body>
+<div id="root"></div>
+<script>
+const SK=[["ka0s","Ka0s","#1a2233","#5aa9ff"],["obsidian","Obsidian","#0c0c0f","#9b8cff"],["azeroth","Azeroth","#2a1d10","#e2b04a"],["glass","Glass","#203040","#9fd8ff"],["contrast","Contrast","#000","#ffff00"],["ember","Ember","#2a120c","#ff6a2e"],["wow","WoW","#3a1a0a","#ffd100"],["midnight","Midnight","#0d0f24","#7a6cff"],["forever","Forever","#14201a","#6be3a0"]];
+const img=k=>`img/skin-${k}.jpg`, AR=736/1682;
+const lab=(s,def)=>`<div class="lbl">${s[1]}${def?' <span class="pill">DEFAULT</span>':''} <span class="sw"><i style="background:${s[2]}"></i><i style="background:${s[3]}"></i></span></div>`;
+const frame=(n,kicker,h1a,h1b,body,inner,leftW)=>`<section class="slide" id="v${n}"><div class="bg"></div><div class="shade"></div>
+<div class="hdr"><img src="img/lhlogo.jpg"><span class="name">Loot History</span><span class="div"></span><span class="tag">Every item you gain or lose, on record</span></div>
+${h1a?`<div class="left" style="width:${leftW||460}px"><span class="kicker">★ ${kicker}</span><h1>${h1a}<span class="g">${h1b}</span></h1><p class="body">${body}</p></div>`:''}
+${inner}<div class="count"><b>05</b> / 05</div></section>`;
+const B='Every window follows the skin you pick: frames, fonts, colors and buttons. Switch any time in settings.';
+let out='';
+
+// V1 fan: a hand of cards around a pivot below
+{ let h=''; const n=SK.length, W=640;
+  SK.slice().reverse().forEach((s,ri)=>{const i=n-1-ri; const ord=[0,1,-1,2,-2,3,-3,4,-4][i]; const a=ord*7;
+    h+=`<div class="abs" style="left:${1230-W/2}px;top:300px;width:${W}px;transform-origin:50% 230%;transform:rotate(${a}deg);z-index:${10-Math.abs(ord)}"><img class="win" src="${img(s[0])}" style="width:${W}px"></div>`;});
+  h+='<div class="abs" style="left:600px;right:64px;top:930px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap">'+SK.map((s,i)=>lab(s,i===0)).join('')+'</div>';
+  out+=frame(1,'NINE SKINS','A skin for','every mood',B,h);}
+
+// V2 coverflow: default flat in the centre, the rest turned away
+{ let h='<div class="abs" style="left:620px;top:330px;width:1236px;height:420px;perspective:1600px;overflow:hidden;padding-top:20px">'; const W=520;
+  const pos=[[0,0],[1,1],[-1,2],[2,3],[-2,4],[3,5],[-3,6],[4,7],[-4,8]];const W2=560;
+  pos.slice().reverse().forEach(([o,i])=>{const s=SK[i]; const x=618-W/2+(o===0?0:Math.sign(o)*(250+(Math.abs(o)-1)*80)); const ry=o===0?0:-Math.sign(o)*55; const sc=o===0?1:.82;
+    h+=`<div class="abs" style="left:${x}px;top:${o===0?0:30}px;width:${W}px;transform:rotateY(${ry}deg) scale(${sc});z-index:${10-Math.abs(o)};${o===0?'':'filter:brightness(.75)'}"><img class="win" src="${img(s[0])}" style="width:${W}px">${o===0?`<div style="margin-top:14px;justify-content:center;display:flex">${lab(s,true)}</div>`:''}</div>`;});
+  h+='</div><div class="abs" style="left:620px;right:64px;top:660px;display:flex;gap:26px;justify-content:center;flex-wrap:wrap">'+SK.slice(1).map(s=>lab(s)).join('')+'</div>';
+  out+=frame(2,'NINE SKINS','Flip through','the looks',B,h);}
+
+// V3 slices: one window cut into slanted bands, each band a different skin
+{ const W=1240,H=Math.round(W*AR),L=600,T=260,n=SK.length,step=W/n,sk=90; let h=`<div class="abs" style="left:${L}px;top:${T}px;width:${W}px;height:${H}px;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.75);overflow:hidden">`;
+  SK.forEach((s,i)=>{const x0=i*step,x1=(i+1)*step; const poly=`polygon(${x0+sk/2}px 0,${x1+sk/2}px 0,${x1-sk/2}px 100%,${x0-sk/2}px 100%)`;
+    h+=`<img class="abs" src="${img(s[0])}" style="left:0;top:0;width:${W}px;height:${H}px;clip-path:${i===0?`polygon(0 0,${x1+sk/2}px 0,${x1-sk/2}px 100%,0 100%)`:i===n-1?`polygon(${x0+sk/2}px 0,100% 0,100% 100%,${x0-sk/2}px 100%)`:poly}">`;
+    if(i) h+=`<div class="abs" style="left:${x0-sk/2}px;top:0;width:2px;height:${H}px;background:rgba(255,255,255,.55);transform-origin:top left;transform:skewX(${-Math.atan(sk/H)*180/Math.PI}deg) translateX(${sk}px)"></div>`;});
+  h+=`</div><div class="abs" style="left:${L}px;top:${T+H+20}px;width:${W}px;display:grid;grid-template-columns:repeat(${n},1fr)">`+SK.map((s,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><span class="sw"><i style="background:${s[2]};width:16px;height:16px"></i><i style="background:${s[3]};width:16px;height:16px"></i></span><span class="lbl" style="font-size:16px">${s[1]}</span></div>`).join('')+'</div>';
+  out+=frame(3,'NINE SKINS','One window,','nine looks',B,h);}
+
+// V4 staircase: cascade from top left to bottom right, default in front
+{ let h=''; const W=600; SK.slice().reverse().forEach((s,ri)=>{const i=SK.length-1-ri;
+    h+=`<div class="abs" style="left:${1180-i*55}px;top:${620-i*50}px;width:${W}px;z-index:${20-i}"><img class="win" src="${img(s[0])}" style="width:${W}px"></div>`;
+    h+=`<div class="abs top" style="left:${1180-i*55+W+16}px;top:${620-i*50+4}px;z-index:30">${i? lab(s):''}</div>`;});
+  h+=`<div class="abs" style="left:1180px;top:${620+Math.round(600*AR)+14}px;z-index:30">${lab(SK[0],true)}</div>`;
+  out+=frame(4,'NINE SKINS','Stacked,','ready to swap',B,h.replace(/left:(\d+)px;top:(\d+)px;z-index:30">(<div class="lbl">)/g,(m,a,b,c)=>m));}
+
+// V5 mosaic: 3x3 equal grid, no text column, headline across the top
+{ const W=400; let h=`<div class="abs" style="left:64px;top:150px;width:1792px"><span class="kicker">★ NINE SKINS</span><h1 style="font-size:52px;margin-top:16px">Pick your look <span class="g" style="display:inline">in Loot History</span></h1></div>
+  <div class="abs" style="left:${(1920-3*W-2*56)/2}px;top:300px;display:grid;grid-template-columns:repeat(3,${W}px);gap:24px 56px">`+
+  SK.map((s,i)=>`<div><img class="win" src="${img(s[0])}" style="width:${W}px;${i===0?'box-shadow:0 24px 60px rgba(0,0,0,.75),0 0 0 3px var(--accent)':''}"><div style="margin-top:10px">${lab(s,i===0)}</div></div>`).join('')+'</div>';
+  out+=frame(5,'','','','',h);}
+
+// V6 split: default vs one alternative, diagonal split, others as chips
+{ const W=1200,H=Math.round(W*AR),L=620,T=230; let h=`<div class="abs" style="left:${L}px;top:${T}px;width:${W}px;height:${H}px;border-radius:10px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.75)">
+  <img class="abs" src="${img('ka0s')}" style="width:${W}px;height:${H}px;clip-path:polygon(0 0,58% 0,42% 100%,0 100%)">
+  <img class="abs" src="${img('ember')}" style="width:${W}px;height:${H}px;clip-path:polygon(58% 0,100% 0,100% 100%,42% 100%)">
+  <svg class="abs" width="${W}" height="${H}"><line x1="${W*.58}" y1="0" x2="${W*.42}" y2="${H}" stroke="#fff" stroke-width="3"/><circle cx="${W/2}" cy="${H/2}" r="26" fill="#0b0e15" stroke="#fff" stroke-width="3"/><path d="M${W/2-9} ${H/2-7} l-7 7 7 7 M${W/2+9} ${H/2-7} l7 7 -7 7" stroke="#fff" stroke-width="3" fill="none"/></svg></div>
+  <div class="abs" style="left:${L}px;top:${T+H+16}px">${lab(SK[0],true)}</div><div class="abs" style="left:${L+W-200}px;top:${T+H+16}px;width:200px;display:flex;justify-content:flex-end">${lab(SK[5])}</div>
+  <div class="abs" style="left:${L}px;top:${T+H+76}px;width:${W}px;display:grid;grid-template-columns:repeat(7,1fr);gap:14px">`+
+  SK.filter((s,i)=>i!==0&&i!==5).map(s=>`<div><img class="win" src="${img(s[0])}" style="width:100%"><div style="margin-top:6px">${lab(s).replace('font-size','x')}</div></div>`).join('')+'</div>';
+  out+=frame(6,'NINE SKINS','Same window,','your colors',B,h);}
+
+// V7 hero + grid + what-it-changes cards (the first mockup's layout)
+{ let h=`<div class="abs" style="left:560px;top:200px;width:760px"><img class="win" src="${img('ka0s')}" style="width:760px;box-shadow:0 30px 80px rgba(0,0,0,.75),0 0 0 2px var(--accent)"><div style="margin-top:14px">${lab(SK[0],true)}</div></div>
+  <div class="abs" style="right:64px;top:200px;display:grid;grid-template-columns:repeat(2,240px);gap:14px 20px">`+SK.slice(1).map(s=>`<div><img class="win" src="${img(s[0])}" style="width:240px"><div style="margin-top:8px">${lab(s)}</div></div>`).join('')+`</div>
+  <div class="abs" style="left:560px;top:650px;width:760px;display:grid;grid-template-columns:1fr 1fr;gap:22px">`+[['Frames and borders','Backdrop, edges, title bar.'],['Fonts','Each skin brings its own faces.'],['Colors','Accent, text and highlight.'],['Buttons and widgets','Tabs, dropdowns, scroll bars.']].map((c,i)=>`<div style="background:rgba(14,18,28,.82);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:18px 20px 18px 74px;position:relative"><span style="position:absolute;left:18px;top:18px;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#1a1206;font-family:Ox;font-weight:700;font-size:21px;display:flex;align-items:center;justify-content:center">${i+1}</span><div style="font-weight:600;font-size:23px">${c[0]}</div><div style="font-size:18px;color:var(--mute);margin-top:4px">${c[1]}</div></div>`).join('')+'</div>';
+  out+=frame(7,'NINE SKINS','One addon,','your look',B,h,470);}
+
+document.getElementById('root').innerHTML=out;
+const q=new URLSearchParams(location.search).get('v')||'1';document.getElementById('v'+q).classList.add('on');
+</script></body></html>

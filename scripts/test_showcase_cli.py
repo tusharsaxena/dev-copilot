@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Tests for scripts/showcase/cli.py and bin/ka0s-showcase. Run: python3 scripts/test_showcase_cli.py"""
+
+import contextlib
+import copy
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+
+from showcase import cli  # noqa: E402
+from test_showcase_spec import EXAMPLE  # noqa: E402
+
+ROOT = os.path.dirname(HERE)
+WRAPPER = os.path.join(ROOT, "bin", "ka0s-showcase")
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True)
+
+
+def make_repo(d):
+    git(d, "init", "-q", "-b", "master")
+    git(d, "config", "user.email", "t@example.com")
+    git(d, "config", "user.name", "T")
+    git(d, "config", "core.autocrlf", "false")
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+def run(argv):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = cli.main(argv)
+    return code, json.loads(buf.getvalue())
+
+
+class ValidateCli(unittest.TestCase):
+    def test_validate_cli_exit_codes(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "media", "screenshots", "showcase.json")
+            write(path, json.dumps(EXAMPLE))
+            code, out = run(["validate", d])
+            self.assertEqual(code, 0, out)
+            self.assertTrue(out["ok"])
+            self.assertEqual(out["errors"], [])
+            bad = copy.deepcopy(EXAMPLE)
+            bad["slides"][1]["callouts"][0]["target"] = [1.5, 0.2]
+            write(path, json.dumps(bad))
+            code, out = run(["validate", d])
+            self.assertEqual(code, 2)
+            self.assertFalse(out["ok"])
+            self.assertTrue(any("02-spell-categories" in e for e in out["errors"]), out)
+
+    def test_validate_missing_file_is_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, out = run(["validate", d])
+            self.assertEqual(code, 2)
+            self.assertTrue(out["errors"])
+
+
+class MatchCli(unittest.TestCase):
+    def test_match_maps_shots_and_skin_shots(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            caps = os.path.join(d, "media", "screenshots", "captures")
+            for n in ("01-Hero.PNG", "02-spell-categories.jpg", "03-unlocked.png",
+                      "skin-ka0s.png", "skin-obsidian.png"):
+                write(os.path.join(caps, n), "x")
+            code, out = run(["match", d])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["mapping"]["01-hero"], "01-Hero.PNG")
+            self.assertEqual(out["skins"], {"ka0s": "skin-ka0s.png", "obsidian": "skin-obsidian.png"})
+
+    def test_match_ignores_non_image_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            caps = os.path.join(d, "media", "screenshots", "captures")
+            write(os.path.join(caps, "Thumbs.db"), "x")
+            write(os.path.join(caps, "desktop.ini"), "x")
+            code, out = run(["match", d])
+            self.assertEqual(code, 2, out)
+            self.assertEqual(out["mapping"], {})
+            self.assertEqual(out["unused"], [])
+
+    def test_non_object_showcase_json_is_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), "[]")
+            os.makedirs(os.path.join(d, "media", "screenshots", "captures"))
+            for cmd in ("match", "staleness"):
+                code, out = run([cmd, d])
+                self.assertEqual(code, 2, (cmd, out))
+                self.assertIn("JSON object", out["errors"][0])
+
+    def test_unexpected_exception_is_json_exit_1(self):
+        orig = cli.COMMANDS["validate"]
+        cli.COMMANDS["validate"] = lambda args: 1 / 0
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code, out = run(["validate", "."])
+        finally:
+            cli.COMMANDS["validate"] = orig
+        self.assertEqual(code, 1)
+        self.assertFalse(out["ok"])
+        self.assertIn("ZeroDivisionError", out["errors"][0])
+
+    def test_match_missing_capture_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            os.makedirs(os.path.join(d, "media", "screenshots", "captures"))
+            code, out = run(["match", d])
+            self.assertEqual(code, 2)
+            self.assertTrue(any("no capture" in e for e in out["errors"]), out)
+
+
+README = "# T\n\nintro [d](docs/x.md#y)\n\n## Usage\n\nuse\n"
+TOC = "## Title: Ka0s Thing\n## Notes: A thing.\n"
+
+
+class DescribeCli(unittest.TestCase):
+    def setup_repo(self, d):
+        make_repo(d)
+        git(d, "remote", "add", "origin", "https://github.com/o/Thing.git")
+        write(os.path.join(d, "README.md"), README)
+        write(os.path.join(d, "Thing.toc"), TOC)
+        git(d, "add", ".")
+        git(d, "commit", "-q", "-m", "init")
+
+    def test_describe_absolutizes_default_branch_readme(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.setup_repo(d)
+            code, out = run(["describe", d])
+            self.assertEqual(code, 0, out)
+            self.assertIn("https://github.com/o/Thing/blob/master/docs/x.md#y", out["description"])
+            self.assertEqual(out["branch"], "master")
+            self.assertEqual(out["toc"], "Thing.toc")
+
+    def test_describe_refuses_dirty_readme(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.setup_repo(d)
+            write(os.path.join(d, "README.md"), README + "\nmore\n")
+            code, out = run(["describe", d])
+            self.assertEqual(code, 4)
+            self.assertFalse(out["ok"])
+            self.assertEqual(out["dirty"], ["README.md"])
+
+    def test_describe_refuses_dirty_toc(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.setup_repo(d)
+            write(os.path.join(d, "Thing.toc"), TOC + "## Version: 2\n")
+            code, out = run(["describe", d])
+            self.assertEqual(code, 4)
+            self.assertEqual(out["dirty"], ["Thing.toc"])
+
+
+class ReadmeScreenshotsCli(unittest.TestCase):
+    def test_rewrites_section_in_place_keeping_crlf(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "README.md"), "# T\r\n\r\nintro\r\n\r\n## Usage\r\n\r\nuse\r\n")
+            items = os.path.join(d, "items.json")
+            write(items, json.dumps([{"caption": "A", "url": "https://media.forgecdn.net/a.jpg",
+                                      "alt": "A"}]))
+            code, out = run(["readme-screenshots", d, items])
+            self.assertEqual(code, 0, out)
+            self.assertTrue(out["changed"])
+            with open(os.path.join(d, "README.md"), encoding="utf-8", newline="") as f:
+                text = f.read()
+            self.assertIn("## Screenshots\r\n", text)
+            self.assertIn("![A](https://media.forgecdn.net/a.jpg)", text)
+            self.assertEqual(text.count("\n"), text.count("\r\n"))
+
+
+class ScopeCli(unittest.TestCase):
+    def test_scope_reads_roster_rows(self):
+        from test_showcase_repo import ROSTER
+        with tempfile.TemporaryDirectory() as d:
+            roster = os.path.join(d, "WowAddonStandards", "standards", "ADDONS.md")
+            write(roster, ROSTER)
+            code, out = run(["scope", "--roster", roster, "all"])
+            self.assertEqual(code, 0, out)
+            folders = [a["folder"] for a in out["addons"]]
+            self.assertEqual(folders, ["AuraMaster", "PrettyChat", "WhatGroup"])
+            self.assertEqual(out["addons"][0]["path"], os.path.join(d, "AuraMaster"))
+            code, out = run(["scope", "--roster", roster, "Nope"])
+            self.assertEqual(code, 2)
+
+
+class CfSeedCli(unittest.TestCase):
+    """`cf-seed` turns a live read into a docs/curseforge.json (SS-09: the spec's seeding step)."""
+
+    LIVE = {"name": "Thing (Retail)", "mainCategory": "Combat", "additionalCategories": ["Buffs & Debuffs"],
+            "allowComments": True, "unlisted": False, "wiki": "",
+            "socials": [{"type": "GitHub", "url": "https://github.com/o/Thing"},
+                        {"type": "Discord", "url": "https://discord.gg/x"}],
+            "relations": [], "categoryList": ["Combat", "Buffs & Debuffs"]}
+
+    def setup_repo(self, tmp, live=None):
+        d = os.path.join(tmp, "Thing")
+        os.makedirs(os.path.join(d, "libs", "AceAddon-3.0"))
+        os.makedirs(os.path.join(d, "libs", "LibStub"))
+        make_repo(d)
+        write(os.path.join(d, "Thing.toc"),
+              TOC + "## Dependencies: Ace3, LibStub\n## OptionalDeps: EllesmereUI\n")
+        os.makedirs(os.path.join(d, "media", "logos"))
+        with open(os.path.join(d, "media", "logos", "thing.logo.png"), "wb") as f:
+            f.write(b"logo-bytes")
+        git(d, "add", ".")
+        git(d, "commit", "-q", "-m", "init")
+        path = os.path.join(tmp, "live.json")
+        write(path, json.dumps(live or self.LIVE))
+        return d, path
+
+    def test_seed_prints_without_writing(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp)
+            code, out = run(["cf-seed", d, live])
+            self.assertEqual(code, 0, out)
+            cf = out["curseforge"]
+            self.assertEqual(cf["categories"], {"main": "Combat", "additional": ["Buffs & Debuffs"]})
+            self.assertEqual(cf["socials"], [{"type": "Discord", "url": "https://discord.gg/x"}])
+            self.assertEqual(cf["logo"]["sha256"], hashlib.sha256(b"logo-bytes").hexdigest())
+            self.assertEqual(out["suggestedRelations"],
+                             [{"project": "EllesmereUI", "type": "Optional Dependency"}])
+            self.assertEqual(out["errors"], [])
+            self.assertFalse(out["written"])
+            self.assertFalse(os.path.exists(os.path.join(d, "docs", "curseforge.json")))
+
+    def test_seed_write_refuses_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp)
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 0, out)
+            self.assertTrue(out["written"])
+            with open(os.path.join(d, "docs", "curseforge.json"), "rb") as f:
+                raw = f.read()
+            self.assertNotIn(b"\r", raw)
+            self.assertTrue(raw.endswith(b"\n"))
+            self.assertEqual(json.loads(raw)["schemaVersion"], 1)
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 2)
+            self.assertIn("already exists", out["errors"][0])
+
+    def test_seed_write_follows_the_repo_eol_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp)
+            write(os.path.join(d, ".gitattributes"), "* text=auto eol=crlf\n")
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 0, out)
+            with open(os.path.join(d, "docs", "curseforge.json"), "rb") as f:
+                raw = f.read()
+            self.assertTrue(raw.endswith(b"}\r\n"))
+            self.assertNotIn(b"\n", raw.replace(b"\r\n", b""))
+
+    def test_seed_refuses_unknown_category(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live = self.setup_repo(tmp, dict(self.LIVE, mainCategory="Nope"))
+            code, out = run(["cf-seed", d, live, "--write"])
+            self.assertEqual(code, 2)
+            self.assertTrue(any("Nope" in e for e in out["errors"]), out)
+            self.assertFalse(os.path.exists(os.path.join(d, "docs", "curseforge.json")))
+
+
+class StalenessCli(unittest.TestCase):
+    """`staleness` counts commits since the capture commit that touched UI code (SS-11)."""
+
+    def commit_file(self, d, rel, msg):
+        write(os.path.join(d, rel), msg + "\n")
+        git(d, "add", rel)
+        git(d, "commit", "-q", "-m", msg)
+
+    def head(self, d):
+        return subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def test_staleness_counts_ui_commits_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d)
+            self.commit_file(d, "Thing.toc", "capture")
+            sha = self.head(d)
+            self.commit_file(d, "core/a.lua", "ui")
+            self.commit_file(d, "tests/b.lua", "test")
+            self.commit_file(d, "libs/c.lua", "lib")
+            self.commit_file(d, "libs/LibX/x.xml", "lib xml")
+            self.commit_file(d, "README.md", "docs")
+            data = copy.deepcopy(EXAMPLE)
+            data["capture"] = {"commit": sha[:7], "date": "2026-12-10"}
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(data))
+            code, out = run(["staleness", d])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["present"], True)
+            self.assertEqual(out["commit"], sha[:7])
+            self.assertEqual(out["date"], "2026-12-10")
+            self.assertEqual(out["ui_commits"], 1)
+            self.commit_file(d, "Frames.xml", "root xml")
+            self.commit_file(d, "modules/deep/m.xml", "module xml")
+            code, out = run(["staleness", d])
+            self.assertEqual(out["ui_commits"], 3, out)
+
+    def test_staleness_without_showcase_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d)
+            self.commit_file(d, "core/a.lua", "ui")
+            code, out = run(["staleness", d])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["present"], False)
+            self.assertIsNone(out["ui_commits"])
+
+    def test_staleness_unknown_commit_is_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d)
+            self.commit_file(d, "core/a.lua", "ui")
+            data = copy.deepcopy(EXAMPLE)
+            data["capture"] = {"commit": "deadbee", "date": "2026-12-10"}
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(data))
+            code, out = run(["staleness", d])
+            self.assertEqual(code, 2, out)
+            self.assertTrue(out["present"])
+            self.assertIsNone(out["ui_commits"])
+            self.assertTrue(any("deadbee" in e for e in out["errors"]), out)
+
+
+class VenvCli(unittest.TestCase):
+    def test_venv_ensure_without_yes_exits_3(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "showcase", "cli.py"), "venv-ensure"],
+                               capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(r.returncode, 3, r.stderr)
+            out = json.loads(r.stdout)
+            self.assertTrue(out["needsConfirm"])
+            self.assertTrue(any("pillow" in p for p in out["pins"]))
+            self.assertTrue(any("playwright" in p for p in out["pins"]))
+            self.assertFalse(os.path.exists(os.path.join(home, ".claude")))
+
+    def test_render_without_venv_exits_3(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "showcase", "cli.py"), "render", home],
+                               capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertIn("venv-ensure", json.loads(r.stdout)["errors"][0])
+
+
+class Wrapper(unittest.TestCase):
+    def test_wrapper_runs_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            r = subprocess.run(["sh", WRAPPER, "validate", d], capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(json.loads(r.stdout)["ok"])
+
+    def test_wrapper_is_lf(self):
+        with open(WRAPPER, "rb") as f:
+            self.assertNotIn(b"\r", f.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

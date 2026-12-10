@@ -15,7 +15,9 @@ Engineer context for **this** repository, and the hub of its doc set (`documenta
 
 A **Claude Code plugin**: Markdown command, agent and overlay specs, a stdlib-only Python profile
 detector, overlay checker, CurseForge journal fetcher, roster Clients reader, per-slot Interface
-rewriter and ForeverDB evidence helper, two hooks (line endings and bounded runs) with the bounded runner they
+rewriter and ForeverDB evidence helper, the `scripts/showcase/` package behind the screenshot-showcase and
+CurseForge-project commands (stdlib-only apart from a render step that runs in a managed Pillow +
+Playwright venv outside the repo), two hooks (line endings and bounded runs) with the bounded runner they
 point at, and two JSON manifests. There is no compiled code and no package manifest. The root
 `CLAUDE.md` is the full agent brief (purpose, repo profiles, the overlay contract, conventions and
 footguns); `README.md` is the user-facing description of every command; `DEPENDENCIES.md` is the
@@ -31,7 +33,7 @@ command Reads at run time from the detector's `root`.
 **One plugin, two profiles.** Every command first runs `dev-copilot-profile` to classify the repo it is
 in. In a `generic` repo it follows its base spec and never reads WoW text; in a `wow` repo (a Ka0s
 addon, `LibKa0s`, `WowAddonStandards`, or a tooling repo such as this one, which opts in through its
-`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Eleven of the twelve
+`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Thirteen of the fourteen
 `wow-*` commands refuse in a generic repo; `wow-new-addon` never refuses, because the addon it
 scaffolds does not exist yet. Seven of the WoW commands and the WoW review fetch the living
 Ka0s WoW Addon Standard over HTTPS at run time, so the standard can change without a plugin release.
@@ -53,6 +55,8 @@ which are **addressed by name or path** and therefore breaking to rename.
   makes the **bare** `dev-copilot-profile` in every Step 0 resolve. Keep it LF and `+x`.
 - `bin/ka0s-curseforge` — the same shape for the CurseForge journal fetcher: a POSIX `sh` one-liner
   that `exec`s `python3 ../scripts/curseforge_journal.py`. Keep it LF and `+x`.
+- `bin/ka0s-showcase` — the same shape for the showcase CLI: a POSIX `sh` one-liner that `exec`s
+  `python3 ../scripts/showcase/cli.py`. Keep it LF and `+x`.
 - `bin/ka0s-bounded` — the same shape for the bounded runner: a POSIX `sh` one-liner that `exec`s
   `../scripts/ka0s-bounded`, making the **bare** name `ka0s-bounded` resolve. Keep it LF and `+x`.
 - `scripts/detect_profile.py` — the repo profile detector (`CLAUDE.md` § *Repo profiles*).
@@ -80,6 +84,23 @@ which are **addressed by name or path** and therefore breaking to rename.
   generated Lua; the row-count check against `meta.counts`) and `get`. It writes only to
   `${XDG_CACHE_HOME:-~/.cache}/ka0s-seeds/foreverdb/<tag>/`, never into a repo, because the data is
   GPL-3.0. `scripts/test_foreverdb.py` — its unit test, over an invented fixture, with no network.
+- `scripts/showcase/` — the stdlib package behind `ka0s-showcase`, used by `wow-screenshot-showcase`,
+  `wow-update-curseforge-project` and `bump-version`'s WoW Step 1c. `cli.py` is the entry point (run as a
+  script; every subcommand prints one JSON object; exit 0 ok, 1 internal error, 2 invalid, 3 venv missing, 4
+  dirty source, 5 unbuilt): `scope`, `validate`, `match`, `readme-screenshots`, `describe`, `staleness`, `cf-desired`,
+  `cf-diff`, `cf-seed`, `venv-status`, `venv-ensure`, and the render steps `crop|render|gif|social`, which
+  re-exec under the venv's Python. `repo.py` reads the roster, the TOC and the README from the addon's
+  default branch with `git show`; `readme.py` rewrites the README `## Screenshots` section and makes the
+  description's links absolute; `spec.py` validates `media/screenshots/showcase.json` and matches captures
+  to shots; `skindefs.py` parses the vendored `SkinDefs.lua`/`SkinDefsOthers.lua`; `layout.py` does the
+  callout, leader and Fan math; `slides.py` builds each 1920×1080 slide's HTML from the approved mockup,
+  with `templates/slide.css`; `cfproject.py` builds the CurseForge project's desired state, validates and
+  seeds `docs/curseforge.json`, and diffs against a live read. `render.py` and `crop.py` (and the builder in
+  `gif.py`, whose size ladder is stdlib) need Pillow and Playwright, import them inside their functions,
+  and run only under `~/.claude/dev-copilot/showcase/venv/`, which `venvboot.py` reports on and creates
+  (pinned versions, only with the owner's OK). No module is named after a stdlib module, because the
+  script's folder would shadow it. `scripts/test_showcase_{repo,readme,spec,layout,slides,render,cfproject,cli}.py`
+  — its unit tests; the render cases skip cleanly without the venv.
 - `scripts/test_command_specs.py` — the command specs' own regression test: no positional parameter
   (`$1`, `${2}`, …) in any `commands/*.md`, since Claude Code substitutes them with the user's
   arguments (`$ARGUMENTS` is allowed), and the `ADDONS.md` roster patterns of `wow-revendor-libka0s`
@@ -88,18 +109,21 @@ which are **addressed by name or path** and therefore breaking to rename.
   `wow-revendor-standards` spells both vendored markers), no spec telling the agent to run
   `roster_clients.py` "from the plugin root" (it finds the roster from the working directory),
   and the line-ending stray count (`wow-revendor-standards`, and the identical copy in
-  `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name.
-- `commands/*.md` — **27** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
+  `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name, and the two CurseForge-page specs
+  name only `ka0s-showcase` subcommands that exist, with the showcase running the project command's
+  `## Description sync` by heading.
+- `commands/*.md` — **29** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
   of the same name:
   - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
     `execution-status`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
     `issue-fetch-all`, `issue-summary`, `validate-seeds`. Generic core; WoW behavior in an overlay.
-  - **12 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
+  - **14 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
     `wow-perf-analysis`, `wow-settings-rework`, `wow-test-sim-mode-data`, `wow-revendor-libka0s`, `wow-revendor-standards`, `wow-harvest-standards`,
-    `wow-standards-audit`, `wow-curseforge-releases`, `wow-curseforge-comments`. Each opens with a guard step (a refusal, or for
+    `wow-standards-audit`, `wow-curseforge-releases`, `wow-curseforge-comments`, `wow-screenshot-showcase`,
+    `wow-update-curseforge-project`. Each opens with a guard step (a refusal, or for
     `wow-new-addon` a nesting check); no overlay.
   - Two are thin **wrappers that dispatch to a subagent**: `review` → `dev-copilot:review`,
-    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other twenty-five act directly.
+    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other twenty-seven act directly.
 - `agents/*.md` — **2** subagent specs: `review` (generic principal-level review → `reviews/<date>/`;
   in a WoW repo, via its overlay, the WoW review → `docs/reviews/<date>/` with `03_SMOKE_TESTS.md`;
   fetches the standard only to keep its own remediation compliant, and does **not** audit) and
@@ -147,14 +171,15 @@ which are **addressed by name or path** and therefore breaking to rename.
   documentation-and-tooling repo under `documentation-§8`).
 - `README.md` — user-facing docs. `CLAUDE.md` — the agent brief. `LICENSE` — MIT.
 - `.gitattributes` — the LF pin with the `*.sh`/`*.py` shebang carve-outs (`line-endings-§2`,
-  `§3`, `§5`). `.gitignore` — Python bytecode only.
+  `§3`, `§5`). `.gitignore` — Python bytecode only (the render venv and every
+  showcase output live outside this repo).
 
 ### Path-addressed surfaces — renaming any of these breaks callers
 
 Each of these is reached **by its name or path** from outside the file that defines it, so a rename is
 a breaking change (a major version bump), not a refactor:
 
-- **`bin/dev-copilot-profile`, `bin/ka0s-bounded` and `bin/ka0s-curseforge`** — the bare command names every Step 0, every
+- **`bin/dev-copilot-profile`, `bin/ka0s-bounded`, `bin/ka0s-curseforge` and `bin/ka0s-showcase`** — the bare command names every Step 0, every
   suite-running spec and every user's shell history call through `PATH`.
 - **The script paths in `hooks/hooks.json`** — `scripts/bounded-runs-hook.sh` and
   `scripts/normalize-eol.sh`, invoked by `${CLAUDE_PLUGIN_ROOT}`-relative path. A renamed script turns
@@ -173,6 +198,14 @@ a breaking change (a major version bump), not a refactor:
 - **`scripts/foreverdb.py`, its subcommands and its cache path** — other repos' seed contracts call it as
   `python3 "<root>/scripts/foreverdb.py" status|fetch`, and their tools read
   `${XDG_CACHE_HOME:-~/.cache}/ka0s-seeds/foreverdb/<tag>/foreverdb.json` from the path `fetch` prints.
+- **`ka0s-showcase`'s subcommands and exit codes** — `commands/wow-screenshot-showcase.md`,
+  `commands/wow-update-curseforge-project.md` and `profiles/wow/bump-version.md` call them by name and
+  branch on the exit code; `scripts/test_command_specs.py` fails when a spec names one that does not exist.
+- **`~/.claude/dev-copilot/showcase/venv/`** — the render venv the render subcommands re-exec under;
+  moving it strands a configured machine with an exit-3 "venv missing" until `venv-ensure` runs again.
+- **The addon-side paths the CurseForge-page commands own** — `media/screenshots/showcase.json`, its
+  `showcase/` outputs and the git-ignored `captures/` folder, and `docs/curseforge.json`. They live in
+  every addon that has run the commands, and the release's Step 1c reads `showcase.json` by path.
 - **`commands/<name>.md` and `agents/<name>.md` filenames** — the filename **is** the public name:
   `/dev-copilot:<name>`, the Skill `dev-copilot:<name>`, and the subagent `dev-copilot:<name>`. Every
   other repo's docs, plans and memory cite these names.
@@ -204,6 +237,15 @@ a breaking change (a major version bump), not a refactor:
 - **The CurseForge comments come from an undocumented endpoint.** It is the site's own call, not part
   of the Core API, so it can change without notice. The fetcher reports a shape change per addon and
   continues with the rest; it never falls back to scraping the page.
+- **The CurseForge author site is driven through its web UI.** `authors.curseforge.com` has no
+  documented API for project settings or the gallery, so `wow-screenshot-showcase` and
+  `wow-update-curseforge-project` read and write it with the Playwright browser tools in the owner's
+  logged-in window. A redesign of a tab can break a read; every `apply` and `upload` reads its result
+  back, so a broken step shows as a mismatch rather than a silent wrong write.
+- **The showcase renderer is outside the stdlib-only rule, and its tests mostly run outside the gate.**
+  The render step needs the managed Pillow + Playwright venv; under the system `python3` the gate runs
+  the render suite's stdlib cases and skips the rest, so a change to the render step is checked by running
+  `scripts/test_showcase_render.py` under the venv's Python by hand.
 
 ## Documentation map
 
@@ -217,10 +259,10 @@ tree of executable specs, or a single row for a frozen store.
 | `DEPENDENCIES.md` | The toolchain contract (`documentation-§7`, read per `documentation-§8`) |
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
-| `commands/*.md` (27 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `commands/*.md` (29 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (14 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
-| `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file |
+| `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file. It includes the 2026-12-10 `screenshot-showcase` and `update-curseforge-project` designs, their plan, and the `2026-12-10-screenshot-showcase-mockup/` folder (`slides.html`, `skins.html`, `mkgif.py`), the approved mockup `scripts/showcase/slides.py` and `gif.py` port |
 | `docs/audits/<date>/` | Frozen bundles of this repo's own documentation-lane audits (audit-review-history), named once here rather than per file |
 | `docs/reviews/<date>/` | Frozen bundles of this repo's own reviews (audit-review-history), named once here rather than per file |
 

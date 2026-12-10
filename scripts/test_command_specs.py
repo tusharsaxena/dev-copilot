@@ -235,6 +235,65 @@ class RosterHelperCwd(unittest.TestCase):
                 self.assertNotIn("run from the plugin root", text)
 
 
+class CurseForgeProjectSpec(unittest.TestCase):
+    """wow-update-curseforge-project (SS-09): the showcase spec references its `## Description sync`
+    by heading, and every `ka0s-showcase` subcommand it names must exist in the CLI."""
+
+    SPEC = "commands/wow-update-curseforge-project.md"
+
+    def test_description_sync_heading(self):
+        lines = read(self.SPEC).splitlines()
+        self.assertEqual(lines.count("## Description sync"), 1)
+
+    def test_named_subcommands_exist(self):
+        sys.path.insert(0, HERE)
+        from showcase import cli
+        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure"}
+        named = set(re.findall(r"ka0s-showcase ([a-z][a-z-]*)", read(self.SPEC)))
+        self.assertTrue(named)
+        self.assertEqual(sorted(named - known), [])
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [--logo] [commit]\n",
+                      read(self.SPEC))
+
+
+class ScreenshotShowcaseSpec(unittest.TestCase):
+    """wow-screenshot-showcase (SS-10): every `ka0s-showcase` subcommand it names exists, it runs
+    wow-update-curseforge-project's `## Description sync` by that heading, and it keeps the
+    owner's guard rails (the delete list, the Logo, commit only with `commit`)."""
+
+    SPEC = "commands/wow-screenshot-showcase.md"
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [identify | build_showcase | check | upload] [all | <Addon>...] [commit]\n",
+                      read(self.SPEC))
+
+    def test_named_subcommands_exist(self):
+        sys.path.insert(0, HERE)
+        from showcase import cli
+        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure"}
+        named = set(re.findall(r"ka0s-showcase ([a-z][a-z-]*)", read(self.SPEC)))
+        for needed in ("scope", "validate", "match", "readme-screenshots", "venv-status",
+                       "venv-ensure", "crop", "render"):
+            self.assertIn(needed, named)
+        self.assertEqual(sorted(named - known), [])
+
+    def test_runs_the_description_sync_by_heading(self):
+        text = read(self.SPEC)
+        self.assertIn("`## Description sync`", text)
+        self.assertIn("wow-update-curseforge-project", text)
+        self.assertEqual(read(CurseForgeProjectSpec.SPEC).splitlines().count("## Description sync"), 1)
+
+    def test_guard_rails(self):
+        text = read(self.SPEC)
+        self.assertIn("published.curseforge.images", text)
+        self.assertIn("/console screenshotFormat png", text)
+        self.assertIn("/console screenshotQuality 10", text)
+        self.assertIn("Logo", text)
+        self.assertIn("LibKa0sSkinTester", text)
+
+
 if __name__ == "__main__":
     if not shutil.which("sh"):
         sys.exit("sh not found")

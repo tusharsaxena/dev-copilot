@@ -1,0 +1,9 @@
+#!/bin/sh
+# dev-copilot plugin: the screenshot-showcase and CurseForge-project helper on the plugin's PATH entry.
+#
+# The wow-screenshot-showcase and wow-update-curseforge-project commands run the bare name:
+#   ka0s-showcase validate <repo>
+#   ka0s-showcase venv-ensure --yes
+# The logic lives in scripts/showcase/cli.py (render steps re-exec under the managed venv's Python);
+# this only resolves its own location and hands over.
+exec python3 "$(dirname "$(readlink -f "$0")")/../scripts/showcase/cli.py" "$@"

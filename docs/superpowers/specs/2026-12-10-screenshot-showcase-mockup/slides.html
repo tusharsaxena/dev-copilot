@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Showcase mockup</title>
+<style>
+@font-face{font-family:Fira;src:url(fonts/FiraSans-Regular.ttf)}
+@font-face{font-family:Fira;font-weight:600;src:url(fonts/FiraSans-SemiBold.ttf)}
+@font-face{font-family:Ox;font-weight:700;src:url(fonts/Oxanium-Bold.ttf)}
+@font-face{font-family:Ox;font-weight:600;src:url(fonts/Oxanium-SemiBold.ttf)}
+:root{--accent:#5aa9ff;--warm1:#ffd36b;--warm2:#ff7a3d;--ink:#eef2f8;--mute:#a9b4c6}
+*{box-sizing:border-box;margin:0}
+body{background:#111;font-family:Fira,sans-serif;color:var(--ink)}
+.slide{width:1920px;height:1080px;position:relative;overflow:hidden;display:none}
+body.all .slide{display:block;margin-bottom:24px}
+.slide.on{display:block}
+.bg{position:absolute;inset:0;background-size:cover;background-position:center;transform:scale(1.06)}
+.shade{position:absolute;inset:0;background:radial-gradient(ellipse at 60% 50%,rgba(10,14,24,.55),rgba(6,8,14,.92) 75%),linear-gradient(90deg,rgba(6,8,14,.85) 0%,rgba(6,8,14,.2) 45%,rgba(6,8,14,.6) 100%)}
+.hdr{position:absolute;left:64px;top:48px;display:flex;align-items:center;gap:18px}
+.hdr img{width:56px;height:56px;border-radius:12px;box-shadow:0 0 0 2px rgba(255,255,255,.12)}
+.hdr .name{font-family:Ox;font-weight:700;font-size:30px;letter-spacing:.5px}
+.hdr .div{width:2px;height:30px;background:rgba(255,255,255,.25)}
+.hdr .tag{font-size:21px;color:var(--mute)}
+.count{position:absolute;right:64px;bottom:44px;font-family:Ox;font-weight:600;font-size:22px;color:var(--mute);letter-spacing:2px}
+.count b{color:var(--ink)}
+.brand{position:absolute;left:64px;bottom:44px;font-size:17px;color:rgba(255,255,255,.4);letter-spacing:1px}
+.left{position:absolute;left:64px;top:200px;width:470px}
+.kicker{display:inline-block;padding:7px 16px;border-radius:999px;background:rgba(90,169,255,.16);border:1px solid rgba(90,169,255,.55);color:var(--accent);font-family:Ox;font-weight:600;font-size:17px;letter-spacing:2px}
+h1{font-family:Ox;font-weight:700;font-size:58px;line-height:1.04;margin-top:26px}
+h1 .g{background:linear-gradient(90deg,var(--warm1),var(--warm2));-webkit-background-clip:text;background-clip:text;color:transparent;display:block}
+.body{font-size:24px;line-height:1.5;color:#c9d2e0;margin-top:24px}
+.inset{margin-top:36px}
+.inset .k{font-family:Ox;font-weight:600;font-size:15px;letter-spacing:2px;color:var(--mute);margin-bottom:10px}
+.inset img{width:100%;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.1)}
+.win{position:absolute;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.12)}
+.cards{position:absolute;right:64px;top:190px;width:300px;display:flex;flex-direction:column;gap:22px}
+.card{background:rgba(14,18,28,.82);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:18px 20px 18px 74px;position:relative;backdrop-filter:blur(6px)}
+.card .n{position:absolute;left:18px;top:18px;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#08101c;font-family:Ox;font-weight:700;font-size:21px;display:flex;align-items:center;justify-content:center}
+.card .t{font-weight:600;font-size:23px}
+.card .d{font-size:18px;color:var(--mute);margin-top:4px;line-height:1.4}
+svg.lead{position:absolute;inset:0;pointer-events:none}
+.strip{position:absolute;left:64px;right:64px;bottom:110px;display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.strip .card{padding:18px 20px 18px 74px}
+/* skins */
+.skins{position:absolute;left:560px;top:150px;width:1300px;height:820px}
+.sk{position:absolute;width:560px;border-radius:8px;box-shadow:0 20px 50px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12);transform-origin:50% 160%}
+.sk .lbl{position:absolute;left:12px;bottom:-40px;font-family:Ox;font-weight:600;font-size:18px;white-space:nowrap}
+.skgrid{position:absolute;right:64px;top:200px;display:grid;grid-template-columns:repeat(2,240px);gap:14px 20px}
+.skgrid .c{position:relative}
+.skgrid img{width:240px;border-radius:7px;box-shadow:0 10px 30px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.12);display:block}
+.skgrid .lbl{font-family:Ox;font-weight:600;font-size:17px;margin-top:8px;display:flex;align-items:center;gap:8px}
+.sw{display:inline-flex;gap:3px}.sw i{width:12px;height:12px;border-radius:3px;display:block}
+.hero{position:absolute;left:560px;top:200px;width:760px}
+.hero img{width:760px;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.75),0 0 0 2px var(--accent)}
+.hero .lbl{font-family:Ox;font-weight:700;font-size:24px;margin-top:16px;display:flex;align-items:center;gap:12px}
+.pill{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--accent);color:#08101c;letter-spacing:1px}
+/* title slide */
+.title-logo{position:absolute;left:64px;top:220px;width:200px;height:200px;border-radius:30px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+</style></head>
+<body>
+
+<!-- 1. Title / hero slide -->
+<section class="slide" id="s1">
+  <div class="bg" style="background-image:url(img/bg1.jpg)"></div><div class="shade"></div>
+  <div class="hdr"><img src="img/logo.jpg"><span class="name">Aura Master</span><span class="div"></span><span class="tag">Your buffs and debuffs, your way</span></div>
+  <div class="left" style="top:230px">
+    <span class="kicker">★ RETAIL · WOW FOREVER</span>
+    <h1>Build your own<span class="g">aura displays</span></h1>
+    <p class="body">Containers that show exactly the buffs and debuffs you care about: as timer bars, icons or text, anywhere on screen, in combat and out.</p>
+  </div>
+  <img class="win" src="img/s1.jpg" style="left:600px;top:200px;width:1256px">
+  <div class="count"><b>01</b> / 05</div>
+</section>
+
+<!-- 2. Feature slide with numbered callouts -->
+<section class="slide" id="s2">
+  <div class="bg" style="background-image:url(img/bg1.jpg)"></div><div class="shade"></div>
+  <div class="hdr"><img src="img/logo.jpg"><span class="name">Aura Master</span><span class="div"></span><span class="tag">Your buffs and debuffs, your way</span></div>
+  <div class="left">
+    <span class="kicker">★ SPELL CATEGORIES</span>
+    <h1>Pick a category,<span class="g">skip the list</span></h1>
+    <p class="body">Every container draws from built-in spell categories (defensives, raid cooldowns, movement and more) or ones you make yourself.</p>
+  </div>
+  <img class="win" id="w2" src="img/s4.jpg" style="left:580px;top:170px;width:960px">
+  <div class="cards" id="c2">
+    <div class="card" data-x="0.545" data-y="0.222"><span class="n">1</span><div class="t">Shared categories</div><div class="d">One list per category, used by every container.</div></div>
+    <div class="card" data-x="0.76" data-y="0.318"><span class="n">2</span><div class="t">Restore the starter list</div><div class="d">One click undoes your trims.</div></div>
+    <div class="card" data-x="0.40" data-y="0.47"><span class="n">3</span><div class="t">Buffs and debuffs</div><div class="d">Defensives, raid CDs, hard and soft CC, racials.</div></div>
+    <div class="card" data-x="0.29" data-y="0.785"><span class="n">4</span><div class="t">Leave a spell out</div><div class="d">Click X on any spell to drop it.</div></div>
+  </div>
+  <svg class="lead" id="l2" width="1920" height="1080"></svg>
+  <div class="count"><b>02</b> / 05</div>
+</section>
+
+<!-- 3. Variant: bottom strip of four cards -->
+<section class="slide" id="s3">
+  <div class="bg" style="background-image:url(img/bg3.jpg)"></div><div class="shade"></div>
+  <div class="hdr"><img src="img/logo.jpg"><span class="name">Aura Master</span><span class="div"></span><span class="tag">Your buffs and debuffs, your way</span></div>
+  <div class="left" style="width:440px">
+    <span class="kicker">★ UNLOCKED MODE</span>
+    <h1>Drag it where<span class="g">you want it</span></h1>
+    <p class="body">Unlock, and every container shows test auras so you can place and size it without a fight.</p>
+  </div>
+  <img class="win" src="img/s3.jpg" style="left:580px;top:180px;width:1276px">
+  <div class="strip">
+    <div class="card"><span class="n">1</span><div class="t">Test spells</div><div class="d">Fake auras fill each container.</div></div>
+    <div class="card"><span class="n">2</span><div class="t">Snap and attach</div><div class="d">Pin to a container or any frame.</div></div>
+    <div class="card"><span class="n">3</span><div class="t">Bars, icons, text</div><div class="d">Switch the style live.</div></div>
+    <div class="card"><span class="n">4</span><div class="t">Lock when done</div><div class="d">Test auras vanish.</div></div>
+  </div>
+  <div class="count"><b>03</b> / 05</div>
+</section>
+
+<!-- 4. Skin showcase in the same frame -->
+<section class="slide" id="s4">
+  <div class="bg" style="background-image:url(img/bg1.jpg)"></div><div class="shade"></div>
+  <div class="hdr"><img src="img/logo.jpg"><span class="name">Aura Master</span><span class="div"></span><span class="tag">Your buffs and debuffs, your way</span></div>
+  <div class="left" style="width:470px">
+    <span class="kicker">★ NINE SKINS</span>
+    <h1>One addon,<span class="g">your look</span></h1>
+    <p class="body">Every Ka0s window follows the skin you pick: frames, fonts, colors and buttons. Switch any time in settings.</p>
+  </div>
+  <div class="hero"><img src="img/skin-ka0s.jpg"><div class="lbl">Ka0s <span class="pill">DEFAULT</span>
+    <span class="sw"><i style="background:#1a2233"></i><i style="background:#5aa9ff"></i><i style="background:#e8edf5"></i><i style="background:#ffb648"></i></span></div></div>
+  <div class="skgrid" id="skg"></div>
+  <div class="strip" style="left:560px;right:auto;width:760px;bottom:auto;top:650px;grid-template-columns:repeat(2,1fr)">
+    <div class="card"><span class="n">1</span><div class="t">Frames and borders</div><div class="d">Backdrop, edges, title bar.</div></div>
+    <div class="card"><span class="n">2</span><div class="t">Fonts</div><div class="d">Each skin brings its own faces.</div></div>
+    <div class="card"><span class="n">3</span><div class="t">Colors</div><div class="d">Accent, text and highlight.</div></div>
+    <div class="card"><span class="n">4</span><div class="t">Buttons and widgets</div><div class="d">Tabs, dropdowns, scroll bars.</div></div>
+  </div>
+  <div class="count"><b>05</b> / 05</div>
+</section>
+
+<script>
+const skins=[["obsidian","#0c0c0f","#9b8cff"],["azeroth","#2a1d10","#e2b04a"],["glass","#203040","#9fd8ff"],["contrast","#000","#ffff00"],["ember","#2a120c","#ff6a2e"],["wow","#3a1a0a","#ffd100"],["midnight","#0d0f24","#7a6cff"],["forever","#14201a","#6be3a0"]];
+document.getElementById('skg').innerHTML=skins.map(s=>`<div class="c"><img src="img/skin-${s[0]}.jpg"><div class="lbl">${s[0][0].toUpperCase()+s[0].slice(1)} <span class="sw"><i style="background:${s[1]}"></i><i style="background:${s[2]}"></i></span></div></div>`).join('');
+function leaders(win,cards,svg){
+  const W=win.getBoundingClientRect(),S=svg.getBoundingClientRect();let h='';
+  [...cards.children].forEach((c,i)=>{const r=c.getBoundingClientRect();
+    const tx=W.left-S.left+W.width*+c.dataset.x, ty=W.top-S.top+W.height*+c.dataset.y;
+    const sx=r.left-S.left, sy=r.top-S.top+38, mx=sx-30-(3-i)*14;
+    h+=`<path d="M${sx} ${sy} H${mx} V${ty} H${tx}" fill="none" stroke="rgba(90,169,255,.85)" stroke-width="2.5"/>`+
+       `<circle cx="${tx}" cy="${ty}" r="15" fill="rgba(90,169,255,.18)" stroke="#5aa9ff" stroke-width="3"/><circle cx="${tx}" cy="${ty}" r="4" fill="#fff"/>`;});
+  svg.innerHTML=h;}
+const q=new URLSearchParams(location.search).get('s');
+if(q) document.getElementById('s'+q).classList.add('on'); else document.body.classList.add('all');
+window.addEventListener('load',()=>leaders(document.getElementById('w2'),document.getElementById('c2'),document.getElementById('l2')));
+</script>
+</body></html>

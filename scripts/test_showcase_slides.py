@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Tests for scripts/showcase/slides.py (stdlib only; no browser).
+
+Run: python3 scripts/test_showcase_slides.py
+"""
+
+import os
+import re
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+
+from showcase.skindefs import Skin  # noqa: E402
+from showcase.slides import SlideContext, build_slide_html, client_pill_text, image_size  # noqa: E402
+
+SKIN_KEYS = ["ka0s", "obsidian", "azeroth", "glass", "contrast", "ember", "wow", "midnight", "forever"]
+
+
+def _png(path, w, h):
+    """A minimal valid w x h grey PNG."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + b"\x80" * w for _ in range(h))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    Path(path).write_bytes(data)
+
+
+def _ctx(**kw):
+    base = dict(name="Aura Master", tagline="Your buffs and debuffs, your way", accent="#5aa9ff",
+                logo_uri="file:///tmp/logo.png", fonts_dir_uri="file:///tmp/fonts",
+                client_pill="retail+forever", index=1, total=5, backdrop_uri="file:///tmp/bg.jpg")
+    base.update(kw)
+    return SlideContext(**base)
+
+
+def _text(html_doc):
+    """Visible text: the body with tags removed and whitespace collapsed."""
+    body = html_doc.split("<body", 1)[1]
+    body = re.sub(r"<script.*?</script>", " ", body, flags=re.S)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", body))
+
+
+TITLE = {"id": "01-title", "layout": "title", "shot": "01-hero",
+         "headline": ["Build your own", "aura displays"], "body": "Containers that show the auras you care about."}
+
+CALLOUTS = {"id": "02-spell-categories", "layout": "callouts", "shot": "02-cat", "kicker": "SPELL CATEGORIES",
+            "headline": ["Pick a category,", "skip the list"], "body": "Built-in spell categories.",
+            "callouts": [
+                {"title": "Leave a spell out", "text": "Click X.", "target": [0.29, 0.785]},
+                {"title": "Shared categories", "text": "One list.", "target": [0.545, 0.222]},
+                {"title": "Buffs and debuffs", "text": "Defensives.", "target": [0.40, 0.47]},
+                {"title": "Restore", "text": "One click.", "target": [0.76, 0.318]},
+            ]}
+
+
+class SlidesTest(unittest.TestCase):
+    def test_counter_text(self):
+        html_doc = build_slide_html(CALLOUTS, {"02-cat": "file:///tmp/x.png"}, _ctx(index=2, total=5))
+        self.assertIn("02 / 05", _text(html_doc))
+
+    def test_name_has_no_ka0s_and_no_brand_line(self):
+        html_doc = build_slide_html(TITLE, {"01-hero": "file:///tmp/h.png"}, _ctx(name="Ka0s Aura Master"))
+        text = _text(html_doc)
+        self.assertIn("Aura Master", text)
+        self.assertNotIn("Ka0s ", text)
+        self.assertNotIn("CURSEFORGE", html_doc.upper())
+        self.assertNotIn("KA0S ADDONS", html_doc.upper())
+
+    def test_title_kicker_carries_client_pill(self):
+        html_doc = build_slide_html(TITLE, {"01-hero": "file:///tmp/h.png"}, _ctx())
+        self.assertIn("RETAIL · WOW FOREVER", _text(html_doc))
+        self.assertEqual(client_pill_text("retail"), "RETAIL")
+        self.assertEqual(client_pill_text("forever"), "WOW FOREVER")
+        self.assertEqual(client_pill_text("retail-pending"), "RETAIL")
+
+    def test_html_escapes_copy(self):
+        slide = dict(TITLE, body="Shows <b>every</b> aura & more")
+        html_doc = build_slide_html(slide, {"01-hero": "file:///tmp/h.png"}, _ctx(tagline='Say "hi" <now>'))
+        self.assertNotIn("<b>every</b>", html_doc)
+        self.assertIn("&lt;b&gt;every&lt;/b&gt; aura &amp; more", html_doc)
+        self.assertNotIn("<now>", html_doc)
+
+    def test_fan_lists_every_skin_once(self):
+        skins = [Skin(k, "Ka0s Default" if k == "ka0s" else k.title(), ["#101010", "#202020", "#303030", "#ffd100"])
+                 for k in SKIN_KEYS]
+        slide = {"id": "05-skins", "layout": "skins", "headline": ["One addon,", "your look"], "body": "Skins."}
+        uris = {k: "file:///tmp/skin-%s.png" % k for k in SKIN_KEYS}
+        html_doc = build_slide_html(slide, uris, _ctx(index=5, total=5), skins)
+        labels = re.findall(r'<div class="lbl" data-skin="([^"]+)"', html_doc)
+        self.assertEqual(labels, SKIN_KEYS)
+        self.assertEqual(html_doc.count("DEFAULT"), 1)
+        self.assertEqual(len(re.findall(r'<div class="fan-card"', html_doc)), 9)
+        # The default is the flat card on top.
+        self.assertRegex(html_doc, r'<div class="fan-card" data-skin="ka0s" style="[^"]*rotate\(0(\.0)?deg\)[^"]*z-index:9')
+
+    def test_fan_legend_fits_one_row(self):
+        from showcase.slides import fan_label_style
+        full = ["Ka0s Default", "Obsidian", "Azeroth", "Glass", "High Contrast", "Ember", "WoW Default",
+                "WoW Midnight", "WoW Forever"]
+        nine = [Skin(k, n, ["#000", "#fff"]) for k, n in zip(SKIN_KEYS, full)]
+        self.assertEqual(fan_label_style(nine[:3]), "font-size:18px;gap:22px")
+        style = fan_label_style(nine)
+        size = int(re.search(r"font-size:(\d+)px", style).group(1))
+        self.assertLess(size, 18)
+        self.assertGreaterEqual(size, 13)
+        html_doc = build_slide_html({"id": "s", "layout": "skins", "headline": ["a", "b"]},
+                                    {k: "file:///tmp/%s.png" % k for k in SKIN_KEYS}, _ctx(index=5, total=5), nine)
+        self.assertIn('<div class="fan-labels" style="%s">' % style, html_doc)
+
+    def test_callouts_leaders_in_python_ordered_by_target_y(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "crop.png")
+            _png(p, 400, 300)
+            self.assertEqual(image_size(Path(p).as_uri()), (400, 300))
+            html_doc = build_slide_html(CALLOUTS, {"02-cat": Path(p).as_uri()}, _ctx(index=2))
+        titles = re.findall(r'<div class="t">([^<]+)</div>', html_doc)
+        self.assertEqual(titles, ["Shared categories", "Restore", "Buffs and debuffs", "Leave a spell out"])
+        self.assertEqual(len(re.findall(r'<path class="leader"', html_doc)), 4)
+        self.assertNotIn("<script", html_doc)
+
+    def test_callouts_unknown_size_falls_back_to_js(self):
+        html_doc = build_slide_html(CALLOUTS, {"02-cat": "file:///nonexistent/crop.png"}, _ctx(index=2))
+        self.assertIn("<script", html_doc)
+        self.assertEqual(len(re.findall(r'<div class="card"', html_doc)), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
