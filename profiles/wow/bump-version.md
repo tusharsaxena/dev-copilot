@@ -7,7 +7,8 @@ one), and is gated on the full four-suite battery with zero functions above CCN 
 `lizard` was blind in (`blindFiles` 0) and no file `lizard` raised on (`crashedFiles` 0, kit 41+).
 Before that gate it also asks whether the addon's test-mode data and simulator scenarios are still
 current (`preview-mode`, *Kept current at every release*) and records the answer (Step 1b, under
-`extra`). Each section below attaches to the `<!-- overlay: <id> -->`
+`extra`), then prints how many UI commits landed since the showcase captures (Step 1c,
+informational). Each section below attaches to the `<!-- overlay: <id> -->`
 marker of the same id in `commands/bump-version.md`.
 
 **Repo kind** comes from the detector's `kind`: `addon` (a root `.toc` with `## Interface:`) or
@@ -382,6 +383,32 @@ Where the answer goes: an addon's goes into the release bundle's `ANALYSIS.md` (
 run*, item 1); a library's goes into this release's `CHANGELOG.md` entry (`history`). Nothing goes
 into an addon's README Version History row.
 
+### The showcase staleness line (Step 1c)
+
+*Runs after Step 1b, before the Step 2 gate. Addons only (`kind=addon`).*
+
+This step only informs. It is **never a gate**: whatever it finds, the release goes on, and it never
+asks the owner anything. It tells the owner how far the addon's UI has moved since the showcase
+captures were taken.
+
+Run `ka0s-showcase staleness <root>` (Bash; if the bare name is not found,
+`"${CLAUDE_PLUGIN_ROOT}/bin/ka0s-showcase"`). It reads `media/screenshots/showcase.json` from the working
+tree and prints JSON `{present, commit, date, ui_commits}`, where `ui_commits` counts the commits from
+`capture.commit` to `HEAD` that touched `core/`, `modules/`, `settings/`, `ui/` or any `*.xml`, excluding
+`libs/` and `tests/`.
+
+- **`present` is false** (the addon has no showcase): skip this step silently. Print nothing and record
+  nothing.
+- **Otherwise print** `Showcase: captured at <commit> (<date>), N UI commits since`.
+  - **N > 0:** add a nudge: `Re-run /dev-copilot:wow-screenshot-showcase to refresh the screenshots.`
+  - **N = 0:** print the line alone.
+- **The script exits non-zero** (unreadable `showcase.json`, a `capture.commit` that does not resolve,
+  no script): print `Showcase: staleness unknown (<first error>)` and go on.
+
+Record the printed line, and the nudge when there is one, in the release bundle's `ANALYSIS.md` under a
+`## Showcase` heading (*Write up the release run*, item 1), and repeat it in the Step 5 report. It never
+goes into the README Version History row or the release notes.
+
 ### The perf-skip exception goes into the release notes, not just the chat
 
 *Runs in Step 4, right after `history`.*
@@ -436,6 +463,9 @@ bundles for one version is a trend line with a fork in it.
    - **Note:** the commits for Refreshed, the reason and issue for Deferred, the owner's confirmation
      for Not applicable.
 
+   When Step 1c printed a showcase line, the `ANALYSIS.md` also carries a `## Showcase` section with
+   that line and its nudge, if any. With no `showcase.json` there is no such section.
+
 2. **Refresh the `RESULTS.md` watch list**: every function `lizard` warned on and every file in the
    1000–1500 LOC on-notice band, each with a one-line disposition, and anything that **newly** crossed
    marked as such. A regeneration that yields no disposition for what newly crossed has performed the
@@ -472,6 +502,7 @@ bundles for one version is a trend line with a fork in it.
 Print:
 - **`RELEASE GATE PASSED`** with the Step 2 table — lint, tests, perf, complexity, CCN ≤ 15, sighted (`blindFiles`, `crashedFiles`) — and, where the perf gate passed because the addon ships no `tests/perf.lua`, say so plainly rather than letting it read as measured
 - The Step 1b answer (preview and simulation re-look), the files reviewed (count and paths), and where it was written: the `## Preview and simulation data` section of `docs/automated-tests/<stamp>/ANALYSIS.md` in an addon, or the `Preview and simulation re-look:` line of the `CHANGELOG.md` entry in a library (including an unasked *Not applicable* there). On a Stale stop this report is the only output: the answer, the files to refresh, and that nothing was modified
+- The Step 1c showcase line (`Showcase: captured at <commit> (<date>), N UI commits since`, with the nudge when N > 0, or `staleness unknown` with its reason), when the addon has a `media/screenshots/showcase.json`; nothing when it has none
 - Old version → New version
 - The `<since>` reference used and the commit count it spanned
 - Every file changed (path + the line that was updated)

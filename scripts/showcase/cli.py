@@ -14,7 +14,8 @@ Every subcommand prints one JSON object on stdout. Exit codes:
   readme-screenshots <repo> <items.json>     rewrite the README's ## Screenshots section in place
   describe <repo>                            the CurseForge description: the default branch's README
                                              with absolute links (refuses on a dirty README or TOC)
-  staleness <repo>                           UI commits since the capture commit
+  staleness <repo>                           UI commits (core/ modules/ settings/ ui/ *.xml, not
+                                             libs/ or tests/) from capture.commit to HEAD
   cf-desired <repo>                          the CurseForge project fields the repo wants
   cf-diff <repo> <live.json>                 those fields against a live read
   cf-seed <repo> <live.json> [--write]       a docs/curseforge.json seeded from a live read, plus
@@ -49,6 +50,9 @@ SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
 CF_JSON = "docs/curseforge.json"
 RENDER_COMMANDS = ("crop", "render", "gif", "social")
+# The addon's UI code for the staleness count: these folders and any *.xml, never libs/ or tests/.
+UI_PATHSPECS = ("core/", "modules/", "settings/", "ui/", ":(glob)**/*.xml",
+                ":(exclude)libs/", ":(exclude)Libs/", ":(exclude)tests/")
 # Subcommand -> function in showcase.render (built in SS-07); each takes the repo path, returns a dict.
 RENDER_ENTRY = {"crop": "crop_all", "render": "render_all", "gif": "gif_all", "social": "social_all"}
 
@@ -224,7 +228,22 @@ def cmd_describe(args):
 
 
 def cmd_staleness(args):
-    raise CliError("staleness arrives with the bump-version staleness line (SS-11)", code=EXIT_UNBUILT)
+    """Commits since `capture.commit` (up to HEAD) that touched UI code; informational only."""
+    repo_dir = _repo_path(args.repo)
+    if not os.path.isfile(os.path.join(repo_dir, SHOWCASE_JSON)):
+        return EXIT_OK, {"ok": True, "present": False, "commit": None, "date": None, "ui_commits": None}
+    _, data = _load_showcase(repo_dir)
+    cap = data.get("capture") if isinstance(data.get("capture"), dict) else {}
+    commit, date = cap.get("commit"), cap.get("date")
+    result = {"present": True, "commit": commit, "date": date, "ui_commits": None}
+    if not isinstance(commit, str) or not commit.strip():
+        return EXIT_ERR, dict(result, ok=False, errors=["%s has no capture.commit" % SHOWCASE_JSON])
+    r = repo._run(repo_dir, "rev-list", "--count", "%s..HEAD" % commit.strip(), "--", *UI_PATHSPECS)
+    if r is None or r.returncode != 0:
+        why = r.stderr.decode("utf-8", "replace").strip() if r is not None else "git did not run"
+        return EXIT_ERR, dict(result, ok=False, errors=[
+            "capture.commit %s does not resolve in this repo: %s" % (commit, why)])
+    return EXIT_OK, dict(result, ok=True, ui_commits=int(r.stdout.decode().strip() or 0))
 
 
 def _cfproject():

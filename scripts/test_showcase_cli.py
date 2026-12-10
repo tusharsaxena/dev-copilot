@@ -228,6 +228,65 @@ class CfSeedCli(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(d, "docs", "curseforge.json")))
 
 
+class StalenessCli(unittest.TestCase):
+    """`staleness` counts commits since the capture commit that touched UI code (SS-11)."""
+
+    def commit_file(self, d, rel, msg):
+        write(os.path.join(d, rel), msg + "\n")
+        git(d, "add", rel)
+        git(d, "commit", "-q", "-m", msg)
+
+    def head(self, d):
+        return subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def test_staleness_counts_ui_commits_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d)
+            self.commit_file(d, "Thing.toc", "capture")
+            sha = self.head(d)
+            self.commit_file(d, "core/a.lua", "ui")
+            self.commit_file(d, "tests/b.lua", "test")
+            self.commit_file(d, "libs/c.lua", "lib")
+            self.commit_file(d, "libs/LibX/x.xml", "lib xml")
+            self.commit_file(d, "README.md", "docs")
+            data = copy.deepcopy(EXAMPLE)
+            data["capture"] = {"commit": sha[:7], "date": "2026-12-10"}
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(data))
+            code, out = run(["staleness", d])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["present"], True)
+            self.assertEqual(out["commit"], sha[:7])
+            self.assertEqual(out["date"], "2026-12-10")
+            self.assertEqual(out["ui_commits"], 1)
+            self.commit_file(d, "Frames.xml", "root xml")
+            self.commit_file(d, "modules/deep/m.xml", "module xml")
+            code, out = run(["staleness", d])
+            self.assertEqual(out["ui_commits"], 3, out)
+
+    def test_staleness_without_showcase_json(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d)
+            self.commit_file(d, "core/a.lua", "ui")
+            code, out = run(["staleness", d])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["present"], False)
+            self.assertIsNone(out["ui_commits"])
+
+    def test_staleness_unknown_commit_is_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d)
+            self.commit_file(d, "core/a.lua", "ui")
+            data = copy.deepcopy(EXAMPLE)
+            data["capture"] = {"commit": "deadbee", "date": "2026-12-10"}
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(data))
+            code, out = run(["staleness", d])
+            self.assertEqual(code, 2, out)
+            self.assertTrue(out["present"])
+            self.assertIsNone(out["ui_commits"])
+            self.assertTrue(any("deadbee" in e for e in out["errors"]), out)
+
+
 class VenvCli(unittest.TestCase):
     def test_venv_ensure_without_yes_exits_3(self):
         with tempfile.TemporaryDirectory() as home:
