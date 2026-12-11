@@ -1,6 +1,6 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build_showcase matches the owner's captures, crops them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; check shows exactly what upload would change; upload adds and titles the new images, then clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section and runs the CurseForge description sync. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
-argument-hint: [identify | build_showcase | check | upload] [all | <Addon>...] [commit]
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
+argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
 
@@ -26,7 +26,8 @@ ignores, so nothing ships in the addon's zip.
 - replace the live CurseForge description with anything but `describe`'s text from the merged README
   (the replacement itself needs no confirmation: show its diff in the report);
 - write anything into this plugin repo, or slides anywhere but the addon's `media/screenshots/`;
-- merge, push, tag or bump a version.
+- push, tag or bump a version, or merge anything but the run's own showcase branch, and that only
+  at the end of `upload` (Step 9).
 
 ## Before anything — confirm this is a WoW repo
 
@@ -39,15 +40,16 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
 
 `$ARGUMENTS` holds these words, in any order; matching ignores case:
 
-- **Step:** `identify`, `build_showcase`, `check` or `upload`, each runnable alone. No step runs
-  `identify` → `build_showcase` → `check` → `upload` in order, stopping wherever the owner's input is
-  needed (captures to take, a mapping or a delete list to confirm, a login); a rerun picks up at the
-  first step whose output is missing.
+- **Step:** `identify`, `build` or `upload`, each runnable alone. No step runs `identify` → `build` →
+  `upload` in order, stopping wherever the owner's input is needed (captures to take, a mapping to
+  confirm, a login); a rerun picks up at the first step whose output is missing. Two older words are
+  still understood: `build_showcase` is `build`, and `check` is `upload dry-run`; say which you read.
 - **Scope:** nothing (the addon at the cwd), `all` (every roster addon except `LibKa0sSkinTester`, a
   developer showroom never published on CurseForge, which runs only when named), or one or more addon
   names as the roster's Folder column writes them (`AuraMaster`, `KickCD`).
-- **`commit`:** commit the addon files this run writes (Step 9). Without it, leave them uncommitted and
-  list them.
+- **`dry-run`** (with `upload` only): print the upload plan (Step 5) and stop, changing nothing on
+  CurseForge or in the addon.
+- `commit` is no longer a word: every step commits (Step 9). Accept it and say it is not needed.
 
 Any other word: say which one and stop.
 
@@ -60,7 +62,7 @@ below). It prints JSON with `addons[]`: `name`, `folder`, `path`, `repoUrl`, `cl
 
 - An addon whose `path` does not exist is not checked out: skip it and name it in the report.
 - An addon whose `projectId` is null has no `## X-Curse-Project-ID` in its TOC: `identify` and
-  `build_showcase` still run; `check` and `upload` skip it and name it. Never guess an id.
+  `build` still run; `upload` skips it and names it. Never guess an id.
 
 The files, per addon (all under `media/screenshots/`):
 
@@ -100,7 +102,7 @@ A rerun overwrites `showcase/`; git keeps the history.
      large beside a grid of the others, with 0 to 4 numbered cards from its `callouts`, each a `title`
      and `text` saying what a skin changes in this addon, and no `target`). Pick `grid` when the skin
      surface is near-square or portrait: the Fan's cards then run into its legend. Every other card
-     needs a `target` `[x, y]` in [0, 1] of the **cropped** image; draft `[0.5, 0.5]` and set the real points in `build_showcase`. Each
+     needs a `target` `[x, y]` in [0, 1] of the **cropped** image; draft `[0.5, 0.5]` and set the real points in `build`. Each
      `headline` is two strings (the second takes the amber gradient), each `body` two or three lines.
      Use `crop: "auto"` unless the window edge will be hard to find.
    - **Shots.** One entry per capture the deck needs: `id`, `file` (the exact name the owner saves it
@@ -139,9 +141,10 @@ A rerun overwrites `showcase/`; git keeps the history.
    the skin to select, and what the shot must show. End with where to drop the files
    (`<path>/media/screenshots/captures/`; WoW saves screenshots in its `Screenshots` folder, and the
    owner renames each one to its checklist name) and the command to run next
-   (`/dev-copilot:wow-screenshot-showcase build_showcase <Folder>`).
+   (`/dev-copilot:wow-screenshot-showcase build <Folder>`).
+7. **Commit** the step's files (Step 9).
 
-## Step 4 — `build_showcase`
+## Step 4 — `build`
 
 1. **Render venv.** Run `ka0s-showcase venv-status`. When `ready` is false, run
    `ka0s-showcase venv-ensure`: it changes nothing, exits 3 and prints `wouldDo` (create the venv at
@@ -205,18 +208,20 @@ A rerun overwrites `showcase/`; git keeps the history.
    paths. Name any slide the GIF left out (each is still uploaded on its own). The owner may edit the
    copy or targets; render again after each change.
 10. **First deck checkpoint.** The first deck the renderer produces for AuraMaster is the owner's
-   approval checkpoint for the look: until they approve it, `build_showcase all` builds AuraMaster alone
+   approval checkpoint for the look: until they approve it, `build all` builds AuraMaster alone
    and stops.
+11. **Commit** the step's files (Step 9).
 
-## Step 5 — `check`
+## Step 5 — The upload plan
 
-A dry run of `upload`; it writes nothing to CurseForge.
+The first half of `upload`, and all of `upload dry-run`: it reads, and writes nothing to CurseForge
+or the addon.
 
 1. **Ready?** Every slide's JPEG, `showcase.gif` and `social-preview.png` exist and `showcase.json`
-   validates. When not, say "run `build_showcase` first" and stop for this addon. When
+   validates. When not, say "run `build` first" and stop for this addon. When
    `capture.commit` is not the addon's `HEAD`, say how many commits behind it is
    (`git rev-list --count <commit>..HEAD`); it is informational.
-2. **Log in** as `## Upload` step 1 below says, and open
+2. **Log in** as Step 6 step 1 says, and open
    `https://authors.curseforge.com/#/projects/<projectId>/media`. Read the gallery (`browser_snapshot`,
    then `browser_evaluate` for exact values): each image's id, title, file name, URL and featured
    state (a featured item's star is filled), including any item titled Logo and any YouTube video.
@@ -237,12 +242,11 @@ A dry run of `upload`; it writes nothing to CurseForge.
 5. **Final order:** GIF, slides in deck order; the GIF starred as featured.
 6. **README diff.** Build what the upload would write, with placeholder URLs: the GIF on its own line
    directly below the badges, and the slides as the `## Screenshots` block. Show both against the
-   current README (Step 6.5 says what is replaced and what is kept).
+   current README (Step 6 step 5 says what is replaced and what is kept).
 7. **Description diff.** Run `wow-update-curseforge-project`'s check for the description alone:
    `ka0s-showcase describe <path>` and the description row of `ka0s-showcase cf-diff` against the live
-   text, as that command's `## Description sync` steps 1 to 3 do. Say that the published description
-   follows the README on the default branch, so the new Screenshots section reaches CurseForge only
-   after the README change is merged.
+   text, as that command's `## Description sync` steps 1 to 3 do. The published description
+   follows the README on the default branch, which `upload` merges into before it syncs (Step 9).
 
 Print one block per addon: Delete, Add, Order, README diff, Description diff.
 
@@ -254,9 +258,10 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    wait for their answer and snapshot again. Never type credentials, never ask for them, and never try
    another login route. An access error or another project's name: skip the addon and name it. With
    `all`, one login serves the run.
-2. **Run `check`** (Step 5) and print its blocks. The delete list needs no confirmation: the gallery
-   is this command's to keep current.
-3. **Apply exactly what `check` showed, in this order:**
+2. **Print the plan** (Step 5): one block per addon, Delete, Add, Order, README diff, Description
+   diff. With `dry-run`, stop here. Otherwise go straight on: the delete list needs no confirmation,
+   since the gallery is this command's to keep current.
+3. **Apply exactly what the plan showed, in this order:**
    - **Add** the GIF, then the slide JPEGs (*Add media* → *Upload or Drag Image*, then
      `browser_file_upload` with the working-folder copies; several files may go in one chooser). The
      site titles each upload with a generated `image-attachment_<uuid>` name, so open each new image's
@@ -286,21 +291,22 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
    one before its first `## ` heading.
    Show the diff (`git -C <path> diff README.md`).
-6. **Description.** The description is published from the default branch as committed (`describe`
-   refuses a dirty README). When the addon is on its default branch and the run has `commit`, commit
-   this step's files now (Step 9), then run the `## Description sync` of
-   `/dev-copilot:wow-update-curseforge-project`: it prints the diff and saves without asking (the
-   owner's standing approval), then reads the text back. Otherwise (a feature branch, or no `commit`) say that the description waits: once the
-   README change is committed and merged, the owner runs
+6. **Commit and merge** (Step 9): commit this step's files (`showcase.json` with its `published`
+   record, and `README.md`), then merge the showcase branch into the default branch.
+7. **Description.** The description is published from the default branch as committed (`describe`
+   refuses a dirty README), which now carries the new README: run the `## Description sync` of
+   `/dev-copilot:wow-update-curseforge-project`. It prints the diff and saves without asking (the
+   owner's standing approval), then reads the text back. When Step 9 could not merge (the steps ran
+   on a branch that is not the run's showcase branch, or the merge conflicted), say that the
+   description waits for that branch to be merged, and that the owner then runs
    `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
-7. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
+8. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
    Social preview) from `media/screenshots/showcase/social-preview.png`; GitHub has no API for it.
 
 ## Step 7 — `all`
 
 `identify all` drafts a `showcase.json` for every addon in scope and prints one combined checklist,
-grouped by addon in roster order. `build_showcase all`, `check all` and `upload all` run addon by
-addon in roster order, over one browser login, with each confirmation asked per addon (never once for
+grouped by addon in roster order. `build all` and `upload all` run addon by addon in roster order, over one browser login, with each confirmation asked per addon (never once for
 the run). An addon that is not ready (not checked out, no `showcase.json`, missing captures, no project
 id, a failing render) is skipped and named, and the run goes on with the next.
 
@@ -309,21 +315,38 @@ id, a failing render) is skipped and named, and the run goes on with the next.
 End with, per addon:
 
 - the step's outcome: the checklist printed, the files rendered with their sizes (and any slide left
-  out of the GIF), the check blocks, or the upload results (deleted, added, ordered, starred, and
+  out of the GIF), the upload plan, or the upload results (deleted, added, ordered, starred, and
   anything that did not stick);
-- every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, the `showcase/`
-  files, `README.md`) and whether it is committed;
-- what the owner still owes: captures to take, a mapping or deck to approve, a README change to merge
-  before the description sync, the social preview to set; and every addon skipped, with its reason.
+- every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, `captures/`, the
+  `showcase/` files, `README.md`), the commit that holds them and its branch, and after `upload`
+  the merge commit on the default branch (never pushed: the owner pushes);
+- what the owner still owes: captures to take, a mapping or deck to approve, a push of the default
+  branch, a branch to merge when Step 9 could not, the social preview to set; and every addon skipped, with its reason.
 
 The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.
 
-## Step 9 — Commit (only with `commit`)
+## Step 9 — Commit and merge
 
-With `commit`, commit each addon's written files in that addon's repo, on its current branch, by
-explicit path (`git add media/screenshots/showcase.json media/screenshots/showcase
-media/screenshots/captures .gitignore .pkgmeta README.md`, only those this run touched; the raw
-captures, the crops and their QC sheets are committed with the deck): one commit per
-addon and step, subject `Showcase: shot list and capture checklist`, `Showcase: render the deck` or
-`Showcase: publish to CurseForge`, with the session's attribution trailers. Never push, never merge,
-never commit anything else in the addon. Without `commit`, write the files and list them.
+Every step commits its own files in each addon's repo; nothing the command writes is left uncommitted.
+
+- **Branch.** The steps of one showcase run share a branch, `feat/<YYYY-MM-DD>-showcase` (the date
+  the run's first step created it). A step that finds the addon on its default branch creates that
+  branch from it first and works there; a step that finds a `feat/*-showcase` branch checked out
+  continues on it. On any other branch (the owner's own work), commit there, say so, and do not
+  merge it.
+- **Commit** by explicit path, only the files this step touched: `git add media/screenshots/showcase.json
+  media/screenshots/showcase media/screenshots/captures .gitignore .pkgmeta README.md` (the raw
+  captures, the crops and their QC sheets are committed with the deck, and so are files the owner
+  removed under `media/screenshots/`). One commit per addon and step, subject `Showcase: shot list and
+  capture checklist` (`identify`), `Showcase: render the deck` (`build`) or `Showcase: publish to
+  CurseForge` (`upload`), with the session's attribution trailers. Never commit anything else in the
+  addon; a step that changed nothing commits nothing. Text files the command writes land LF while the
+  addon pins CRLF: after the commit, remove and check out each new text file again so the working
+  tree matches.
+- **Merge** once, after `upload` has committed (Step 6 step 6): switch to the default branch and
+  `git merge --no-ff feat/<date>-showcase` with the subject `Merge feat/<date>-showcase: showcase
+  deck <YYYY-MM-DD>` and the session's attribution trailers, then delete the branch. A conflict stops
+  the merge (`git merge --abort`) and is reported, and the description sync then waits. When the
+  steps committed straight on the default branch there is nothing to merge.
+- **Never push** the default branch or the showcase branch, never tag, never bump a version: the owner
+  pushes.
