@@ -1,5 +1,5 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build_showcase matches the owner's captures, crops them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; check shows exactly what upload would change; upload replaces only the gallery images the command published before, rewrites the README Screenshots section and runs the CurseForge description sync. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build_showcase matches the owner's captures, crops them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; check shows exactly what upload would change; upload adds and titles the new images, then clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section and runs the CurseForge description sync. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
 argument-hint: [identify | build_showcase | check | upload] [all | <Addon>...] [commit]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
@@ -17,8 +17,9 @@ ignores, so nothing ships in the addon's zip.
 
 **Never, in any mode:**
 
-- delete a CurseForge image whose id is not in `published.curseforge.images` of `showcase.json` (on a
-  first run, one not on the list the owner confirmed), and never the project **Logo**;
+- delete anything from a CurseForge gallery before the new GIF and slides are uploaded and titled, or
+  touch the project's own logo (set on the General tab by `wow-update-curseforge-project`, not a
+  gallery item); the gallery itself belongs to this command (see `## Upload`);
 - upload or publish a capture that shows a character name, guild, chat, whisper, friend list or any
   other personal data (stage shots through test or sim mode; when a capture still shows any, stop and
   ask for a new one);
@@ -190,19 +191,25 @@ A dry run of `upload`; it writes nothing to CurseForge.
 2. **Log in** as `## Upload` step 1 below says, and open
    `https://authors.curseforge.com/#/projects/<projectId>/media`. Read the gallery (`browser_snapshot`,
    then `browser_evaluate` for exact values): each image's id, title, file name, URL and featured
-   state, and which image is the Logo. Reading changes nothing.
-3. **Delete list.** The gallery images whose ids are in `published.curseforge.images`. On a **first
-   run** (no `published.curseforge`), list every current gallery image except the Logo, one by one with
-   its title and thumbnail URL; the owner confirms each in `upload`, and an unconfirmed one stays. An id
-   in `published` that is no longer in the gallery is reported and skipped.
-4. **Add list,** in upload order: the GIF first, then slides `01…N` (JPEGs), each with its title (the
-   slide headline, both lines joined with a space) and its description (the slide body; the caption
-   and alt text). Each upload copies the file to the session scratchpad under a stable name,
+   state (a featured item's star is filled), including any item titled Logo and any YouTube video.
+   Reading changes nothing.
+3. **Delete list.** The command owns the gallery: it holds the showcase and nothing else. Every item
+   there now (old screenshots, a gallery image titled Logo, a YouTube video, and the images an earlier
+   `upload` recorded in `published.curseforge.images`) is deleted once the new set is uploaded and
+   titled. List each with its title and URL. The project's own logo is not a gallery item and is never
+   touched.
+4. **Add list,** in upload order: the GIF first, then slides `01…N` (JPEGs). **Every** image gets a
+   title and a description: the GIF's title is `<name>: <tagline>` and its description one sentence
+   naming what the deck covers; a slide's title is its headline (both lines joined with a space) and
+   its description its body (the caption and alt text), each within the site's limits (title 128,
+   description 256 characters). Each upload copies the file under a stable name,
    `<folder lowercased>-showcase.gif` and `<folder lowercased>-showcase-NN.jpg`, since CurseForge names
-   its CDN file after it.
-5. **Final order:** Logo, GIF, slides in deck order; the GIF starred as featured.
-6. **README diff.** Build the `## Screenshots` block the upload would write, with placeholder URLs, and
-   show it against the current section (Step 6.5 says what is replaced and what is kept).
+   its CDN file after it, into `<cwd>/.playwright-mcp/showcase-<folder>/`: the browser's file upload
+   reads only from the working folder, not the scratchpad. Delete that folder after the upload.
+5. **Final order:** GIF, slides in deck order; the GIF starred as featured.
+6. **README diff.** Build what the upload would write, with placeholder URLs: the GIF on its own line
+   directly below the badges, and the slides as the `## Screenshots` block. Show both against the
+   current README (Step 6.5 says what is replaced and what is kept).
 7. **Description diff.** Run `wow-update-curseforge-project`'s check for the description alone:
    `ka0s-showcase describe <path>` and the description row of `ka0s-showcase cf-diff` against the live
    text, as that command's `## Description sync` steps 1 to 3 do. Say that the published description
@@ -219,30 +226,37 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    wait for their answer and snapshot again. Never type credentials, never ask for them, and never try
    another login route. An access error or another project's name: skip the addon and name it. With
    `all`, one login serves the run.
-2. **Run `check`** (Step 5) and ask the owner to confirm the delete list, image by image on a first
-   run (AskUserQuestion). Nothing is deleted that they did not confirm.
-3. **Apply exactly what `check` showed:**
-   - **Delete** the confirmed images, one at a time, confirming each site dialog. Never the Logo; never
-     an image not on the confirmed list.
-   - **Add** the GIF, then each slide JPEG, through the media page's upload control
-     (`browser_file_upload` with the scratchpad copy), setting each image's title and description
-     before saving it. Snapshot after each upload and check the new image shows with its title.
-   - **Order** through *Reorder gallery*: Logo, GIF, slides in deck order. Save the order.
+2. **Run `check`** (Step 5) and print its blocks. The delete list needs no confirmation: the gallery
+   is this command's to keep current.
+3. **Apply exactly what `check` showed, in this order:**
+   - **Add** the GIF, then the slide JPEGs (*Add media* → *Upload or Drag Image*, then
+     `browser_file_upload` with the working-folder copies; several files may go in one chooser). The
+     site titles each upload with a generated `image-attachment_<uuid>` name, so open each new image's
+     editor (hover the card, then its pencil), fill **Title** and **Description**, press *Apply* and
+     close the editor. Match images to files by their CDN file name, never by position.
+   - **Delete** every item on the delete list, one at a time (hover the card, then its trash button,
+     then *OK* in the site's dialog). Only after every new image is uploaded and titled.
+   - **Order** through *Reorder gallery*: GIF, slides in deck order. Save the order (skip when the
+     gallery already reads in that order).
    - **Star** the GIF as the featured image.
-   - Reload the page and read the gallery back: the order, the featured star, and each new image's id
-     and `media.forgecdn.net` URL. An image that did not upload, or an order or star that did not
+   - Reload the page and read the gallery back: the order, the featured star, and each image's id,
+     `media.forgecdn.net` URL, title and description. An image with a generated or empty title or an
+     empty description is fixed now; an image that did not upload, or an order or star that did not
      stick, is reported as such with what the site shows; never retry blindly.
 4. **Record.** Write `published.curseforge` into `showcase.json` with Edit: `projectId`, `date`
    (today), and `images` (one entry per uploaded image: `id`, `file` (the repo file name, such as
    `02-spell-categories.jpg` or `showcase.gif`), `title`, `url`). Replace the previous list whole: it
    is the only source of ids a later `upload` may delete. Validate again.
-5. **README.** Write the items to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of
-   `{caption, url, alt}`: the GIF first (caption the addon name and tagline), then each slide in deck
-   order with its headline as `caption` and `alt` and its CDN `url`. Run
-   `ka0s-showcase readme-screenshots <path> <items.json>`. It rewrites `## Screenshots` on the addon's
-   current branch: `**_<caption>_**` above `![<alt>](<url>)` for each item; the section's old image and
-   caption pairs are replaced and every other line (AuraMaster's *Watch on YouTube* link, say) is kept,
-   in order, after the new block; a README with no section gets one before its first `## ` heading.
+5. **README,** written only after the upload, from the CDN URLs read back in step 3. Write the slides
+   to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of `{caption, url, alt}`, one per
+   slide in deck order with its headline as `caption` and `alt` and its CDN `url`. Run
+   `ka0s-showcase readme-screenshots <path> <items.json> --hero <GIF url> --hero-alt "<name>: <tagline>"`.
+   It puts the GIF on its own line directly below the badges at the top of the README (replacing a GIF
+   already there), so it is the first thing a visitor sees on GitHub and on CurseForge, and rewrites
+   `## Screenshots` on the addon's current branch: `**_<caption>_**` above `![<alt>](<url>)` for each
+   slide; the section's old image and caption pairs are replaced and every other line (AuraMaster's
+   *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
+   one before its first `## ` heading.
    Show the diff (`git -C <path> diff README.md`).
 6. **Description.** The description is published from the default branch as committed (`describe`
    refuses a dirty README). When the addon is on its default branch and the run has `commit`, commit

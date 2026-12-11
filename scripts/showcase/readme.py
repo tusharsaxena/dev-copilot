@@ -4,6 +4,11 @@
 with the published gallery, keeping every other line of the section after the new block, and
 inserts the section before the first `## ` heading when the README has none.
 
+`set_hero` puts one image (the showcase GIF) on its own line directly below the README's badge
+block: the first run of image-only lines after the H1. A hero already there (an image-only line
+after one blank line, its URL ending `.gif`) is replaced, so a rerun keeps one hero. With no badges
+it goes directly below the H1; with no H1, at the top.
+
 `absolutize_links` is the README -> CurseForge description transform: every relative link becomes
 `https://github.com/<owner>/<repo>/blob/<branch>/<path>` and every relative image
 `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`. Absolute URLs, pure anchors,
@@ -76,6 +81,36 @@ def _render(items):
     for it in items:
         out += ["**_%s_**" % it.caption, "", "![%s](%s)" % (it.alt, it.url), ""]
     return out
+
+
+def set_hero(readme, url, alt):
+    """The README with `![alt](url)` directly below its badge block (see module doc)."""
+    text, eol = _split_eol(readme)
+    lines = text.split("\n")
+    mask = _code_mask(lines)
+    hero = "![%s](%s)" % (alt, url)
+    h1 = next((i for i, line in enumerate(lines) if not mask[i] and line.startswith("# ")), None)
+    at = 0 if h1 is None else h1 + 1
+    i = at
+    while i < len(lines) and not lines[i].strip():
+        i += 1
+    j = i
+    while j < len(lines) and not mask[j] and _IMAGE_LINE.match(lines[j]):
+        j += 1
+    end = j if j > i else at          # just past the badges, or past the H1
+    k = end
+    while k < len(lines) and not lines[k].strip():
+        k += 1
+    if (k < len(lines) and k > end and not mask[k] and _IMAGE_LINE.match(lines[k])
+            and re.search(r"\.gif\)\s*$", lines[k], re.IGNORECASE)):
+        lines[k] = hero
+        return eol.join(lines)
+    rest = lines[end:]
+    while rest and not rest[0].strip():
+        rest = rest[1:]
+    head = lines[:end]
+    new = head + ([""] if head else []) + [hero, ""] + rest
+    return eol.join(new)
 
 
 def _collapse(lines):
