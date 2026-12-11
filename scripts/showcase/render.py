@@ -5,8 +5,11 @@ function here; each returns a JSON-able report (`errors` non-empty means the ste
 
 - `crop_all`: match the captures in `media/screenshots/captures/` to shots (as `ka0s-showcase match`
   does), cut each to its window (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
-  `media/screenshots/showcase/crops/<shot-id>.png` (skin captures: `skin-<key>.png`), and record
-  `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`.
+  `media/screenshots/captures/crops/<shot-id>.png` (skin captures: `skin-<key>.png`; git-ignored
+  with the captures), check every box (`crop.qc`: each side on the window's own edge, one window per
+  box) with a zoomed edge sheet per crop in `captures/crops/qc/`, and record `capture.commit`
+  (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. A `showcase/crops/` folder left by
+  an older build is removed: the crops are rebuilt in the new place.
 - `render_all`: `crop_all` (keeping an existing capture stamp: only `crop` moves it), then a blurred, darkened backdrop from the hero capture, each slide's HTML
   (`slides.build_slide_html`) rendered by headless Chromium at 1920x1080 to `<NN>-<slug>.png`, a JPEG
   beside it with the quality stepped down from 92 until it is <= 1.9 MB, then `gif_all` and
@@ -42,7 +45,9 @@ from showcase import crop, gif, repo, skindefs, slides, spec  # noqa: E402
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
 OUT_DIR = "media/screenshots/showcase"
-CROPS_DIR = OUT_DIR + "/crops"
+CROPS_DIR = CAPTURES_DIR + "/crops"     # git-ignored with the captures
+LEGACY_CROPS_DIR = OUT_DIR + "/crops"   # where builds before 2.19.0 put them
+QC_DIR = CROPS_DIR + "/qc"
 FONTS_DIR = "libs/LibKa0s/media/fonts"
 LOGOS_DIR = "media/logos"
 SKINDEF_FILES = ("libs/LibKa0s/SkinDefs.lua", "libs/LibKa0s/SkinDefsOthers.lua")
@@ -73,7 +78,8 @@ class RenderError(Exception):
 def _paths(repo_dir: str) -> dict:
     root = Path(repo_dir)
     return {"json": root / SHOWCASE_JSON, "captures": root / CAPTURES_DIR,
-            "out": root / OUT_DIR, "crops": root / CROPS_DIR}
+            "out": root / OUT_DIR, "crops": root / CROPS_DIR,
+            "legacy_crops": root / LEGACY_CROPS_DIR, "qc": root / QC_DIR}
 
 
 def _load(repo_dir: str) -> dict:
@@ -193,7 +199,7 @@ def _file_entry(repo_dir: str, p: Path) -> dict:
 # ---------------------------------------------------------------- steps
 
 def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: bool = True) -> dict:
-    """Crop every matched capture into showcase/crops/ and stamp `capture` in showcase.json.
+    """Crop every matched capture into captures/crops/, QC each box, and stamp `capture` in showcase.json.
 
     `stamp=False` (a re-render) keeps an existing stamp, so a copy or target edit does not move
     `capture.commit` past UI commits the captures never saw; a missing stamp is still written.
@@ -206,8 +212,14 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
         return {"ok": False, "errors": [str(e)]}
     p = _paths(repo_dir)
     p["crops"].mkdir(parents=True, exist_ok=True)
+    p["qc"].mkdir(parents=True, exist_ok=True)
+    moved = []
+    if p["legacy_crops"].is_dir():
+        moved = sorted(f.name for f in p["legacy_crops"].iterdir() if f.is_file())
+        shutil.rmtree(p["legacy_crops"])
     settings = _slide_crops(data)
     report = {}
+    qc_flags = []
     for shot_id, src in captures.items():
         setting = settings.get(shot_id, "auto")
         with Image.open(src) as im:
@@ -215,14 +227,21 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
             box = crop.auto_box(im) if setting == "auto" else tuple(setting)
             out = p["crops"] / _crop_file(shot_id)
             crop.apply(im, box).save(out, optimize=True)
-        report[shot_id] = {"capture": src.name, "crop": setting, "box": list(box), "file": _rel(repo_dir, out)}
+            check = crop.qc(im, box)
+            sheet = p["qc"] / out.name.replace(".png", "-edges.png")
+            crop.edge_sheet(im, box, sheet)
+        check["sheet"] = _rel(repo_dir, sheet)
+        qc_flags += ["%s: %s" % (shot_id, f) for f in check["flags"]]
+        report[shot_id] = {"capture": src.name, "crop": setting, "box": list(box), "file": _rel(repo_dir, out),
+                           "qc": check}
     cap = data.get("capture") if isinstance(data.get("capture"), dict) else {}
     if stamp or not (isinstance(cap.get("commit"), str) and cap["commit"].strip()):
         data["capture"] = {"commit": _git(repo_dir, "rev-parse", "HEAD"),
                            "date": datetime.date.today().isoformat()}
         if save:
             spec.save(str(p["json"]), data)
-    return {"ok": True, "errors": [], "crops": report, "capture": data["capture"]}
+    return {"ok": True, "errors": [], "crops": report, "qcFlags": qc_flags,
+            "legacyCropsRemoved": moved, "capture": data["capture"]}
 
 
 def _backdrop(src: Path, out: Path) -> None:
@@ -348,7 +367,7 @@ def render_all(repo_dir: str) -> dict:
     gif_report = gif_all(repo_dir, data)
     errors += gif_report.get("errors", [])
     return {"ok": not errors, "errors": errors, "warnings": warnings, "capture": cropped["capture"],
-            "crops": cropped["crops"], "slides": files, "gif": gif_report.get("gif"),
+            "crops": cropped["crops"], "qcFlags": cropped.get("qcFlags", []), "slides": files, "gif": gif_report.get("gif"),
             "social": social, "removed": removed}
 
 
