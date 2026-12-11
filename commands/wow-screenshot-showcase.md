@@ -146,14 +146,34 @@ A rerun overwrites `showcase/`; git keeps the history.
    entry under `ignore:`, add `- media/screenshots` there, as the standard's `packaging` section
    requires once the folder exists, so none of it ships in the zip. Edit both files in place,
    keeping their style.
-6. **Print the capture checklist.** First the two client settings to run once:
-   `/console screenshotFormat png` and `/console screenshotQuality 10`. Then numbered steps, one per
-   shot and per skin capture, each with the exact file name to save as, the setup commands in order,
-   the skin to select, and what the shot must show. End with where to drop the files
-   (`<path>/media/screenshots/captures/raw/`; WoW saves screenshots in its `Screenshots` folder, and the
-   owner renames each one to its checklist name) and the command to run next
-   (`/dev-copilot:wow-screenshot-showcase build <Folder>`).
-7. **Commit** the step's files (Step 9).
+6. **Commit** the step's files (Step 9).
+7. **Show the capture checklist: the last thing `identify` prints,** after the commit, every time
+   the step ends: a new draft, a replaced or merged file, or the current file kept. It lists **every**
+   capture the committed `showcase.json` names, not only the ones still missing, read from the file
+   as committed (never from memory of the draft), and nothing comes after it but the report's
+   one-line commit and branch. Print it as Markdown, in this order:
+   - a heading, `## Capture checklist for <addon.name>`;
+   - **Run once first:** `/console screenshotFormat png` and `/console screenshotQuality 10`;
+   - **Before every shot:** the setup lines every shot shares (hiding names, a lock or test command
+     common to all), written once here and left out of the shots below, and the skin the shots are
+     taken in (the shots' `skin` label, from the vendored skin list) when every shot uses one skin;
+   - the shots, numbered from 1 in deck order: the file name as bold code (`01-hero-bars.png`, in bold), then
+     a colon and the shot's remaining `setup` in order as one sentence (a step that must not be
+     taken, such as pressing Apply, in bold), then an indented *Shows:* line with `shows`. A capture
+     already in `captures/raw/` under that stem (match ignores case and extension) says so on a
+     third line: whether it stays (the owner kept the set) or is retaken (a new capture set). One
+     the owner set aside in a folder under `raw/` (`raw/old/`) is named with that path, as one they
+     may move back rather than retake;
+   - **Skin shots**, one per skin: one line from `skins.surface` saying how to stage each one (select
+     the skin and Apply, what must be on screen), and that each is taken **full-screen and
+     uncropped**; then one numbered line per skin, continuing the shots' numbering, with its file in
+     code and its label from the vendored skin list in parentheses when the label is not the file's own
+     word (`skin-contrast.png` (High Contrast));
+   - **Where they go:** WoW saves screenshots in its `Screenshots` folder; rename each to its name
+     above and drop it in `<path>/media/screenshots/captures/raw/` itself, not a folder under it;
+   - **Then run:** `/dev-copilot:wow-screenshot-showcase build <Folder>`.
+
+   With `all`, one such block per addon in roster order, each under its own heading.
 
 ## Step 4 — `build`
 
@@ -343,8 +363,8 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
 
 ## Step 7 — `all`
 
-`identify all` drafts a `showcase.json` for every addon in scope and prints one combined checklist,
-grouped by addon in roster order. `build all` and `upload all` run addon by addon in roster order, over one browser login, with each confirmation asked per addon (never once for
+`identify all` drafts a `showcase.json` for every addon in scope and ends with the capture checklist
+(`identify` step 7), one block per addon in roster order. `build all` and `upload all` run addon by addon in roster order, over one browser login, with each confirmation asked per addon (never once for
 the run). An addon that is not ready (not checked out, no `showcase.json`, missing captures, no project
 id, a failing render) is skipped and named, and the run goes on with the next.
 
@@ -352,7 +372,7 @@ id, a failing render) is skipped and named, and the run goes on with the next.
 
 End with, per addon:
 
-- the step's outcome: the checklist printed, the files rendered with their sizes (and any slide left
+- the step's outcome: the capture checklist in full (`identify` step 7), the files rendered with their sizes (and any slide left
   out of the GIF), the upload plan, or the upload results (deleted, added, ordered, starred, and
   anything that did not stick);
 - every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, `captures/`, the

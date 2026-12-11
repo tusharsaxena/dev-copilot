@@ -309,6 +309,11 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("[no-review]", text)
         # callout targets sit beside the element, not on it (2.22.0)
         self.assertIn("**beside** the element the card describes, never on it", text)
+        # identify ends with the full capture checklist, after its commit (2.23.0)
+        self.assertIn("7. **Show the capture checklist: the last thing `identify` prints,**", text)
+        self.assertIn("lists **every**\n   capture the committed `showcase.json` names", text)
+        self.assertIn("**full-screen and\n     uncropped**", text)
+        self.assertIn("6. **Commit** the step's files (Step 9).\n7. **Show the capture checklist", text)
 
 
 if __name__ == "__main__":
