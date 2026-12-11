@@ -8,7 +8,7 @@ import unittest
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 
-from showcase.readme import ScreenshotItem, absolutize_links, rewrite_screenshots  # noqa: E402
+from showcase.readme import ScreenshotItem, absolutize_links, rewrite_screenshots, set_hero  # noqa: E402
 
 BEFORE = "# Aura Master\n\n[![CI](https://img.shields.io/x.svg)](https://github.com/o/r)\n\nIntro.\n\n"
 AFTER = "## Usage\n\nType `/am`.\n"
@@ -74,6 +74,31 @@ class RewriteScreenshots(unittest.TestCase):
         self.assertEqual(out, (BEFORE + "## Screenshots\n\n" + NEW_BLOCK + AFTER).replace("\n", "\r\n"))
         self.assertNotIn("\r\r", out)
         self.assertEqual(out.count("\n"), out.count("\r\n"))
+
+
+class SetHero(unittest.TestCase):
+    BADGES = "# Aura Master (Retail and Forever)\n\n![WoW](https://img.shields.io/a)\n![Tests](https://img.shields.io/b)\n\nIntro text.\n"
+
+    def test_inserts_below_badges(self):
+        out = set_hero(self.BADGES, "https://cdn/x-showcase-gif.gif", "Aura Master")
+        self.assertEqual(out, "# Aura Master (Retail and Forever)\n\n![WoW](https://img.shields.io/a)\n"
+                              "![Tests](https://img.shields.io/b)\n\n![Aura Master](https://cdn/x-showcase-gif.gif)\n\nIntro text.\n")
+
+    def test_rerun_replaces_the_hero(self):
+        once = set_hero(self.BADGES, "https://cdn/old.gif", "Old")
+        twice = set_hero(once, "https://cdn/new.gif", "New")
+        self.assertEqual(twice.count(".gif"), 1)
+        self.assertIn("![New](https://cdn/new.gif)", twice)
+
+    def test_no_badges_goes_below_h1_and_crlf_kept(self):
+        out = set_hero("# Title\r\n\r\nText.\r\n", "https://cdn/s.gif", "S")
+        self.assertEqual(out, "# Title\r\n\r\n![S](https://cdn/s.gif)\r\n\r\nText.\r\n")
+
+    def test_a_png_after_badges_is_not_taken_for_the_hero(self):
+        src = self.BADGES.replace("Intro text.", "![Shot](https://cdn/a.png)")
+        out = set_hero(src, "https://cdn/s.gif", "S")
+        self.assertIn("![Shot](https://cdn/a.png)", out)
+        self.assertIn("![S](https://cdn/s.gif)", out)
 
 
 class AbsolutizeLinks(unittest.TestCase):

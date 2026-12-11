@@ -12,7 +12,9 @@ Every subcommand prints one JSON object on stdout. Exit codes:
   scope [--roster PATH] [all | <Addon>...]   roster rows in scope, with each repo's path
   validate <repo>                            check media/screenshots/showcase.json
   match <repo>                               map media/screenshots/captures/ files to shots
-  readme-screenshots <repo> <items.json>     rewrite the README's ## Screenshots section in place
+  readme-screenshots <repo> <items.json> [--hero <url> --hero-alt <alt>]
+                                             rewrite the README's ## Screenshots section in place;
+                                             --hero also puts that image below the badges
   describe <repo>                            the CurseForge description: the default branch's README
                                              with absolute links (refuses on a dirty README or TOC)
   staleness <repo>                           UI commits (core/ modules/ settings/ ui/ *.xml, not
@@ -179,10 +181,13 @@ def cmd_readme_screenshots(args):
     except OSError as e:
         raise CliError("cannot read %s: %s" % (path, e))
     after = readme.rewrite_screenshots(before, items)
+    if args.hero:
+        after = readme.set_hero(after, args.hero, args.hero_alt or "")
     if after != before:
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(after)
-    return EXIT_OK, {"ok": True, "path": path, "changed": after != before, "items": len(items)}
+    return EXIT_OK, {"ok": True, "path": path, "changed": after != before, "items": len(items),
+                     "hero": args.hero}
 
 
 def _toc_name(repo_dir, branch=None):
@@ -368,6 +373,8 @@ def _parser():
     s = sub.add_parser("readme-screenshots")
     s.add_argument("repo")
     s.add_argument("items")
+    s.add_argument("--hero")
+    s.add_argument("--hero-alt", dest="hero_alt")
     s = sub.add_parser("cf-diff")
     s.add_argument("repo")
     s.add_argument("live")
