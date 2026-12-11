@@ -164,7 +164,7 @@ A rerun overwrites `showcase/`; git keeps the history.
    moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
    blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
    (quality stepped down from 92 until it fits 1.9 MB), builds `showcase.gif` (960x540, about 2.8 s per
-   slide, wipe → iris → slide-over transitions, one 128-color palette, fitted to 1.9 MB by stepping
+   slide, the same soft wipe between every pair of slides, one 128-color palette, fitted to 1.9 MB by stepping
    frames, then colors, then width, then leaving feature slides out of the GIF), and
    `social-preview.png` (re-saved with a 256-color palette when over GitHub's 1 MB limit; a warning
    names it when still over). Its report lists every file with bytes and size, `warnings`, the GIF's
