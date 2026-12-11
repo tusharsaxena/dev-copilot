@@ -114,6 +114,27 @@ class SlidesTest(unittest.TestCase):
                                     {k: "file:///tmp/%s.png" % k for k in SKIN_KEYS}, _ctx(index=5, total=5), nine)
         self.assertIn('<div class="fan-labels" style="%s">' % style, html_doc)
 
+    def test_grid_style_hero_thumbnails_and_cards(self):
+        skins = [Skin(k, "Ka0s Default" if k == "ka0s" else k.title(), ["#101010", "#ffd100"]) for k in SKIN_KEYS]
+        with tempfile.TemporaryDirectory() as tmp:
+            uris = {}
+            for k in SKIN_KEYS:
+                _png(os.path.join(tmp, k + ".png"), 80, 40)
+                uris[k] = Path(tmp, k + ".png").as_uri()
+            slide = {"id": "08-skins", "layout": "skins", "style": "grid", "headline": ["Nine skins,", "one click"],
+                     "callouts": [{"title": "Fonts", "text": "Faces."}, {"title": "Bar textures"}]}
+            html_doc = build_slide_html(slide, uris, _ctx(index=8, total=8), skins)
+        self.assertNotIn('class="fan-card"', html_doc)
+        self.assertIn('<div class="grid-hero" data-skin="ka0s"', html_doc)
+        cells = re.findall(r'<div class="grid-cell" data-skin="([^"]+)"', html_doc)
+        self.assertEqual(cells, SKIN_KEYS[1:])
+        self.assertEqual(re.findall(r'<div class="lbl" data-skin="([^"]+)"', html_doc), SKIN_KEYS)
+        self.assertEqual(html_doc.count("DEFAULT"), 1)
+        # The hero keeps the crop's 2:1 aspect inside its 460 x 440 box.
+        self.assertIn("width:460px;height:230px", html_doc)
+        self.assertEqual(len(re.findall(r'<div class="card"', html_doc)), 2)
+        self.assertIn('<div class="grid-cards"', html_doc)
+
     def test_callouts_leaders_in_python_ordered_by_target_y(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "crop.png")
