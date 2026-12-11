@@ -68,7 +68,8 @@ The files, per addon (all under `media/screenshots/`):
 |---|---|---|
 | `showcase.json` | shot list, slide copy, capture stamp, upload record | yes |
 | `captures/` | the owner's raw captures | no (git-ignored) |
-| `showcase/crops/<shot-id>.png`, `showcase/crops/skin-<key>.png` | cleaned crops | yes |
+| `captures/crops/<shot-id>.png`, `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | no (inside `captures/`) |
+| `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | no (inside `captures/`) |
 | `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
 | `showcase/showcase.gif` | the animated deck, 960x540 | yes |
 | `showcase/social-preview.png` | 1280x640 GitHub social card | yes |
@@ -155,19 +156,38 @@ A rerun overwrites `showcase/`; git keeps the history.
    owner to confirm it before anything is rendered. A wrong pair is fixed by renaming the file.
 4. **Look at every capture** (Read the image). A capture that shows personal data, the wrong skin, or
    not what its `shows` asks for goes back to the owner by name; stop until it is replaced.
-5. **Crop.** `ka0s-showcase crop <path>` cuts each capture to its window into `showcase/crops/` and
-   stamps `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops`
-   report gives each shot's box. View every crop: when the auto box clipped the window or kept the
-   world around it, set the slide's `crop` to an explicit `[x, y, w, h]` in source pixels and crop
-   again. A skin capture takes its explicit box from `skins.crop` instead (one box for every skin, or
-   a map of skin key to box): a full-screen capture with the player's UI around the window is where
-   the auto box keeps the whole screen. Never pre-crop the owner's captures to get around it.
-6. **Place the callouts.** View each `callouts` and `strip` slide's crop and set each card's `target`
+5. **Crop.** `ka0s-showcase crop <path>` cuts each capture to its window into `captures/crops/`
+   (git-ignored with the captures; a `showcase/crops/` folder left by an older build is removed and
+   its crops rebuilt in the new place, and the report names them in `legacyCropsRemoved`) and stamps
+   `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops` report
+   gives each shot's box. Set a box that is wrong as an explicit `[x, y, w, h]` in source pixels: a
+   slide's `crop` for a shot, `skins.crop` for a skin capture (one box for every skin, or a map of
+   skin key to box, since skins with a thicker frame or no outline sit on different pixels). A
+   full-screen capture with the player's UI around the window is where the auto box keeps the whole
+   screen. Never pre-crop the owner's captures to get around it.
+6. **Crop QC.** No crop goes into a slide until it passes. The `crop` report carries, per crop, a
+   `qc` block (each side's verdict, `innerBorders`, the `sheet` path) and a run-wide `qcFlags` list:
+   - `ok` / `image-border`: the side sits on the window's own edge, or on the capture's border;
+   - `loose` N: the side keeps N px of what lies outside the window (the world, another window);
+   - `clips` N: the side cuts N px off the window;
+   - `no-edge`: the side runs through content or the world: the box is in the wrong place;
+   - an inner border: a two-pixel line of the window's outline color inside the box, two windows
+     side by side, so the box holds more than the one window its slide is about.
+
+   Fix every flag: measure the edge from the pixels (never from a downscaled preview, where a
+   one-pixel strip of world is invisible), set the box, and crop again until `qcFlags` is empty.
+   Then view every edge sheet in `captures/crops/qc/` (three zoomed samples of each side, the
+   outside on top, the box edge in red) and every crop at full size: the window's outline must sit
+   directly under the red line on all four sides, and the crop must hold exactly the window or panel
+   its slide names (a docked panel's slide holds that panel, not the window it docks to). A flag the
+   sheets show to be wrong (a skin whose frame texture fools the step test) may stand only when the
+   report says which flag and why.
+7. **Place the callouts.** View each `callouts` and `strip` slide's crop and set each card's `target`
    on the exact element the card describes, as `[x, y]` fractions of the crop (a 1000-px-wide crop
    with the element at x = 545 gives 0.545). The renderer orders cards by target y, so the leaders
    never cross; still check that no two targets sit on the same element. Validate again.
-7. **Render.** `ka0s-showcase render <path>`. It re-crops (keeping the capture stamp: only `crop`
-   moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
+8. **Render.** `ka0s-showcase render <path>`. It re-crops, re-running the crop QC (a `qcFlags` entry in its report sends you back to step 6),
+   keeping the capture stamp (only `crop` moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
    blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
    (quality stepped down from 92 until it fits 1.9 MB), builds `showcase.gif` (960x540, about 2.8 s per
    slide, the same soft wipe between every pair of slides, one 128-color palette, fitted to 1.9 MB by stepping
@@ -176,12 +196,12 @@ A rerun overwrites `showcase/`; git keeps the history.
    names it when still over). Its report lists every file with bytes and size, `warnings`, the GIF's
    `omitted` slides and `errors`. Errors stop the step. To redo only the GIF or the card, run
    `ka0s-showcase gif <path>` or `ka0s-showcase social <path>`.
-8. **Show the owner every slide and the GIF**: view each PNG yourself first (a callout on the wrong
+9. **Show the owner every slide and the GIF**: view each PNG yourself first (a callout on the wrong
    element, crossed leaders, clipped text or a misplaced marker means fix the target or copy and render
    again), then send the files to the owner with SendUserFile when it is available, else list their
    paths. Name any slide the GIF left out (each is still uploaded on its own). The owner may edit the
    copy or targets; render again after each change.
-9. **First deck checkpoint.** The first deck the renderer produces for AuraMaster is the owner's
+10. **First deck checkpoint.** The first deck the renderer produces for AuraMaster is the owner's
    approval checkpoint for the look: until they approve it, `build_showcase all` builds AuraMaster alone
    and stops.
 

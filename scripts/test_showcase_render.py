@@ -100,6 +100,61 @@ class AutoCrop(unittest.TestCase):
 
 
 @unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
+class CropQC(unittest.TestCase):
+    # red under: a crop one pixel loose, a box holding two docked windows, and a skin with no
+    # outline all passed the eye on downscaled previews (DropWatcher's showcase, 2026-12-12)
+
+    @staticmethod
+    def scene(windows):
+        """A noisy world with outlined windows: each (x, y, w, h), a 1-px gray outline."""
+        import random
+        from PIL import Image, ImageDraw
+        rnd = random.Random(7)
+        im = Image.new("RGB", (800, 600))
+        im.putdata([(rnd.randrange(60, 200), rnd.randrange(60, 200), rnd.randrange(60, 200))
+                    for _ in range(800 * 600)])
+        d = ImageDraw.Draw(im)
+        for x, y, w, h in windows:
+            d.rectangle((x, y, x + w - 1, y + h - 1), fill=(26, 26, 26), outline=(51, 51, 51))
+        return im
+
+    def test_tight_box_passes(self):
+        from showcase import crop
+        im = self.scene([(100, 80, 400, 300)])
+        r = crop.qc(im, (100, 80, 400, 300))
+        self.assertTrue(r["ok"], r["flags"])
+
+    def test_loose_and_clipping_sides(self):
+        from showcase import crop
+        im = self.scene([(100, 80, 400, 300)])
+        r = crop.qc(im, (99, 79, 402, 302))          # one px of world on every side
+        self.assertEqual({e["verdict"] for e in r["edges"].values()}, {"loose"})
+        self.assertEqual(r["edges"]["top"]["offset"], 1)
+        r = crop.qc(im, (100, 83, 400, 297))         # top cut 3 px into the window
+        self.assertEqual(r["edges"]["top"]["verdict"], "clips")
+        self.assertFalse(r["ok"])
+
+    def test_two_docked_windows_flag_an_inner_border(self):
+        from showcase import crop
+        im = self.scene([(100, 80, 300, 200), (400, 80, 150, 200)])
+        r = crop.qc(im, (100, 80, 450, 200))          # both windows in one box
+        self.assertTrue(any(f["axis"] == "x" for f in r["innerBorders"]), r)
+        r = crop.qc(im, (400, 80, 150, 200))          # the docked panel alone: shared border is fine
+        self.assertEqual(r["edges"]["left"]["verdict"], "ok", r)
+        self.assertEqual(r["innerBorders"], [])
+
+    def test_edge_sheet_is_written(self):
+        from PIL import Image
+        from showcase import crop
+        im = self.scene([(100, 80, 400, 300)])
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "edges.png")
+            crop.edge_sheet(im, (100, 80, 400, 300), out)
+            with Image.open(out) as sheet:
+                self.assertGreater(sheet.size[0], 800)
+
+
+@unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
 class SkinsCrop(unittest.TestCase):
     def test_skins_crop_cuts_skin_captures(self):
         # red under: skin captures named no slide, so crop_all always auto-cropped them and a busy
@@ -116,7 +171,7 @@ class SkinsCrop(unittest.TestCase):
             self.assertTrue(report["ok"], report)
             self.assertEqual(report["crops"]["skin:ka0s"]["box"], [100, 50, 400, 300])
             self.assertEqual(report["crops"]["skin:obsidian"]["crop"], "auto")
-            out = os.path.join(d, "media", "screenshots", "showcase", "crops")
+            out = os.path.join(d, "media", "screenshots", "captures", "crops")
             with Image.open(os.path.join(out, "skin-ka0s.png")) as im:
                 self.assertEqual(im.size, (400, 300))
             data["skins"]["crop"] = [10, 10, 200, 100]   # one box for every skin
@@ -193,7 +248,7 @@ class RenderDeck(unittest.TestCase):
             # The framed capture is cut to its window; the crops and the capture stamp are recorded.
             self.assertEqual(report["crops"]["02-window"]["box"], [600, 200, 700, 700])
             for name in ("01-hero.png", "02-window.png", "skin-ka0s.png", "skin-obsidian.png"):
-                self.assertTrue(os.path.isfile(os.path.join(out, "crops", name)), name)
+                self.assertTrue(os.path.isfile(os.path.join(d, "media", "screenshots", "captures", "crops", name)), name)
             with open(os.path.join(d, "media", "screenshots", "showcase.json"), encoding="utf-8") as f:
                 stamped = json.load(f)
             head = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()

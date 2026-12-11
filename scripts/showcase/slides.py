@@ -25,7 +25,7 @@ Playwright's `page.set_content` and screenshots it; nothing here needs a browser
   Sizes come from each crop's own header, so a portrait or a landscape surface both fit.
 
 `shot_uris` maps a shot id (a skin key for `skins`) to an image URI, normally a `file://` URI of a
-crop under `media/screenshots/showcase/crops/`.
+crop under `media/screenshots/captures/crops/`.
 """
 
 import base64
