@@ -39,10 +39,14 @@ Look for `*.toc` files at the **top level of the current repo only** (the addon 
 
 For each remaining TOC run `python3 "<root>/scripts/bump_interface.py" <toc> --retail <N> [--forever <M>]`, or `--forever <M>` alone for a `forever` addon. It rewrites only the `## Interface:` line, writes Retail first, keeps a single-number line single and of its own kind (a Forever-only line never gains a Retail slot), and preserves the file's line endings byte for byte (the `line-endings-§2` rule: a `.toc` sitting LF inside a CRLF-pinned repo is a straggler, and an interface bump must not re-bless it). Exit 4 means there is no `## Interface:` line: leave the file alone and report it as skipped. A two-number line in a `retail`, `retail-pending` or `forever` addon, or a single number of the wrong kind for the Clients value (a 6-digit line in a `forever` addon, a `16xxx` line in a `retail` one), is reported as a finding and not rewritten silently: say so and ask. Exit 2 from the script on a single-number line means the number for its slot was not passed: report it as skipped with the script's message.
 
+Update the README's `[wow]` badges in the same change (`documentation-§1` item 2, standard v2.131.0): the Retail badge `![Interface](https://img.shields.io/badge/<Expansion>-<X.Y.Z>-purple)` takes the new Retail patch as its message (`120107` gives `12.1.7`; a new expansion also changes its label), and the Forever badge `![Interface](https://img.shields.io/badge/Forever-<F.G.H>-brown)` the new Forever version (`16001` gives `1.60.1`). Change only the badge for a number that moved. A README still on the retired combined `![WoW](…WoW-…)` badge gets the per-client badges and the `<br>` line after the published-version badge in its place.
+
 If the standard requires the README to carry a supported-clients line for this Clients value, update it to match the new numbers and leave any other README text alone. Check `clients.md` in the standard's section files before editing, and do nothing when it names no such line.
 
 ## Report
 
 Print a summary table: `TOC | Old value | New value | Status (updated / unchanged / skipped)`, plus the addon's Clients value. State which numbers were used and how each was resolved (passed as argument / determined as current Live / confirmed by user).
+
+List the README badge lines you changed under the table.
 
 Do **not** commit or stage anything — the user reviews the diff themselves.

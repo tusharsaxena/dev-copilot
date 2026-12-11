@@ -23,7 +23,8 @@ ignores, so nothing ships in the addon's zip.
 - upload or publish a capture that shows a character name, guild, chat, whisper, friend list or any
   other personal data (stage shots through test or sim mode; when a capture still shows any, stop and
   ask for a new one);
-- replace the live CurseForge description without the owner seeing the diff first;
+- replace the live CurseForge description with anything but `describe`'s text from the merged README
+  (the replacement itself needs no confirmation: show its diff in the report);
 - write anything into this plugin repo, or slides anywhere but the addon's `media/screenshots/`;
 - merge, push, tag or bump a version.
 
@@ -261,8 +262,8 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
 6. **Description.** The description is published from the default branch as committed (`describe`
    refuses a dirty README). When the addon is on its default branch and the run has `commit`, commit
    this step's files now (Step 9), then run the `## Description sync` of
-   `/dev-copilot:wow-update-curseforge-project` as written: it shows the diff and saves only on the
-   owner's OK. Otherwise (a feature branch, or no `commit`) say that the description waits: once the
+   `/dev-copilot:wow-update-curseforge-project`: it prints the diff and saves without asking (the
+   owner's standing approval), then reads the text back. Otherwise (a feature branch, or no `commit`) say that the description waits: once the
    README change is committed and merged, the owner runs
    `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
 7. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →

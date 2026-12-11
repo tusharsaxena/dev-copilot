@@ -150,20 +150,29 @@ included, with each relative link made absolute
 (`https://github.com/<owner>/<repo>/blob/<branch>/<path>` for links,
 `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>` for images), pure `#anchor` links and
 absolute URLs untouched. This section is the one procedure for it; the showcase's `upload` runs it as
-written, confirmation included.
+written, except that it does not ask in step 4 (the owner's standing approval, 2026-12-11).
 
 1. Run `ka0s-showcase describe <path>`. Exit 4 means `README.md` or the TOC has uncommitted changes:
    print the `dirty` list and stop for this addon. Otherwise it prints `branch`, `repo` and
    `description`, the text to publish, already transformed. Never edit the text by hand.
-2. Open `#/projects/<id>/description`, switch the editor to **Markdown mode** and read the current text
-   (or take it from `live.json`).
+2. Open `#/projects/<id>/description`, switch the editor to **Markdown mode** (the site remembers the
+   mode, so it may already be on) and read the current text (or take it from `live.json`). The
+   Markdown editor is a TipTap ProseMirror holding one paragraph per line, an empty paragraph for a
+   blank line: read it with `browser_evaluate` as `el.editor.getText({blockSeparator: '\n'})` on the
+   visible `.tiptap.ProseMirror`, never with `innerText`, which doubles the blank lines.
 3. Compare after normalizing line endings and trailing spaces (the `description` row of `cf-diff` does
    exactly this and carries a unified `diff`). Equal: report `same` and stop.
-4. Show the owner the unified diff and ask to replace the description. Declined: stop.
+4. Show the owner the unified diff and ask to replace the description. Declined: stop. Run from the
+   showcase's `upload`, print the diff and go on without asking.
 5. Replace the **whole** Markdown text with `description`: put the text into the Markdown editor's input
    in one fill (`browser_fill_form` or `browser_type` on the Markdown text area, or a
    `browser_evaluate` that sets its value and fires the editor's input event), never by typing it key
-   by key. Snapshot and check that the editor shows the new text start and end before saving.
+   by key. On the TipTap editor that is `el.editor.commands.setContent(doc, true)` with one paragraph
+   per line of `description`; when `description` is byte-identical to the README at the merged commit
+   (no relative links to rewrite), the page may `fetch` it from
+   `raw.githubusercontent.com/<owner>/<repo>/<commit>/README.md` instead of carrying the text inline,
+   after checking its sha256 against `describe`'s. Read it back with `getText` and check it equals
+   `description` before saving.
 6. Save. Reload the tab, switch to Markdown mode again and read the text back. Normalized equal to
    `description`: report `updated`. Not equal: report the field as **did not stick** with the first
    differing line, and do not retry blindly.
