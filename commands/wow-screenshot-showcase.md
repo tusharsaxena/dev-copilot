@@ -104,8 +104,11 @@ A rerun overwrites `showcase/`; git keeps the history.
      only when settings are the addon's core function (Pretty Chat).
    - **Layouts.** `title` (the hero capture, large; its kicker carries the client pill, read from the
      roster at render time and never stored); `callouts` (a window with 1 to 5 numbered cards, each
-     with a `title`, a short `text` and a `target`); `strip` (an in-world capture with exactly 4 cards
-     along the bottom); `skins` (last: **always the Fan**, every skin's capture fanned with the default
+     with a `title`, a short `text` and a `target`), **the layout of every feature slide**: every
+     slide but the `title` slide and the `skins` slide explains its capture with numbered cards whose
+     leaders end beside the specific elements they describe, in-world captures included, so a feature
+     slide is never drafted as `strip` (cards along the bottom with no leaders, still rendered for an
+     older file until `build` converts it); `skins` (last: **always the Fan**, every skin's capture fanned with the default
      flat in front and the legend below, no cards and no `style`, whatever the skin surface's shape:
      the renderer fits each card inside the approved card box, so a portrait or near-square surface
      gets narrower cards. `"style": "grid"`, the default skin large beside a grid of the others with
@@ -230,7 +233,10 @@ A rerun overwrites `showcase/`; git keeps the history.
    its slide names (a docked panel's slide holds that panel, not the window it docks to). A flag the
    sheets show to be wrong (a skin whose frame texture fools the step test) may stand only when the
    report says which flag and why.
-7. **Place the callouts.** View each `callouts` and `strip` slide's crop and set each card's `target`
+7. **Place the callouts.** Every slide but the `title` and `skins` slides must point its cards at
+   specific elements: a `strip` slide in the file (an older draft) is changed to `"layout":
+   "callouts"`, keeping its cards and targets, and a feature slide without cards gets them drafted
+   (1 to 5, each a `title`, `text` and `target`). View each `callouts` slide's crop and set each card's `target`
    **beside** the element the card describes, never on it, as `[x, y]` fractions of the crop (a
    1000-px-wide crop with the element's right edge at x = 545 and a clear gap after it gives about
    0.553). The leader arrives from the right and ends in a small white dot, so put the dot in the
