@@ -26,6 +26,10 @@ ignores, so nothing ships in the addon's zip.
 - replace the live CurseForge description with anything but `describe`'s text from the merged README
   (the replacement itself needs no confirmation: show its diff in the report);
 - write anything into this plugin repo, or slides anywhere but the addon's `media/screenshots/`;
+- modify, re-save, rename, pre-crop or delete a raw capture in `media/screenshots/captures/raw/`
+  during a run: the owner's captures are read-only to every step, and a wrong one goes back to the
+  owner. Raw captures are removed only when a new showcase is started (`identify` step 3, the owner
+  choosing a new capture set);
 - tag or bump a version, or merge or push anything but the run's own showcase branch merged into
   the default branch, and that only at the end of `upload` (Step 9).
 
@@ -69,7 +73,8 @@ The files, per addon (all under `media/screenshots/`):
 | Path | What | In git |
 |---|---|---|
 | `showcase.json` | shot list, slide copy, capture stamp, upload record | yes |
-| `captures/` | the owner's raw captures | yes |
+| `captures/raw/` | the owner's raw captures, read-only to the command | yes |
+| `captures/cleaned/<shot file stem>.<ext>`, `captures/cleaned/skin-<key>.<ext>` | working copies of the matched raw captures under their shot's name, which the command may rename, swap or fix before cropping | yes |
 | `captures/crops/<shot-id>.png`, `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | yes |
 | `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | yes |
 | `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
@@ -125,10 +130,14 @@ A rerun overwrites `showcase/`; git keeps the history.
 3. **Existing file.** When `showcase.json` already exists, never overwrite it silently: build the new
    draft in the session scratchpad, show the owner a unified diff against the file, and ask
    (AskUserQuestion: replace, keep the current file, or merge named parts). The owner edits the file
-   freely between runs; keep their edits unless they choose otherwise.
+   freely between runs; keep their edits unless they choose otherwise. A replaced shot list starts a
+   new showcase: ask, in the same question, whether the old raw captures in `captures/raw/` and
+   their crops go (a new capture set) or stay (the same captures, a new deck). Only that answer ever
+   deletes a raw capture; git keeps the old set.
 4. Write the file (LF, two-space indent) and run `ka0s-showcase validate <path>`. Exit 2: fix every
    error it names and validate again.
-5. **Folders and ignore lines.** Create `media/screenshots/captures/`. The captures and crops are
+5. **Folders and ignore lines.** Create `media/screenshots/captures/raw/` (the owner's captures;
+   `captures/crops/` beside it is the command's). The captures and crops are
    committed with the deck (the owner's ruling), so the folder is never git-ignored: remove a
    `media/screenshots/captures/` line (and the comment line written above it) that an older version
    of this command added to the addon's `.gitignore`. When `.pkgmeta` has no `media/screenshots`
@@ -139,7 +148,7 @@ A rerun overwrites `showcase/`; git keeps the history.
    `/console screenshotFormat png` and `/console screenshotQuality 10`. Then numbered steps, one per
    shot and per skin capture, each with the exact file name to save as, the setup commands in order,
    the skin to select, and what the shot must show. End with where to drop the files
-   (`<path>/media/screenshots/captures/`; WoW saves screenshots in its `Screenshots` folder, and the
+   (`<path>/media/screenshots/captures/raw/`; WoW saves screenshots in its `Screenshots` folder, and the
    owner renames each one to its checklist name) and the command to run next
    (`/dev-copilot:wow-screenshot-showcase build <Folder>`).
 7. **Commit** the step's files (Step 9).
@@ -153,16 +162,25 @@ A rerun overwrites `showcase/`; git keeps the history.
    `ka0s-showcase venv-ensure --yes`. Never install anything system-wide and never use sudo. Declined:
    stop the step.
 2. **Validate.** `ka0s-showcase validate <path>`; exit 2 stops the step with its errors.
-3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/` to shots by file
+3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/raw/` to shots by file
    stem, ignoring case and extension (`01-Hero.PNG` matches `01-hero.png`); a shot with no matching
    name takes the next unmatched file in modification-time order. It prints `mapping` (shot id → file),
    `skins` (skin key → file), `unused` and `errors`. Errors stop the step: two files sharing a stem
    (keep one), or a shot with no capture (name it and the checklist step that makes it). Show the
    mapping, flagging every pair that came from the time-order fallback rather than a name, and ask the
-   owner to confirm it before anything is rendered. A wrong pair is fixed by renaming the file.
+   owner to confirm it before anything is rendered. The raw file is never renamed to fix a pair: fix
+   it in `captures/cleaned/` (step 5), or the owner renames their own file. Captures an older version left directly in `captures/` (image files,
+   and folders other than `raw/` and `crops/`) are moved into `captures/raw/` first, byte for byte,
+   and named in `movedToRaw`; that move is the only time the command touches a raw capture's path.
 4. **Look at every capture** (Read the image). A capture that shows personal data, the wrong skin, or
    not what its `shows` asks for goes back to the owner by name; stop until it is replaced.
-5. **Crop.** `ka0s-showcase crop <path>` cuts each capture to its window into `captures/crops/`
+5. **Crop.** `ka0s-showcase crop <path>` first copies each matched raw capture into
+   `captures/cleaned/` under its shot's name (the shot's `file` stem, or `skin-<key>`; the report's
+   `cleanedCopied` names the copies made), then cuts each cleaned copy to its window into
+   `captures/crops/`. `cleaned/` is the command's working copy: rename, swap or fix a file there
+   before cropping (a wrong pair: copy the right raw capture onto the shot's cleaned name). A cleaned
+   copy is kept across re-crops and replaced only when its raw capture is newer (the owner took it
+   again), so such a fix lasts until then
    (committed with the captures; a `showcase/crops/` folder left by an older build is removed and
    its crops rebuilt in the new place, and the report names them in `legacyCropsRemoved`) and stamps
    `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops` report
@@ -170,7 +188,7 @@ A rerun overwrites `showcase/`; git keeps the history.
    slide's `crop` for a shot, `skins.crop` for a skin capture (one box for every skin, or a map of
    skin key to box, since skins with a thicker frame or no outline sit on different pixels). A
    full-screen capture with the player's UI around the window is where the auto box keeps the whole
-   screen. Never pre-crop the owner's captures to get around it.
+   screen. Prefer an explicit box to editing a cleaned copy, and never edit a raw capture.
 6. **Crop QC.** No crop goes into a slide until it passes. The `crop` report carries, per crop, a
    `qc` block (each side's verdict, `innerBorders`, the `sheet` path) and a run-wide `qcFlags` list:
    - `ok` / `image-border`: the side sits on the window's own edge, or on the capture's border;

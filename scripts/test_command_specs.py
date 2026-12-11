@@ -298,6 +298,10 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("git merge --no-ff feat/<date>-showcase", text)
         self.assertIn("git push origin <default branch>", text)
         self.assertIn("Never force-push", text)
+        # the owner's raw captures are read-only within a run (2.21.0)
+        self.assertIn("media/screenshots/captures/raw/", text)
+        self.assertIn("pre-crop or delete a raw capture", text)
+        self.assertIn("captures/cleaned/", text)
         self.assertNotIn("build_showcase all", text)
 
 

@@ -73,7 +73,7 @@ class MatchCli(unittest.TestCase):
     def test_match_maps_shots_and_skin_shots(self):
         with tempfile.TemporaryDirectory() as d:
             write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
-            caps = os.path.join(d, "media", "screenshots", "captures")
+            caps = os.path.join(d, "media", "screenshots", "captures", "raw")
             for n in ("01-Hero.PNG", "02-spell-categories.jpg", "03-unlocked.png",
                       "skin-ka0s.png", "skin-obsidian.png"):
                 write(os.path.join(caps, n), "x")
@@ -82,10 +82,29 @@ class MatchCli(unittest.TestCase):
             self.assertEqual(out["mapping"]["01-hero"], "01-Hero.PNG")
             self.assertEqual(out["skins"], {"ka0s": "skin-ka0s.png", "obsidian": "skin-obsidian.png"})
 
-    def test_match_ignores_non_image_files(self):
+    def test_match_moves_old_top_level_captures_into_raw(self):
+        # red under: captures/raw/ (2.21.0); an older run left the captures in captures/ itself
         with tempfile.TemporaryDirectory() as d:
             write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
             caps = os.path.join(d, "media", "screenshots", "captures")
+            for n in ("01-hero.png", "02-spell-categories.png", "03-unlocked.png",
+                      "skin-ka0s.png", "skin-obsidian.png"):
+                write(os.path.join(caps, n), n)
+            write(os.path.join(caps, "crops", "01-hero.png"), "crop")
+            write(os.path.join(caps, "extra", "a.png"), "x")
+            code, out = run(["match", d])
+            self.assertEqual(code, 0, out)
+            self.assertIn("01-hero.png", out["movedToRaw"])
+            self.assertIn("extra", out["movedToRaw"])
+            with open(os.path.join(caps, "raw", "01-hero.png"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), "01-hero.png")       # moved, bytes untouched
+            self.assertTrue(os.path.isfile(os.path.join(caps, "crops", "01-hero.png")))
+            self.assertFalse(os.path.exists(os.path.join(caps, "01-hero.png")))
+
+    def test_match_ignores_non_image_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            caps = os.path.join(d, "media", "screenshots", "captures", "raw")
             write(os.path.join(caps, "Thumbs.db"), "x")
             write(os.path.join(caps, "desktop.ini"), "x")
             code, out = run(["match", d])
@@ -96,7 +115,7 @@ class MatchCli(unittest.TestCase):
     def test_non_object_showcase_json_is_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             write(os.path.join(d, "media", "screenshots", "showcase.json"), "[]")
-            os.makedirs(os.path.join(d, "media", "screenshots", "captures"))
+            os.makedirs(os.path.join(d, "media", "screenshots", "captures", "raw"))
             for cmd in ("match", "staleness"):
                 code, out = run([cmd, d])
                 self.assertEqual(code, 2, (cmd, out))
@@ -117,7 +136,7 @@ class MatchCli(unittest.TestCase):
     def test_match_missing_capture_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
-            os.makedirs(os.path.join(d, "media", "screenshots", "captures"))
+            os.makedirs(os.path.join(d, "media", "screenshots", "captures", "raw"))
             code, out = run(["match", d])
             self.assertEqual(code, 2)
             self.assertTrue(any("no capture" in e for e in out["errors"]), out)

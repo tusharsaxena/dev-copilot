@@ -3,8 +3,10 @@
 The CLI re-execs `crop|render|gif|social <repo>` under the venv's Python and calls the matching
 function here; each returns a JSON-able report (`errors` non-empty means the step failed).
 
-- `crop_all`: match the captures in `media/screenshots/captures/` to shots (as `ka0s-showcase match`
-  does), cut each to its window (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
+- `crop_all`: match the captures in `media/screenshots/captures/raw/` (read-only: never written) to
+  shots (as `ka0s-showcase match` does), copy each to `captures/cleaned/` under its shot's name
+  (`_clean`: the working copy the command may rename or fix), cut each cleaned copy to its window
+  (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
   `media/screenshots/captures/crops/<shot-id>.png` (skin captures: `skin-<key>.png`; committed
   with the captures), check every box (`crop.qc`: each side on the window's own edge, one window per
   box) with a zoomed edge sheet per crop in `captures/crops/qc/`, and record `capture.commit`
@@ -44,6 +46,8 @@ from showcase import crop, gif, repo, skindefs, slides, spec  # noqa: E402
 
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
+RAW_DIR = spec.RAW_DIR
+CLEANED_DIR = spec.CLEANED_DIR
 OUT_DIR = "media/screenshots/showcase"
 CROPS_DIR = CAPTURES_DIR + "/crops"     # committed with the captures
 LEGACY_CROPS_DIR = OUT_DIR + "/crops"   # where builds before 2.19.0 put them
@@ -77,9 +81,9 @@ class RenderError(Exception):
 
 def _paths(repo_dir: str) -> dict:
     root = Path(repo_dir)
-    return {"json": root / SHOWCASE_JSON, "captures": root / CAPTURES_DIR,
+    return {"json": root / SHOWCASE_JSON, "captures": root / RAW_DIR,
             "out": root / OUT_DIR, "crops": root / CROPS_DIR,
-            "legacy_crops": root / LEGACY_CROPS_DIR, "qc": root / QC_DIR}
+            "legacy_crops": root / LEGACY_CROPS_DIR, "qc": root / QC_DIR, "cleaned": root / CLEANED_DIR}
 
 
 def _load(repo_dir: str) -> dict:
@@ -101,6 +105,7 @@ def _skin_shots(data: dict) -> list[dict]:
 
 def _match(repo_dir: str, data: dict) -> dict:
     """shot id (or `skin:<key>`) -> capture path; raises RenderError on any matching error."""
+    spec.move_to_raw(repo_dir)
     cap = _paths(repo_dir)["captures"]
     if not cap.is_dir():
         raise RenderError("no captures folder %s" % cap)
@@ -110,6 +115,27 @@ def _match(repo_dir: str, data: dict) -> dict:
     if errors:
         raise RenderError("; ".join(errors))
     return {k: cap / v for k, v in mapping.items()}
+
+
+def _clean(repo_dir: str, data: dict, captures: dict) -> tuple[dict, list]:
+    """Working copies of the matched raw captures in captures/cleaned/, named for their shot (the
+    shot's `file` stem, or `skin-<key>`, with the raw file's extension). raw/ is only ever read: a
+    copy is made when it is missing or its raw capture is newer (the owner replaced it), and is
+    otherwise kept, so a fix made in cleaned/ (a rename, a swapped pair) survives a re-crop.
+    Returns shot id -> cleaned path, and the names copied this time."""
+    p = _paths(repo_dir)
+    p["cleaned"].mkdir(parents=True, exist_ok=True)
+    stems = {s["id"]: Path(s["file"]).stem for s in data.get("shots", [])
+             if isinstance(s, dict) and isinstance(s.get("file"), str) and "id" in s}
+    out, copied = {}, []
+    for shot_id, src in captures.items():
+        stem = ("skin-" + shot_id[len("skin:"):]) if shot_id.startswith("skin:") else stems.get(shot_id, shot_id)
+        dst = p["cleaned"] / (stem + src.suffix.lower())
+        if not dst.exists() or src.stat().st_mtime > dst.stat().st_mtime:
+            shutil.copy2(src, dst)
+            copied.append(dst.name)
+        out[shot_id] = dst
+    return out, copied
 
 
 def _crop_file(shot_id: str) -> str:
@@ -207,9 +233,10 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
     from PIL import Image
     try:
         data = data if data is not None else _load(repo_dir)
-        captures = _match(repo_dir, data)
+        raw = _match(repo_dir, data)
     except RenderError as e:
         return {"ok": False, "errors": [str(e)]}
+    captures, copied = _clean(repo_dir, data, raw)
     p = _paths(repo_dir)
     p["crops"].mkdir(parents=True, exist_ok=True)
     p["qc"].mkdir(parents=True, exist_ok=True)
@@ -232,7 +259,7 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
             crop.edge_sheet(im, box, sheet)
         check["sheet"] = _rel(repo_dir, sheet)
         qc_flags += ["%s: %s" % (shot_id, f) for f in check["flags"]]
-        report[shot_id] = {"capture": src.name, "crop": setting, "box": list(box), "file": _rel(repo_dir, out),
+        report[shot_id] = {"capture": raw[shot_id].name, "cleaned": _rel(repo_dir, src), "crop": setting, "box": list(box), "file": _rel(repo_dir, out),
                            "qc": check}
     cap = data.get("capture") if isinstance(data.get("capture"), dict) else {}
     if stamp or not (isinstance(cap.get("commit"), str) and cap["commit"].strip()):
@@ -240,7 +267,7 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
                            "date": datetime.date.today().isoformat()}
         if save:
             spec.save(str(p["json"]), data)
-    return {"ok": True, "errors": [], "crops": report, "qcFlags": qc_flags,
+    return {"ok": True, "errors": [], "crops": report, "qcFlags": qc_flags, "cleanedCopied": copied,
             "legacyCropsRemoved": moved, "capture": data["capture"]}
 
 

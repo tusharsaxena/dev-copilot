@@ -11,7 +11,7 @@ Every subcommand prints one JSON object on stdout. Exit codes:
 
   scope [--roster PATH] [all | <Addon>...]   roster rows in scope, with each repo's path
   validate <repo>                            check media/screenshots/showcase.json
-  match <repo>                               map media/screenshots/captures/ files to shots
+  match <repo>                               map media/screenshots/captures/raw/ files to shots
   readme-screenshots <repo> <items.json> [--hero <url> --hero-alt <alt>]
                                              rewrite the README's ## Screenshots section in place;
                                              --hero also puts that image below the badges
@@ -51,7 +51,7 @@ from showcase import readme, repo, spec, venvboot  # noqa: E402
 EXIT_OK, EXIT_INTERNAL, EXIT_ERR, EXIT_VENV, EXIT_DIRTY, EXIT_UNBUILT = 0, 1, 2, 3, 4, 5
 
 SHOWCASE_JSON = "media/screenshots/showcase.json"
-CAPTURES_DIR = "media/screenshots/captures"
+CAPTURES_DIR = spec.RAW_DIR
 CF_JSON = "docs/curseforge.json"
 RENDER_COMMANDS = ("crop", "render", "gif", "social")
 # The addon's UI code for the staleness count: these folders and any *.xml, never libs/ or tests/.
@@ -140,6 +140,7 @@ def _skin_shots(data):
 def cmd_match(args):
     repo_dir = _repo_path(args.repo)
     _, data = _load_showcase(repo_dir)
+    moved = spec.move_to_raw(repo_dir)
     cap_dir = os.path.join(repo_dir, CAPTURES_DIR)
     if not os.path.isdir(cap_dir):
         raise CliError("no captures folder %s" % cap_dir, captures=cap_dir)
@@ -157,7 +158,7 @@ def cmd_match(args):
     unused = sorted(n for n, _ in files if n not in used and not n.startswith("."))
     return (EXIT_ERR if errors else EXIT_OK), {
         "ok": not errors, "captures": cap_dir, "mapping": plain, "skins": skins,
-        "unused": unused, "errors": errors}
+        "unused": unused, "movedToRaw": moved, "errors": errors}
 
 
 def cmd_readme_screenshots(args):
