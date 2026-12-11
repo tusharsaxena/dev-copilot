@@ -112,7 +112,9 @@ A rerun overwrites `showcase/`; git keeps the history.
      debug console as described). For **`unlock`** addons, whose only surface is a small HUD frame
      (AbsorbTracker, ConsumableMaster, KickCD, PanelMaster and PartyFrameEnhanced today), each skin
      capture shows the addon's **debug console with the unlocked HUD element placed beside it**, in one
-     shot per skin, so the Fan has a real window to show.
+     shot per skin, so the Fan has a real window to show. Skin captures name no slide, so their crop
+     lives in `skins.crop`: omit it for `"auto"`, give one `[x, y, w, h]` for all nine captures, or
+     a map of skin key to crop (a key it leaves out is `"auto"`).
    - **Staging.** Set every shot up through the addon's **test or sim mode** where it has one
      (`/<slash> test`, `/<slash> sim`, the launcher's Test mode or Sim mode entry), so the capture
      shows full, clean demo data and no personal data. Where the addon has neither, say in `setup`
@@ -157,7 +159,9 @@ A rerun overwrites `showcase/`; git keeps the history.
    stamps `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops`
    report gives each shot's box. View every crop: when the auto box clipped the window or kept the
    world around it, set the slide's `crop` to an explicit `[x, y, w, h]` in source pixels and crop
-   again.
+   again. A skin capture takes its explicit box from `skins.crop` instead (one box for every skin, or
+   a map of skin key to box): a full-screen capture with the player's UI around the window is where
+   the auto box keeps the whole screen. Never pre-crop the owner's captures to get around it.
 6. **Place the callouts.** View each `callouts` and `strip` slide's crop and set each card's `target`
    on the exact element the card describes, as `[x, y]` fractions of the crop (a 1000-px-wide crop
    with the element at x = 545 gives 0.545). The renderer orders cards by target y, so the leaders
