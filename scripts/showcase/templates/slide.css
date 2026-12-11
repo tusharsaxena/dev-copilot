@@ -51,3 +51,11 @@ svg.lead{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-event
 .sw{display:inline-flex;gap:3px}
 .sw i{width:12px;height:12px;border-radius:3px;display:block}
 .pill{font-size:.72em;padding:3px 9px;border-radius:999px;background:var(--accent);color:#08101c;letter-spacing:1px}
+
+/* Skins, "style": "grid": the default large on the left, the rest as thumbnails, cards below */
+.grid-hero,.grid-cell{position:absolute;z-index:10}
+.grid-hero img,.grid-cell img{position:static;display:block;border-radius:8px;box-shadow:0 24px 60px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.14)}
+.grid-hero img{box-shadow:0 30px 80px rgba(0,0,0,.75),0 0 0 2px var(--accent)}
+.grid-hero .lbl{margin-top:14px;font-size:20px}
+.grid-cell .lbl{margin-top:8px;font-size:16px}
+.grid-cards{position:absolute;display:grid;grid-template-columns:1fr 1fr;gap:22px;z-index:20}

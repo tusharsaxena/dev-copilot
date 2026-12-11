@@ -93,8 +93,11 @@ A rerun overwrites `showcase/`; git keeps the history.
    - **Layouts.** `title` (the hero capture, large; its kicker carries the client pill, read from the
      roster at render time and never stored); `callouts` (a window with 1 to 5 numbered cards, each
      with a `title`, a short `text` and a `target`); `strip` (an in-world capture with exactly 4 cards
-     along the bottom); `skins` (the Fan, last). Every card needs a `target` `[x, y]` in [0, 1] of the
-     **cropped** image; draft `[0.5, 0.5]` and set the real points in `build_showcase`. Each
+     along the bottom); `skins` (last: the Fan by default, or `"style": "grid"` for the default skin
+     large beside a grid of the others, with 0 to 4 numbered cards from its `callouts`, each a `title`
+     and `text` saying what a skin changes in this addon, and no `target`). Pick `grid` when the skin
+     surface is near-square or portrait: the Fan's cards then run into its legend. Every other card
+     needs a `target` `[x, y]` in [0, 1] of the **cropped** image; draft `[0.5, 0.5]` and set the real points in `build_showcase`. Each
      `headline` is two strings (the second takes the amber gradient), each `body` two or three lines.
      Use `crop: "auto"` unless the window edge will be hard to find.
    - **Shots.** One entry per capture the deck needs: `id`, `file` (the exact name the owner saves it
@@ -161,7 +164,7 @@ A rerun overwrites `showcase/`; git keeps the history.
    moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
    blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
    (quality stepped down from 92 until it fits 1.9 MB), builds `showcase.gif` (960x540, about 2.8 s per
-   slide, wipe → iris → slide-over transitions, one 128-color palette, fitted to 1.9 MB by stepping
+   slide, the same soft wipe between every pair of slides, one 128-color palette, fitted to 1.9 MB by stepping
    frames, then colors, then width, then leaving feature slides out of the GIF), and
    `social-preview.png` (re-saved with a 256-color palette when over GitHub's 1 MB limit; a warning
    names it when still over). Its report lists every file with bytes and size, `warnings`, the GIF's

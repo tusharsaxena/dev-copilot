@@ -134,6 +134,28 @@ class Validate(unittest.TestCase):
         slide(data, "02-spell-categories")["headline"] = ["one line only"]
         self.assertTrue(any("02-spell-categories" in e and "headline" in e for e in validate(data)))
 
+    def test_skins_style_grid_takes_cards_without_targets(self):
+        d = deck()
+        sk = slide(d, "04-skins")
+        sk["style"] = "grid"
+        sk["callouts"] = [{"title": "Fonts", "text": "Each skin brings its own faces."}]
+        self.assertEqual(validate(d), [])
+        sk["callouts"] = [{"title": "T%d" % i} for i in range(5)]
+        self.assertTrue(any("0 to 4 callouts" in e for e in validate(d)))
+        sk["callouts"] = [{"title": "Fonts", "target": [2, 0.5]}]
+        self.assertTrue(any("outside [0, 1]" in e for e in validate(d)))
+
+    def test_skins_style_rejected_elsewhere_or_unknown(self):
+        d = deck()
+        slide(d, "04-skins")["style"] = "carousel"
+        self.assertTrue(any("style is for a skins slide" in e for e in validate(d)))
+        d = deck()
+        slide(d, "01-title")["style"] = "grid"
+        self.assertTrue(any("style is for a skins slide" in e for e in validate(d)))
+        d = deck()
+        slide(d, "04-skins")["callouts"] = [{"title": "Fonts"}]
+        self.assertTrue(any("only a grid skins slide takes callouts" in e for e in validate(d)))
+
     def test_non_dict_is_one_error(self):
         self.assertEqual(len(validate([])), 1)
 

@@ -19,6 +19,10 @@ Playwright's `page.set_content` and screenshots it; nothing here needs a browser
   default (the first skin, as LibKa0s registers it) flat and in front, and one row naming every
   skin with two swatches (its first and last) and a `DEFAULT` pill on the default. `shot_uris` is
   keyed by skin key for this layout; a skin with no URI gets a label but no card.
+- `skins` with `"style": "grid"` (hero + grid, `skins.html?v=7`): the default skin large on the
+  left, every other skin as a captioned thumbnail in a four-column grid on the right, and up to four
+  numbered cards under the grid saying what a skin changes (the slide's `callouts`, no targets).
+  Sizes come from each crop's own header, so a portrait or a landscape surface both fit.
 
 `shot_uris` maps a shot id (a skin key for `skins`) to an image URI, normally a `file://` URI of a
 crop under `media/screenshots/showcase/crops/`.
@@ -257,6 +261,51 @@ def _fan(skins: list, shot_uris: dict) -> str:
     return "".join(cards) + '<div class="fan-labels" style="%s">%s</div>' % (fan_label_style(skins), labels)
 
 
+GRID_HERO = (560, 200, 460, 440)    # left, top, max width, max height of the default skin
+GRID_LEFT, GRID_RIGHT = 1080, 1856  # the thumbnail grid's horizontal extent
+GRID_COLS, GRID_GAP_X, GRID_GAP_Y = 4, 20, 18
+GRID_THUMB_MAX_H = 170
+GRID_LABEL_H = 34                   # a thumbnail's caption row
+GRID_CARDS_GAP = 56                 # grid bottom to the cards
+
+
+def _contain(size, max_w: int, max_h: int) -> tuple[int, int]:
+    w, h = size if size else (16, 9)
+    scale = min(max_w / w, max_h / h)
+    return round(w * scale), round(h * scale)
+
+
+def _grid(skins: list, shot_uris: dict, callouts: list) -> str:
+    """The hero + grid skins slide: default large on the left, the rest as thumbnails, cards below."""
+    out = []
+    if skins:
+        hl, ht, hw, hh = GRID_HERO
+        uri = shot_uris.get(skins[0].key)
+        if uri:
+            w, h = _contain(image_size(uri), hw, hh)
+            out.append('<div class="grid-hero" data-skin="%s" style="left:%dpx;top:%dpx;width:%dpx">%s%s</div>'
+                       % (_e(skins[0].key), hl, ht, w,
+                          _win(uri, "grid-hero-img", "width:%dpx;height:%dpx" % (w, h)), _skin_label(skins[0], True)))
+    rest = skins[1:]
+    col_w = (GRID_RIGHT - GRID_LEFT - GRID_GAP_X * (GRID_COLS - 1)) // GRID_COLS
+    sizes = [_contain(image_size(shot_uris[s.key]), col_w, GRID_THUMB_MAX_H) if shot_uris.get(s.key) else None
+             for s in rest]
+    row_h = max([sz[1] for sz in sizes if sz] or [GRID_THUMB_MAX_H]) + GRID_LABEL_H
+    for i, (s, sz) in enumerate(zip(rest, sizes)):
+        x = GRID_LEFT + (i % GRID_COLS) * (col_w + GRID_GAP_X)
+        y = GRID_HERO[1] + (i // GRID_COLS) * (row_h + GRID_GAP_Y)
+        img = _win(shot_uris[s.key], "grid-thumb", "width:%dpx;height:%dpx" % sz) if sz else ""
+        out.append('<div class="grid-cell" data-skin="%s" style="left:%dpx;top:%dpx;width:%dpx">%s%s</div>'
+                   % (_e(s.key), x, y, col_w, img, _skin_label(s, False)))
+    rows = (len(rest) + GRID_COLS - 1) // GRID_COLS
+    if callouts:
+        top = GRID_HERO[1] + rows * row_h + max(0, rows - 1) * GRID_GAP_Y + GRID_CARDS_GAP
+        cards = "".join(_card(i + 1, c) for i, c in enumerate(callouts[:4]))
+        out.append('<div class="grid-cards" style="left:%dpx;top:%dpx;width:%dpx">%s</div>'
+                   % (GRID_LEFT - 40, top, GRID_RIGHT - GRID_LEFT + 40, cards))
+    return "".join(out)
+
+
 FAN_LABEL_WIDTH = 1256          # px between .fan-labels' left (600) and right (64) edges
 FAN_LABEL_SIZES = (18, 16, 15, 14, 13)
 
@@ -307,8 +356,12 @@ def build_slide_html(slide: dict, shot_uris: dict, ctx: SlideContext, skins: lis
         if not kicker:
             n = len(skins)
             kicker = "%s SKINS" % (_NUMBER_WORDS[n] if n < len(_NUMBER_WORDS) else n)
-        width = 460
-        content = _fan(skins, shot_uris)
+        if slide.get("style") == "grid":
+            width = 470
+            content = _grid(skins, shot_uris, slide.get("callouts") or [])
+        else:
+            width = 460
+            content = _fan(skins, shot_uris)
     else:
         raise ValueError("slide %s: unknown layout %r" % (slide.get("id"), layout))
     backdrop = '<div class="bg" style="background-image:%s"></div>' % _e(_css_url(ctx.backdrop_uri)) if ctx.backdrop_uri else ""

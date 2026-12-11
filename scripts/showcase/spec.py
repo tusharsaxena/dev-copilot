@@ -20,6 +20,8 @@ _ACCENT = re.compile(r"^#[0-9a-fA-F]{6}$")
 CAPTURE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif", ".tiff", ".webp")
 # Layouts that draw a capture and carry callout cards: (min, max) callouts.
 _CALLOUT_COUNTS = {"callouts": (1, 5), "strip": (4, 4)}
+SKIN_STYLES = ("fan", "grid")
+GRID_MAX_CARDS = 4
 
 
 def load(path: str) -> dict:
@@ -96,7 +98,7 @@ def _validate_shots(shots, errors: list) -> set:
     return ids
 
 
-def _validate_callouts(name: str, layout: str, callouts, errors: list) -> None:
+def _validate_callouts(name: str, layout: str, callouts, errors: list, targets: bool = True) -> None:
     if layout not in _CALLOUT_COUNTS:
         if callouts is not None and not isinstance(callouts, list):
             errors.append("%s: callouts must be a list" % name)
@@ -120,6 +122,8 @@ def _validate_callouts(name: str, layout: str, callouts, errors: list) -> None:
         if "text" in c and not isinstance(c["text"], str):
             errors.append("%s: text must be a string" % where)
         t = c.get("target")
+        if not targets and t is None:
+            continue
         if not (isinstance(t, list) and len(t) == 2 and all(_is_num(v) for v in t)):
             errors.append("%s: target must be [x, y] fractions" % where)
         elif not all(0 <= v <= 1 for v in t):
@@ -161,7 +165,17 @@ def _validate_slide(i: int, s, shot_ids: set, seen: set, errors: list) -> str | 
     for key in ("kicker", "body"):
         if key in s and not isinstance(s[key], str):
             errors.append("%s: %s must be a string" % (name, key))
-    if layout:
+    style = s.get("style")
+    if style is not None and (layout != "skins" or style not in SKIN_STYLES):
+        errors.append("%s: style is for a skins slide and is one of %s, got %r" % (name, ", ".join(SKIN_STYLES), style))
+    if layout == "skins":
+        callouts = s.get("callouts")
+        if callouts is not None and style != "grid":
+            errors.append("%s: only a grid skins slide takes callouts" % name)
+        elif isinstance(callouts, list) and len(callouts) > GRID_MAX_CARDS:
+            errors.append("%s: a grid skins slide has 0 to %d callouts, got %d" % (name, GRID_MAX_CARDS, len(callouts)))
+        _validate_callouts(name, layout, callouts, errors, targets=False)
+    elif layout:
         _validate_callouts(name, layout, s.get("callouts"), errors)
     return layout
 

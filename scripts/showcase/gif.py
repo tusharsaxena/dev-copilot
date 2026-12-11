@@ -6,10 +6,13 @@ size function (the renderer builds each candidate and measures it; tests pass a 
 the last step is too big it drops feature slides from the end of the deck, one at a time, keeping
 the title and the skins slide.
 
-`build` is a port of the mockup's `mkgif.py`: each slide held ~2.8 s, transitions rotating
-wipe -> iris -> slide-over -> wipe, one 128-color (or 96) palette quantized from every slide, no
-dithering, loop forever. Crossfades and push transitions are not used: they change every pixel of
-every frame and measured 2.3-4.3 MB. Pillow is imported inside `build` so the stdlib half of this
+`build` is a port of the mockup's `mkgif.py`: each slide held ~2.8 s, the same soft-edged wipe
+between every pair of slides, one 128-color (or 96) palette quantized from every slide, no
+dithering, loop forever. The wipe is the cheapest transition: only a strip changes per frame. On
+AuraMaster's 8-slide deck at 960 px and 128 colors, 8 transition frames measured 1.60 MB with the
+wipe against 3.81 MB with an iris and 4.21 MB with a slide-over (the mockup's rotation of all three
+did not fit until the ladder's last step). Crossfades and pushes change every pixel of every frame
+and are not used. Pillow is imported inside `build` so the stdlib half of this
 module (and its tests) runs without the venv.
 """
 
@@ -21,7 +24,7 @@ BUDGET = 1_900_000
 HOLD_MS = 2800
 STEP_MS = 45
 ASPECT = (16, 9)
-TRANSITIONS = ("wipe", "iris", "slide-over", "wipe")
+TRANSITIONS = ("wipe",)  # one transition for every slide change
 FEATURE_LAYOUTS = ("callouts", "strip")  # droppable; title and skins always stay
 
 
