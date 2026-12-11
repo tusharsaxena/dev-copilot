@@ -261,7 +261,7 @@ class CurseForgeProjectSpec(unittest.TestCase):
 class ScreenshotShowcaseSpec(unittest.TestCase):
     """wow-screenshot-showcase (SS-10): every `ka0s-showcase` subcommand it names exists, it runs
     wow-update-curseforge-project's `## Description sync` by that heading, and it keeps the
-    owner's guard rails (the delete list, the Logo, a commit per step, one merge after upload, no push)."""
+    owner's guard rails (the delete list, the Logo, a commit per step, one merge and push after upload)."""
 
     SPEC = "commands/wow-screenshot-showcase.md"
 
@@ -292,10 +292,12 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("/console screenshotQuality 10", text)
         self.assertIn("Logo", text)
         self.assertIn("LibKa0sSkinTester", text)
-        # every step commits, upload merges the run's branch once, nothing is pushed (2.20.0)
-        self.assertIn("## Step 9 — Commit and merge", text)
+        # every step commits; upload merges the run's branch once and pushes the default branch (2.20.1)
+        self.assertIn("## Step 9 — Commit, merge and push", text)
+        self.assertIn("**Finish: merge, push, delete the branch.**", text)
         self.assertIn("git merge --no-ff feat/<date>-showcase", text)
-        self.assertIn("**Never push**", text)
+        self.assertIn("git push origin <default branch>", text)
+        self.assertIn("Never force-push", text)
         self.assertNotIn("build_showcase all", text)
 
 

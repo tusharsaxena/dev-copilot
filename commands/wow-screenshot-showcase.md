@@ -1,5 +1,5 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
 argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
@@ -26,8 +26,8 @@ ignores, so nothing ships in the addon's zip.
 - replace the live CurseForge description with anything but `describe`'s text from the merged README
   (the replacement itself needs no confirmation: show its diff in the report);
 - write anything into this plugin repo, or slides anywhere but the addon's `media/screenshots/`;
-- push, tag or bump a version, or merge anything but the run's own showcase branch, and that only
-  at the end of `upload` (Step 9).
+- tag or bump a version, or merge or push anything but the run's own showcase branch merged into
+  the default branch, and that only at the end of `upload` (Step 9).
 
 ## Before anything — confirm this is a WoW repo
 
@@ -291,17 +291,21 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
    one before its first `## ` heading.
    Show the diff (`git -C <path> diff README.md`).
-6. **Commit and merge** (Step 9): commit this step's files (`showcase.json` with its `published`
-   record, and `README.md`), then merge the showcase branch into the default branch.
-7. **Description.** The description is published from the default branch as committed (`describe`
-   refuses a dirty README), which now carries the new README: run the `## Description sync` of
-   `/dev-copilot:wow-update-curseforge-project`. It prints the diff and saves without asking (the
-   owner's standing approval), then reads the text back. When Step 9 could not merge (the steps ran
-   on a branch that is not the run's showcase branch, or the merge conflicted), say that the
-   description waits for that branch to be merged, and that the owner then runs
-   `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
-8. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
+6. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
    Social preview) from `media/screenshots/showcase/social-preview.png`; GitHub has no API for it.
+7. **Commit** this step's files (`showcase.json` with its `published` record, and `README.md`)
+   (Step 9).
+8. **Finish: merge, push, delete the branch** (Step 9), the run's last git step: merge the showcase
+   branch into the default branch, push the default branch, then delete the showcase branch.
+9. **Description.** CurseForge's description is published from the default branch as pushed
+   (`describe` refuses a dirty README), so it is the one thing that follows the finish: run the
+   `## Description sync` of
+   `/dev-copilot:wow-update-curseforge-project`. It prints the diff and saves without asking (the
+   owner's standing approval), then reads the text back. When Step 9 could not merge or push (the
+   steps ran on a branch that is not the run's showcase branch, the merge conflicted, or the push
+   was refused), say that the description waits until the README is merged and pushed, and that the
+   owner then runs
+   `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
 
 ## Step 7 — `all`
 
@@ -319,13 +323,13 @@ End with, per addon:
   anything that did not stick);
 - every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, `captures/`, the
   `showcase/` files, `README.md`), the commit that holds them and its branch, and after `upload`
-  the merge commit on the default branch (never pushed: the owner pushes);
-- what the owner still owes: captures to take, a mapping or deck to approve, a push of the default
-  branch, a branch to merge when Step 9 could not, the social preview to set; and every addon skipped, with its reason.
+  the merge commit on the default branch and the pushed head (or why the push did not happen);
+- what the owner still owes: captures to take, a mapping or deck to approve, a branch to merge or
+  push when Step 9 could not, the social preview to set; and every addon skipped, with its reason.
 
 The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.
 
-## Step 9 — Commit and merge
+## Step 9 — Commit, merge and push
 
 Every step commits its own files in each addon's repo; nothing the command writes is left uncommitted.
 
@@ -343,10 +347,19 @@ Every step commits its own files in each addon's repo; nothing the command write
   addon; a step that changed nothing commits nothing. Text files the command writes land LF while the
   addon pins CRLF: after the commit, remove and check out each new text file again so the working
   tree matches.
-- **Merge** once, after `upload` has committed (Step 6 step 6): switch to the default branch and
-  `git merge --no-ff feat/<date>-showcase` with the subject `Merge feat/<date>-showcase: showcase
-  deck <YYYY-MM-DD>` and the session's attribution trailers, then delete the branch. A conflict stops
-  the merge (`git merge --abort`) and is reported, and the description sync then waits. When the
-  steps committed straight on the default branch there is nothing to merge.
-- **Never push** the default branch or the showcase branch, never tag, never bump a version: the owner
-  pushes.
+- **Finish: merge, push, delete the branch.** The flow's final git step, run once, after `upload`
+  has committed (Step 6 step 8), in this order and needing no confirmation (the owner's standing
+  request); `identify` and `build` never merge, push or delete a branch:
+  1. **Merge:** switch to the default branch and `git merge --no-ff feat/<date>-showcase` with the
+     subject `Merge feat/<date>-showcase: showcase deck <YYYY-MM-DD>` and the session's attribution
+     trailers. A conflict stops the finish (`git merge --abort`, still on the showcase branch's
+     commits) and is reported; nothing is pushed or deleted, and the description sync waits. When the
+     steps committed straight on the default branch there is nothing to merge.
+  2. **Push** the default branch (`git push origin <default branch>`), so GitHub holds the README and
+     the files the description links to before the description sync runs. Never force-push; a
+     refused push (the remote moved on) stops the finish and is reported with git's message: the
+     branch is kept, and the description sync waits.
+  3. **Delete the branch** once the push has landed: `git branch -d feat/<date>-showcase` (and its
+     remote copy, `git push origin --delete feat/<date>-showcase`, should one exist; the command
+     itself never pushes the showcase branch).
+- **Never tag, never bump a version.**
