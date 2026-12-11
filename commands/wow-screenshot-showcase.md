@@ -1,6 +1,6 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
-argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run]
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload waits for the owner's check of the rendered deck (no-review skips it), prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
+argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run] [no-review]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
 
@@ -46,13 +46,15 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
 
 - **Step:** `identify`, `build` or `upload`, each runnable alone. No step runs `identify` → `build` →
   `upload` in order, stopping wherever the owner's input is needed (captures to take, a mapping to
-  confirm, a login); a rerun picks up at the first step whose output is missing. Two older words are
+  confirm, the deck check before `upload`, a login); a rerun picks up at the first step whose output is missing. Two older words are
   still understood: `build_showcase` is `build`, and `check` is `upload dry-run`; say which you read.
 - **Scope:** nothing (the addon at the cwd), `all` (every roster addon except `LibKa0sSkinTester`, a
   developer showroom never published on CurseForge, which runs only when named), or one or more addon
   names as the roster's Folder column writes them (`AuraMaster`, `KickCD`).
 - **`dry-run`** (with `upload` only): print the upload plan (Step 5) and stop, changing nothing on
   CurseForge or in the addon.
+- **`no-review`** (with `upload`, or with no step): skip the deck check (Step 6 step 0), for an owner
+  who has already looked at the rendered slides. Say in the report that the check was skipped.
 - `commit` is no longer a word: every step commits (Step 9). Accept it and say it is not needed.
 
 Any other word: say which one and stop.
@@ -207,9 +209,14 @@ A rerun overwrites `showcase/`; git keeps the history.
    sheets show to be wrong (a skin whose frame texture fools the step test) may stand only when the
    report says which flag and why.
 7. **Place the callouts.** View each `callouts` and `strip` slide's crop and set each card's `target`
-   on the exact element the card describes, as `[x, y]` fractions of the crop (a 1000-px-wide crop
-   with the element at x = 545 gives 0.545). The renderer orders cards by target y, so the leaders
-   never cross; still check that no two targets sit on the same element. Validate again.
+   **beside** the element the card describes, never on it, as `[x, y]` fractions of the crop (a
+   1000-px-wide crop with the element's right edge at x = 545 and a clear gap after it gives about
+   0.553). The leader arrives from the right and ends in a small white dot, so put the dot in the
+   empty space just right of the element (8 to 12 crop pixels clear of its last pixel), level with its
+   vertical centre: on no text, icon or border, the element itself left fully readable. When nothing
+   to the element's right is clear, use the gap just left of it or above it. Measure the element's
+   edges on the full-size crop, not a preview. The renderer orders cards by target y, so the leaders
+   never cross; still check that no two targets point at the same element. Validate again.
 8. **Render.** `ka0s-showcase render <path>`. It re-crops, re-running the crop QC (a `qcFlags` entry in its report sends you back to step 6),
    keeping the capture stamp (only `crop` moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
    blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
@@ -221,13 +228,14 @@ A rerun overwrites `showcase/`; git keeps the history.
    `omitted` slides and `errors`. Errors stop the step. To redo only the GIF or the card, run
    `ka0s-showcase gif <path>` or `ka0s-showcase social <path>`.
 9. **Show the owner every slide and the GIF**: view each PNG yourself first (a callout on the wrong
-   element, crossed leaders, clipped text or a misplaced marker means fix the target or copy and render
-   again), then send the files to the owner with SendUserFile when it is available, else list their
+   element, a dot sitting on the content it points at instead of beside it, crossed leaders or clipped
+   text means fix the target or copy and render again), then send the files to the owner with SendUserFile when it is available, else list their
    paths. Name any slide the GIF left out (each is still uploaded on its own). The owner may edit the
    copy or targets; render again after each change.
 10. **First deck checkpoint.** The first deck the renderer produces for AuraMaster is the owner's
    approval checkpoint for the look: until they approve it, `build all` builds AuraMaster alone
-   and stops.
+   and stops. Every later deck still passes the owner's deck check before it is uploaded (Step 6
+   step 0).
 11. **Commit** the step's files (Step 9).
 
 ## Step 5 — The upload plan
@@ -270,6 +278,14 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
 
 ## Step 6 — `upload`
 
+0. **Deck check (a pause for the owner).** Nothing is uploaded until the owner has looked at the
+   rendered deck and approved it, unless `no-review` was passed. Send every slide PNG and the GIF
+   with SendUserFile (else list their paths), then ask with AskUserQuestion: *Upload this deck for
+   <Folder>?*, with **Upload it** and **Stop, I want changes**. The pause applies whether `upload`
+   follows `build` in the same run or runs on its own, and with `all` it is asked per addon. Stop, or
+   no answer: the addon is not uploaded; its build commit stays on the showcase branch, nothing is
+   merged or pushed, and the report says the deck waits for the owner's changes and a rerun of
+   `build` then `upload`. `dry-run` changes nothing, so it does not pause.
 1. **Log in.** Navigate to `https://authors.curseforge.com/#/projects/<projectId>/media` with
    `browser_navigate`, then `browser_snapshot`. Logged out (a sign-in page or a login button): tell the
    owner "Please log in to CurseForge in the browser window I opened, then tell me when you are done",

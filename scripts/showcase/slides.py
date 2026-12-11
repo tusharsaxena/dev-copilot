@@ -11,7 +11,8 @@ Playwright's `page.set_content` and screenshots it; nothing here needs a browser
 - `title`: the hero capture large on the right; the kicker carries the client pill
   (`client_pill_text` of the roster's Clients value).
 - `callouts`: the cropped window in the centre, numbered cards on the right ordered by target y,
-  each with a right-angle leader to a ringed marker on its target. The window's size comes from the
+  each with a right-angle leader ending in a small white dot on its target (no ring, so the dot
+  never covers the element; the target sits just beside the element, not on it). The window's size comes from the
   crop's own PNG/JPEG header (`image_size`), so the leaders are inline SVG computed here with
   `layout.leader_paths`; only when the size cannot be read does a small script place them after load.
 - `strip`: a wide capture with four numbered cards along the bottom, no leaders.
@@ -58,6 +59,7 @@ WIN_LEFT, WIN_TOP, WIN_MAX_W, WIN_MAX_H = 580, 170, 860, 800
 CARD_LEFT, CARD_TOP, CARD_H, CARD_GAP = 1920 - 64 - 300, 190, 136, 18
 ANCHOR_DY = 38  # the number circle's centre
 GUTTER_X, LANE_STEP = CARD_LEFT - 30, 14
+DOT_R = 5  # the leader's end: a bare white dot, no ring (owner ruling 2026-12-12)
 
 
 @dataclass
@@ -215,8 +217,7 @@ def _callouts(slide: dict, uri: str) -> tuple[str, str]:
     for path, (tx, ty) in zip(paths, targets):
         d = "M" + " L".join(_pt(p) for p in path)
         svg.append('<path class="leader" d="%s" fill="none" stroke="var(--accent-line)" stroke-width="2.5"/>' % d)
-        svg.append('<circle cx="%s" cy="%s" r="15" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="3"/>'
-                   '<circle cx="%s" cy="%s" r="4" fill="#fff"/>' % (round(tx, 1), round(ty, 1), round(tx, 1), round(ty, 1)))
+        svg.append('<circle cx="%s" cy="%s" r="%d" fill="#fff"/>' % (round(tx, 1), round(ty, 1), DOT_R))
     svg.append("</svg>")
     return win + cards_html + "".join(svg), ""
 
@@ -233,9 +234,8 @@ def _leader_script(targets_json: str, tops: list) -> str:
             "P.forEach(function(p,i){var x=G-lane[i]*S;"
             "h+='<path class=\"leader\" d=\"M'+A[i][0]+' '+A[i][1]+' L'+x+' '+A[i][1]+' L'+x+' '+p[1]+' L'+p[0]+' '+p[1]+'\" "
             "fill=\"none\" stroke=\"var(--accent-line)\" stroke-width=\"2.5\"/>'+"
-            "'<circle cx=\"'+p[0]+'\" cy=\"'+p[1]+'\" r=\"15\" fill=\"var(--accent-soft)\" stroke=\"var(--accent)\" stroke-width=\"3\"/>'+"
-            "'<circle cx=\"'+p[0]+'\" cy=\"'+p[1]+'\" r=\"4\" fill=\"#fff\"/>';});"
-            "document.getElementById('lead').innerHTML=h;});</script>" % (targets_json, anchors, GUTTER_X, LANE_STEP))
+            "'<circle cx=\"'+p[0]+'\" cy=\"'+p[1]+'\" r=\"%d\" fill=\"#fff\"/>';});"
+            "document.getElementById('lead').innerHTML=h;});</script>" % (targets_json, anchors, GUTTER_X, LANE_STEP, DOT_R))
 
 
 def _skin_label(skin, is_default: bool) -> str:

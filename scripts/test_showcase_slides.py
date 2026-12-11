@@ -145,11 +145,16 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(titles, ["Shared categories", "Restore", "Buffs and debuffs", "Leave a spell out"])
         self.assertEqual(len(re.findall(r'<path class="leader"', html_doc)), 4)
         self.assertNotIn("<script", html_doc)
+        # each leader ends in a bare white dot: no ringed marker over the content (2.22.0)
+        self.assertEqual(len(re.findall(r'<circle [^>]*r="5" fill="#fff"/>', html_doc)), 4)
+        self.assertNotIn('r="15"', html_doc)
 
     def test_callouts_unknown_size_falls_back_to_js(self):
         html_doc = build_slide_html(CALLOUTS, {"02-cat": "file:///nonexistent/crop.png"}, _ctx(index=2))
         self.assertIn("<script", html_doc)
         self.assertEqual(len(re.findall(r'<div class="card"', html_doc)), 4)
+        self.assertNotIn('r="15"', html_doc)
+        self.assertIn('r="5" fill="#fff"', html_doc)
 
 
 if __name__ == "__main__":

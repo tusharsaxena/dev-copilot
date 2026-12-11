@@ -266,7 +266,7 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
     SPEC = "commands/wow-screenshot-showcase.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run]\n",
+        self.assertIn("argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run] [no-review]\n",
                       read(self.SPEC))
 
     def test_named_subcommands_exist(self):
@@ -303,6 +303,12 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("pre-crop or delete a raw capture", text)
         self.assertIn("captures/cleaned/", text)
         self.assertNotIn("build_showcase all", text)
+        # the owner checks the deck before anything is uploaded; no-review skips it (2.22.0)
+        self.assertIn("**Deck check (a pause for the owner).**", text)
+        self.assertIn("`no-review`", text)
+        self.assertIn("[no-review]", text)
+        # callout targets sit beside the element, not on it (2.22.0)
+        self.assertIn("**beside** the element the card describes, never on it", text)
 
 
 if __name__ == "__main__":
