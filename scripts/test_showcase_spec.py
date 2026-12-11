@@ -129,6 +129,17 @@ class Validate(unittest.TestCase):
             slide(data, "03-unlocked")["crop"] = bad
             self.assertTrue(any("03-unlocked" in e and "crop" in e for e in validate(data)), bad)
 
+    def test_skins_crop_shapes(self):
+        # one crop for every skin capture, or a map skin key -> crop; absent means "auto"
+        for good in ("auto", [10, 20, 300, 200], {"ka0s": [0, 0, 50, 50]}, {"obsidian": "auto"}):
+            data = deck()
+            data["skins"]["crop"] = good
+            self.assertEqual(validate(data), [], good)
+        for bad in ([1, 2, 3], "manual", {"ka0s": [0, 0, -1, 5]}, {"glass": [0, 0, 5, 5]}, 7):
+            data = deck()
+            data["skins"]["crop"] = bad
+            self.assertTrue(any(e.startswith("skins.crop") for e in validate(data)), bad)
+
     def test_headline_is_two_strings(self):
         data = deck()
         slide(data, "02-spell-categories")["headline"] = ["one line only"]

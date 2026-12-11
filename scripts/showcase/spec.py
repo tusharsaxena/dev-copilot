@@ -130,6 +130,29 @@ def _validate_callouts(name: str, layout: str, callouts, errors: list, targets: 
             errors.append("%s: target %s is outside [0, 1]" % (where, t))
 
 
+def crop_ok(crop) -> bool:
+    """A crop setting: "auto" (detect the window edge) or [x, y, w, h] non-negative integers."""
+    return crop == "auto" or (isinstance(crop, list) and len(crop) == 4
+                              and all(_is_int(v) and v >= 0 for v in crop))
+
+
+def _validate_skins_crop(sk: dict, errors: list) -> None:
+    """`skins.crop`: one crop for every skin capture, or a map skin key -> crop (a key missing from
+    it is "auto"). Skin captures name no slide, so this is the only place their crop can be set."""
+    crop = sk.get("crop")
+    if crop is None:
+        return
+    if isinstance(crop, dict):
+        shots = sk.get("shots") if isinstance(sk.get("shots"), dict) else {}
+        for key, value in crop.items():
+            if key not in shots:
+                errors.append("skins.crop: %r names no skin in skins.shots" % key)
+            elif not crop_ok(value):
+                errors.append('skins.crop.%s: must be "auto" or [x, y, w, h] non-negative integers' % key)
+    elif not crop_ok(crop):
+        errors.append('skins.crop: must be "auto", [x, y, w, h] non-negative integers, or a map skin key -> crop')
+
+
 def _validate_slide(i: int, s, shot_ids: set, seen: set, errors: list) -> str | None:
     if not isinstance(s, dict):
         errors.append("slides[%d]: must be an object" % i)
@@ -152,9 +175,7 @@ def _validate_slide(i: int, s, shot_ids: set, seen: set, errors: list) -> str | 
             errors.append("%s: a %s slide needs a shot" % (name, layout))
     elif shot not in shot_ids:
         errors.append("%s: shot %r names no shot id" % (name, shot))
-    crop = s.get("crop", "auto")
-    if crop != "auto" and not (isinstance(crop, list) and len(crop) == 4
-                               and all(_is_int(v) and v >= 0 for v in crop)):
+    if not crop_ok(s.get("crop", "auto")):
         errors.append('%s: crop must be "auto" or [x, y, w, h] non-negative integers' % name)
     headline = s.get("headline")
     if headline is None:
@@ -215,6 +236,8 @@ def validate(data: dict) -> list[str]:
         sk = data.get("skins")
         if not (isinstance(sk, dict) and isinstance(sk.get("shots"), dict) and sk["shots"]):
             errors.append("skins: a skins slide needs skins.shots (skin key -> capture file)")
+    if isinstance(data.get("skins"), dict):
+        _validate_skins_crop(data["skins"], errors)
     return errors
 
 

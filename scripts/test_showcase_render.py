@@ -99,6 +99,31 @@ class AutoCrop(unittest.TestCase):
         self.assertEqual(crop.auto_box(Image.new("RGB", (640, 360), (10, 20, 30))), (0, 0, 640, 360))
 
 
+@unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
+class SkinsCrop(unittest.TestCase):
+    def test_skins_crop_cuts_skin_captures(self):
+        # red under: skin captures named no slide, so crop_all always auto-cropped them and a busy
+        # full-screen capture kept the whole screen (DropWatcher's showcase, 2026-12-12)
+        from PIL import Image
+        from showcase import render
+        with tempfile.TemporaryDirectory() as d:
+            fixture_repo(d)
+            p = os.path.join(d, "media", "screenshots", "showcase.json")
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+            data["skins"]["crop"] = {"ka0s": [100, 50, 400, 300]}
+            report = render.crop_all(d, data, save=False)
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(report["crops"]["skin:ka0s"]["box"], [100, 50, 400, 300])
+            self.assertEqual(report["crops"]["skin:obsidian"]["crop"], "auto")
+            out = os.path.join(d, "media", "screenshots", "showcase", "crops")
+            with Image.open(os.path.join(out, "skin-ka0s.png")) as im:
+                self.assertEqual(im.size, (400, 300))
+            data["skins"]["crop"] = [10, 10, 200, 100]   # one box for every skin
+            report = render.crop_all(d, data, save=False)
+            self.assertEqual(report["crops"]["skin:obsidian"]["box"], [10, 10, 200, 100])
+
+
 def git(cwd, *args):
     subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True)
 

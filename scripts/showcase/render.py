@@ -111,11 +111,18 @@ def _crop_file(shot_id: str) -> str:
 
 
 def _slide_crops(data: dict) -> dict:
-    """shot id -> crop setting, from the first slide that uses the shot (default "auto")."""
+    """shot id -> crop setting (default "auto"): a shot's from the first slide that uses it, and a
+    skin capture's ("skin:<key>") from `skins.crop`, one setting for all or a map skin key -> setting."""
     out = {}
     for s in data.get("slides", []):
         if s.get("shot") and s["shot"] not in out:
             out[s["shot"]] = s.get("crop", "auto")
+    sk = data.get("skins") if isinstance(data.get("skins"), dict) else {}
+    crop = sk.get("crop")
+    for key in (sk.get("shots") or {}):
+        setting = crop.get(key, "auto") if isinstance(crop, dict) else crop
+        if setting is not None:
+            out["skin:" + key] = setting
     return out
 
 
