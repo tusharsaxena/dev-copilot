@@ -5,7 +5,8 @@ with the published gallery, keeping every other line of the section after the ne
 inserts the section before the first `## ` heading when the README has none.
 
 `set_hero` puts one image (the showcase GIF) on its own line directly below the README's badge
-block: the first run of image-only lines after the H1. A hero already there (an image-only line
+block: the first run of image-only lines after the H1, `<br>` lines inside it included (the
+standard's badge row is two lines split by one). A hero already there (an image-only line
 after one blank line, its URL ending `.gif`) is replaced, so a rerun keeps one hero. With no badges
 it goes directly below the H1; with no H1, at the top.
 
@@ -37,6 +38,7 @@ _H2 = re.compile(r"^##(?!#)\s")
 _SCREENSHOTS = re.compile(r"^##\s+screenshots\s*#*\s*$", re.IGNORECASE)
 _CAPTION = re.compile(r"^\s*(\*\*_.+_\*\*|_\*\*.+\*\*_|\*\*.+\*\*)\s*$")
 _MD_IMAGE = r"\[?!\[[^\]]*\]\([^)]*\)(?:\]\([^)]*\))?"
+_BR_LINE = re.compile(r"^\s*<br\s*/?>\s*$", re.IGNORECASE)
 _IMAGE_LINE = re.compile(r"^\s*(?:(?:" + _MD_IMAGE + r"|<img\b[^>]*>)\s*)+$", re.IGNORECASE)
 
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -95,8 +97,10 @@ def set_hero(readme, url, alt):
     while i < len(lines) and not lines[i].strip():
         i += 1
     j = i
-    while j < len(lines) and not mask[j] and _IMAGE_LINE.match(lines[j]):
+    while j < len(lines) and not mask[j] and (_IMAGE_LINE.match(lines[j]) or (j > i and _BR_LINE.match(lines[j]))):
         j += 1
+    while j > i and _BR_LINE.match(lines[j - 1]):
+        j -= 1                        # a trailing <br> is not part of the block
     end = j if j > i else at          # just past the badges, or past the H1
     k = end
     while k < len(lines) and not lines[k].strip():

@@ -94,6 +94,15 @@ class SetHero(unittest.TestCase):
         out = set_hero("# Title\r\n\r\nText.\r\n", "https://cdn/s.gif", "S")
         self.assertEqual(out, "# Title\r\n\r\n![S](https://cdn/s.gif)\r\n\r\nText.\r\n")
 
+    def test_a_br_line_inside_the_badge_block_keeps_it_one_block(self):
+        # red under: the badge run ending at the <br> line, which puts the GIF between the two rows
+        src = ("# A (Retail)\n\n![Interface](https://img.shields.io/a)\n<br>\n"
+               "![Tests](https://img.shields.io/b)\n\nIntro text.\n")
+        out = set_hero(src, "https://cdn/s.gif", "S")
+        self.assertEqual(out, "# A (Retail)\n\n![Interface](https://img.shields.io/a)\n<br>\n"
+                              "![Tests](https://img.shields.io/b)\n\n![S](https://cdn/s.gif)\n\nIntro text.\n")
+        self.assertEqual(set_hero(out, "https://cdn/t.gif", "T").count(".gif"), 1)
+
     def test_a_png_after_badges_is_not_taken_for_the_hero(self):
         src = self.BADGES.replace("Intro text.", "![Shot](https://cdn/a.png)")
         out = set_hero(src, "https://cdn/s.gif", "S")
