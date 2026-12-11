@@ -261,12 +261,12 @@ class CurseForgeProjectSpec(unittest.TestCase):
 class ScreenshotShowcaseSpec(unittest.TestCase):
     """wow-screenshot-showcase (SS-10): every `ka0s-showcase` subcommand it names exists, it runs
     wow-update-curseforge-project's `## Description sync` by that heading, and it keeps the
-    owner's guard rails (the delete list, the Logo, commit only with `commit`)."""
+    owner's guard rails (the delete list, the Logo, a commit per step, one merge after upload, no push)."""
 
     SPEC = "commands/wow-screenshot-showcase.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [identify | build_showcase | check | upload] [all | <Addon>...] [commit]\n",
+        self.assertIn("argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run]\n",
                       read(self.SPEC))
 
     def test_named_subcommands_exist(self):
@@ -292,6 +292,11 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("/console screenshotQuality 10", text)
         self.assertIn("Logo", text)
         self.assertIn("LibKa0sSkinTester", text)
+        # every step commits, upload merges the run's branch once, nothing is pushed (2.20.0)
+        self.assertIn("## Step 9 — Commit and merge", text)
+        self.assertIn("git merge --no-ff feat/<date>-showcase", text)
+        self.assertIn("**Never push**", text)
+        self.assertNotIn("build_showcase all", text)
 
 
 if __name__ == "__main__":
