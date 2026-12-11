@@ -67,9 +67,9 @@ The files, per addon (all under `media/screenshots/`):
 | Path | What | In git |
 |---|---|---|
 | `showcase.json` | shot list, slide copy, capture stamp, upload record | yes |
-| `captures/` | the owner's raw captures | no (git-ignored) |
-| `captures/crops/<shot-id>.png`, `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | no (inside `captures/`) |
-| `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | no (inside `captures/`) |
+| `captures/` | the owner's raw captures | yes |
+| `captures/crops/<shot-id>.png`, `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | yes |
+| `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | yes |
 | `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
 | `showcase/showcase.gif` | the animated deck, 960x540 | yes |
 | `showcase/social-preview.png` | 1280x640 GitHub social card | yes |
@@ -126,10 +126,13 @@ A rerun overwrites `showcase/`; git keeps the history.
    freely between runs; keep their edits unless they choose otherwise.
 4. Write the file (LF, two-space indent) and run `ka0s-showcase validate <path>`. Exit 2: fix every
    error it names and validate again.
-5. **Folders and ignore lines.** Create `media/screenshots/captures/`. Add the line
-   `media/screenshots/captures/` to the addon's `.gitignore` when no line covers it. When `.pkgmeta`
-   has no `media/screenshots` entry under `ignore:`, add `- media/screenshots` there, as the standard's
-   `packaging` section requires once the folder exists. Edit both files in place, keeping their style.
+5. **Folders and ignore lines.** Create `media/screenshots/captures/`. The captures and crops are
+   committed with the deck (the owner's ruling), so the folder is never git-ignored: remove a
+   `media/screenshots/captures/` line (and the comment line written above it) that an older version
+   of this command added to the addon's `.gitignore`. When `.pkgmeta` has no `media/screenshots`
+   entry under `ignore:`, add `- media/screenshots` there, as the standard's `packaging` section
+   requires once the folder exists, so none of it ships in the zip. Edit both files in place,
+   keeping their style.
 6. **Print the capture checklist.** First the two client settings to run once:
    `/console screenshotFormat png` and `/console screenshotQuality 10`. Then numbered steps, one per
    shot and per skin capture, each with the exact file name to save as, the setup commands in order,
@@ -157,7 +160,7 @@ A rerun overwrites `showcase/`; git keeps the history.
 4. **Look at every capture** (Read the image). A capture that shows personal data, the wrong skin, or
    not what its `shows` asks for goes back to the owner by name; stop until it is replaced.
 5. **Crop.** `ka0s-showcase crop <path>` cuts each capture to its window into `captures/crops/`
-   (git-ignored with the captures; a `showcase/crops/` folder left by an older build is removed and
+   (committed with the captures; a `showcase/crops/` folder left by an older build is removed and
    its crops rebuilt in the new place, and the report names them in `legacyCropsRemoved`) and stamps
    `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops` report
    gives each shot's box. Set a box that is wrong as an explicit `[x, y, w, h]` in source pixels: a
@@ -318,8 +321,9 @@ The command never marks its own upload or deck as smoke-passed; the owner checks
 ## Step 9 — Commit (only with `commit`)
 
 With `commit`, commit each addon's written files in that addon's repo, on its current branch, by
-explicit path (`git add media/screenshots/showcase.json media/screenshots/showcase .gitignore .pkgmeta
-README.md`, only those this run touched; `captures/` is ignored and never committed): one commit per
+explicit path (`git add media/screenshots/showcase.json media/screenshots/showcase
+media/screenshots/captures .gitignore .pkgmeta README.md`, only those this run touched; the raw
+captures, the crops and their QC sheets are committed with the deck): one commit per
 addon and step, subject `Showcase: shot list and capture checklist`, `Showcase: render the deck` or
 `Showcase: publish to CurseForge`, with the session's attribution trailers. Never push, never merge,
 never commit anything else in the addon. Without `commit`, write the files and list them.

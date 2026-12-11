@@ -5,7 +5,7 @@ function here; each returns a JSON-able report (`errors` non-empty means the ste
 
 - `crop_all`: match the captures in `media/screenshots/captures/` to shots (as `ka0s-showcase match`
   does), cut each to its window (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
-  `media/screenshots/captures/crops/<shot-id>.png` (skin captures: `skin-<key>.png`; git-ignored
+  `media/screenshots/captures/crops/<shot-id>.png` (skin captures: `skin-<key>.png`; committed
   with the captures), check every box (`crop.qc`: each side on the window's own edge, one window per
   box) with a zoomed edge sheet per crop in `captures/crops/qc/`, and record `capture.commit`
   (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. A `showcase/crops/` folder left by
@@ -45,7 +45,7 @@ from showcase import crop, gif, repo, skindefs, slides, spec  # noqa: E402
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
 OUT_DIR = "media/screenshots/showcase"
-CROPS_DIR = CAPTURES_DIR + "/crops"     # git-ignored with the captures
+CROPS_DIR = CAPTURES_DIR + "/crops"     # committed with the captures
 LEGACY_CROPS_DIR = OUT_DIR + "/crops"   # where builds before 2.19.0 put them
 QC_DIR = CROPS_DIR + "/qc"
 FONTS_DIR = "libs/LibKa0s/media/fonts"
