@@ -246,8 +246,16 @@ def _skin_label(skin, is_default: bool) -> str:
     return '<div class="lbl" data-skin="%s">%s%s <span class="sw">%s</span></div>' % (_e(skin.key), _e(label), pill, chips)
 
 
+FAN_BOX = (1230, 640, 356)   # card centre x, max width, max height: the approved landscape card
+FAN_PIVOT_Y = 819            # px below a card's top edge that every card turns around
+
+
 def _fan(skins: list, shot_uris: dict) -> str:
+    """The Fan: each card fitted inside FAN_BOX, so a portrait or near-square capture (a skin
+    picker) gets a narrower card rather than one that runs into the legend; every card shares
+    the centre line and the pivot, so the hand spreads the same way whatever the shape."""
     pos = fan_positions(len(skins))
+    cx, max_w, max_h = FAN_BOX
     cards = []
     # Back to front, so the default (index 0) comes last; z-index decides the stacking anyway.
     for i in reversed(range(len(skins))):
@@ -255,8 +263,11 @@ def _fan(skins: list, shot_uris: dict) -> str:
         if not uri:
             continue
         _, angle, z = pos[i]
-        cards.append('<div class="fan-card" data-skin="%s" style="transform:rotate(%sdeg);z-index:%d"><img src="%s" alt=""></div>'
-                     % (_e(skins[i].key), angle, z, _e(uri)))
+        w, h = _contain(image_size(uri), max_w, max_h)
+        cards.append('<div class="fan-card" data-skin="%s" style="left:%dpx;width:%dpx;'
+                     'transform-origin:50%% %dpx;transform:rotate(%sdeg);z-index:%d">'
+                     '<img src="%s" alt="" style="width:%dpx;height:%dpx"></div>'
+                     % (_e(skins[i].key), cx - w // 2, w, FAN_PIVOT_Y, angle, z, _e(uri), w, h))
     labels = "".join(_skin_label(s, i == 0) for i, s in enumerate(skins))
     return "".join(cards) + '<div class="fan-labels" style="%s">%s</div>' % (fan_label_style(skins), labels)
 

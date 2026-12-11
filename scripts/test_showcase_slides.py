@@ -100,6 +100,26 @@ class SlidesTest(unittest.TestCase):
         # The default is the flat card on top.
         self.assertRegex(html_doc, r'<div class="fan-card" data-skin="ka0s" style="[^"]*rotate\(0(\.0)?deg\)[^"]*z-index:9')
 
+    def test_fan_fits_portrait_cards_in_the_box(self):
+        import os, struct, tempfile, zlib
+        from showcase.slides import FAN_BOX, FAN_PIVOT_Y
+        def png(path, w, h):
+            raw = b"".join(b"\x00" + b"\x00" * (w * 3) for _ in range(h))
+            def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+            open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                                   + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        d = tempfile.mkdtemp()
+        wide, tall = os.path.join(d, "wide.png"), os.path.join(d, "tall.png")
+        png(wide, 1296, 720); png(tall, 370, 400)
+        skins = [Skin("ka0s", "Ka0s Default", ["#101010", "#ffd100"]), Skin("obsidian", "Obsidian", ["#000", "#39f"])]
+        slide = {"id": "09-skins", "layout": "skins", "headline": ["a", "b"], "body": "x"}
+        doc = build_slide_html(slide, {"ka0s": "file://" + tall, "obsidian": "file://" + wide}, _ctx(index=9, total=9), skins)
+        cx, mw, mh = FAN_BOX
+        # the portrait card is fitted by height and centred; the landscape one keeps the approved card
+        self.assertRegex(doc, r'data-skin="ka0s" style="left:%dpx;width:%dpx;transform-origin:50%% %dpx;' % (cx - 329 // 2, 329, FAN_PIVOT_Y))
+        self.assertIn('style="width:329px;height:356px"', doc)
+        self.assertRegex(doc, r'data-skin="obsidian" style="left:910px;width:640px;')
+
     def test_fan_legend_fits_one_row(self):
         from showcase.slides import fan_label_style
         full = ["Ka0s Default", "Obsidian", "Azeroth", "Glass", "High Contrast", "Ember", "WoW Default",
