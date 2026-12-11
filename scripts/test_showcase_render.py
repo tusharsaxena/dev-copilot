@@ -7,6 +7,7 @@ under the render venv's Python (~/.claude/dev-copilot/showcase/venv/bin/python) 
 
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -174,6 +175,22 @@ class SkinsCrop(unittest.TestCase):
             out = os.path.join(d, "media", "screenshots", "captures", "crops")
             with Image.open(os.path.join(out, "skin-ka0s.png")) as im:
                 self.assertEqual(im.size, (400, 300))
+            # the raw captures are read-only: cropping never rewrites, moves or deletes one
+            raw = os.path.join(d, "media", "screenshots", "captures", "raw")
+            def snapshot():
+                return {n: Path(raw, n).read_bytes() for n in os.listdir(raw)}
+            before = snapshot()
+            report = render.crop_all(d, data, save=False)
+            self.assertEqual(snapshot(), before)
+            # crop reads working copies in cleaned/, named for their shot ("02-Window.PNG" -> 02-window.png)
+            cleaned = os.path.join(d, "media", "screenshots", "captures", "cleaned")
+            self.assertTrue(os.path.isfile(os.path.join(cleaned, "02-window.png")), os.listdir(cleaned))
+            self.assertEqual(report["crops"]["02-window"]["capture"], "02-Window.PNG")
+            # a fix made in cleaned/ survives a re-crop while its raw capture is unchanged
+            with Image.open(os.path.join(cleaned, "skin-ka0s.png")) as im:
+                im.convert("RGB").resize((500, 400)).save(os.path.join(cleaned, "skin-ka0s.png"))
+            report = render.crop_all(d, data, save=False)
+            self.assertNotIn("skin-ka0s.png", report["cleanedCopied"])
             data["skins"]["crop"] = [10, 10, 200, 100]   # one box for every skin
             report = render.crop_all(d, data, save=False)
             self.assertEqual(report["crops"]["skin:obsidian"]["box"], [10, 10, 200, 100])
@@ -186,12 +203,12 @@ def git(cwd, *args):
 def fixture_repo(d):
     """A repo with a 3-slide deck (title, callouts, skins), solid-color captures and two skins."""
     from PIL import Image, ImageDraw
-    os.makedirs(os.path.join(d, "media", "screenshots", "captures"))
+    os.makedirs(os.path.join(d, "media", "screenshots", "captures", "raw"))
     os.makedirs(os.path.join(d, "libs", "LibKa0s"))
     for name, text in (("SkinDefs.lua", SKINDEFS), ("SkinDefsOthers.lua", SKINDEFS_OTHERS)):
         with open(os.path.join(d, "libs", "LibKa0s", name), "w", encoding="utf-8") as f:
             f.write(text)
-    cap = os.path.join(d, "media", "screenshots", "captures")
+    cap = os.path.join(d, "media", "screenshots", "captures", "raw")
     Image.new("RGB", (1920, 1080), (60, 90, 140)).save(os.path.join(cap, "01-hero.png"))
     framed = Image.new("RGB", (1920, 1080), (30, 60, 30))
     ImageDraw.Draw(framed).rectangle((600, 200, 1299, 899), fill=(18, 18, 24), outline=(220, 220, 230), width=3)

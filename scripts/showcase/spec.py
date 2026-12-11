@@ -4,9 +4,12 @@
 design describes it and returns error strings (empty list = valid). Errors about a slide name the
 slide id, so the owner can find the entry to fix.
 
-`match_captures` maps the owner's raw captures in `media/screenshots/captures/` to shot ids: first
+`match_captures` maps the owner's raw captures in `media/screenshots/captures/raw/` to shot ids: first
 by case-insensitive file stem against each shot's `file` (so `01-Hero.PNG` and `01-hero.jpg` both
 match `01-hero.png`), then unmatched shots take the unmatched files in modification-time order.
+
+`move_to_raw` moves raw captures an older version left directly in `media/screenshots/captures/`
+(image files, and any folder but `raw/` and `crops/`) into `captures/raw/`, their sibling.
 """
 
 import json
@@ -16,12 +19,42 @@ import subprocess
 
 LAYOUTS = ("title", "callouts", "strip", "skins")
 _ACCENT = re.compile(r"^#[0-9a-fA-F]{6}$")
-# Files in captures/ that count as captures; anything else (Thumbs.db, desktop.ini) is ignored.
+CAPTURES_DIR = "media/screenshots/captures"
+RAW_DIR = CAPTURES_DIR + "/raw"        # the owner's raw captures
+CLEANED_DIR = CAPTURES_DIR + "/cleaned"  # working copies of raw/ under each shot's name: crop reads these
+CROPS_DIR = CAPTURES_DIR + "/crops"    # the cleaned crops and their QC sheets, raw/'s sibling
+# Files in captures/raw/ that count as captures; anything else (Thumbs.db, desktop.ini) is ignored.
 CAPTURE_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".tga", ".tif", ".tiff", ".webp")
 # Layouts that draw a capture and carry callout cards: (min, max) callouts.
 _CALLOUT_COUNTS = {"callouts": (1, 5), "strip": (4, 4)}
 SKIN_STYLES = ("fan", "grid")
 GRID_MAX_CARDS = 4
+
+
+def move_to_raw(repo_dir: str) -> list:
+    """Move raw captures left in captures/ itself (by versions before 2.21.0) into captures/raw/.
+
+    Image files and every folder except `raw/`, `cleaned/` and `crops/` move; dotfiles stay. Returns the names
+    moved. Nothing moves onto a name that already exists in raw/ (that one is reported, not moved).
+    """
+    cap = os.path.join(repo_dir, CAPTURES_DIR)
+    raw = os.path.join(repo_dir, RAW_DIR)
+    if not os.path.isdir(cap):
+        return []
+    moved = []
+    for name in sorted(os.listdir(cap)):
+        src = os.path.join(cap, name)
+        if name.startswith(".") or name in ("raw", "cleaned", "crops"):
+            continue
+        if os.path.isfile(src) and os.path.splitext(name)[1].lower() not in CAPTURE_EXT:
+            continue
+        os.makedirs(raw, exist_ok=True)
+        dst = os.path.join(raw, name)
+        if os.path.exists(dst):
+            continue
+        os.rename(src, dst)
+        moved.append(name)
+    return moved
 
 
 def load(path: str) -> dict:

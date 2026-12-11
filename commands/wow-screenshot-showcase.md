@@ -1,5 +1,5 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
 argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
@@ -26,8 +26,12 @@ ignores, so nothing ships in the addon's zip.
 - replace the live CurseForge description with anything but `describe`'s text from the merged README
   (the replacement itself needs no confirmation: show its diff in the report);
 - write anything into this plugin repo, or slides anywhere but the addon's `media/screenshots/`;
-- push, tag or bump a version, or merge anything but the run's own showcase branch, and that only
-  at the end of `upload` (Step 9).
+- modify, re-save, rename, pre-crop or delete a raw capture in `media/screenshots/captures/raw/`
+  during a run: the owner's captures are read-only to every step, and a wrong one goes back to the
+  owner. Raw captures are removed only when a new showcase is started (`identify` step 3, the owner
+  choosing a new capture set);
+- tag or bump a version, or merge or push anything but the run's own showcase branch merged into
+  the default branch, and that only at the end of `upload` (Step 9).
 
 ## Before anything — confirm this is a WoW repo
 
@@ -69,7 +73,8 @@ The files, per addon (all under `media/screenshots/`):
 | Path | What | In git |
 |---|---|---|
 | `showcase.json` | shot list, slide copy, capture stamp, upload record | yes |
-| `captures/` | the owner's raw captures | yes |
+| `captures/raw/` | the owner's raw captures, read-only to the command | yes |
+| `captures/cleaned/<shot file stem>.<ext>`, `captures/cleaned/skin-<key>.<ext>` | working copies of the matched raw captures under their shot's name, which the command may rename, swap or fix before cropping | yes |
 | `captures/crops/<shot-id>.png`, `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | yes |
 | `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | yes |
 | `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
@@ -125,10 +130,14 @@ A rerun overwrites `showcase/`; git keeps the history.
 3. **Existing file.** When `showcase.json` already exists, never overwrite it silently: build the new
    draft in the session scratchpad, show the owner a unified diff against the file, and ask
    (AskUserQuestion: replace, keep the current file, or merge named parts). The owner edits the file
-   freely between runs; keep their edits unless they choose otherwise.
+   freely between runs; keep their edits unless they choose otherwise. A replaced shot list starts a
+   new showcase: ask, in the same question, whether the old raw captures in `captures/raw/` and
+   their crops go (a new capture set) or stay (the same captures, a new deck). Only that answer ever
+   deletes a raw capture; git keeps the old set.
 4. Write the file (LF, two-space indent) and run `ka0s-showcase validate <path>`. Exit 2: fix every
    error it names and validate again.
-5. **Folders and ignore lines.** Create `media/screenshots/captures/`. The captures and crops are
+5. **Folders and ignore lines.** Create `media/screenshots/captures/raw/` (the owner's captures;
+   `captures/crops/` beside it is the command's). The captures and crops are
    committed with the deck (the owner's ruling), so the folder is never git-ignored: remove a
    `media/screenshots/captures/` line (and the comment line written above it) that an older version
    of this command added to the addon's `.gitignore`. When `.pkgmeta` has no `media/screenshots`
@@ -139,7 +148,7 @@ A rerun overwrites `showcase/`; git keeps the history.
    `/console screenshotFormat png` and `/console screenshotQuality 10`. Then numbered steps, one per
    shot and per skin capture, each with the exact file name to save as, the setup commands in order,
    the skin to select, and what the shot must show. End with where to drop the files
-   (`<path>/media/screenshots/captures/`; WoW saves screenshots in its `Screenshots` folder, and the
+   (`<path>/media/screenshots/captures/raw/`; WoW saves screenshots in its `Screenshots` folder, and the
    owner renames each one to its checklist name) and the command to run next
    (`/dev-copilot:wow-screenshot-showcase build <Folder>`).
 7. **Commit** the step's files (Step 9).
@@ -153,16 +162,25 @@ A rerun overwrites `showcase/`; git keeps the history.
    `ka0s-showcase venv-ensure --yes`. Never install anything system-wide and never use sudo. Declined:
    stop the step.
 2. **Validate.** `ka0s-showcase validate <path>`; exit 2 stops the step with its errors.
-3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/` to shots by file
+3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/raw/` to shots by file
    stem, ignoring case and extension (`01-Hero.PNG` matches `01-hero.png`); a shot with no matching
    name takes the next unmatched file in modification-time order. It prints `mapping` (shot id → file),
    `skins` (skin key → file), `unused` and `errors`. Errors stop the step: two files sharing a stem
    (keep one), or a shot with no capture (name it and the checklist step that makes it). Show the
    mapping, flagging every pair that came from the time-order fallback rather than a name, and ask the
-   owner to confirm it before anything is rendered. A wrong pair is fixed by renaming the file.
+   owner to confirm it before anything is rendered. The raw file is never renamed to fix a pair: fix
+   it in `captures/cleaned/` (step 5), or the owner renames their own file. Captures an older version left directly in `captures/` (image files,
+   and folders other than `raw/` and `crops/`) are moved into `captures/raw/` first, byte for byte,
+   and named in `movedToRaw`; that move is the only time the command touches a raw capture's path.
 4. **Look at every capture** (Read the image). A capture that shows personal data, the wrong skin, or
    not what its `shows` asks for goes back to the owner by name; stop until it is replaced.
-5. **Crop.** `ka0s-showcase crop <path>` cuts each capture to its window into `captures/crops/`
+5. **Crop.** `ka0s-showcase crop <path>` first copies each matched raw capture into
+   `captures/cleaned/` under its shot's name (the shot's `file` stem, or `skin-<key>`; the report's
+   `cleanedCopied` names the copies made), then cuts each cleaned copy to its window into
+   `captures/crops/`. `cleaned/` is the command's working copy: rename, swap or fix a file there
+   before cropping (a wrong pair: copy the right raw capture onto the shot's cleaned name). A cleaned
+   copy is kept across re-crops and replaced only when its raw capture is newer (the owner took it
+   again), so such a fix lasts until then
    (committed with the captures; a `showcase/crops/` folder left by an older build is removed and
    its crops rebuilt in the new place, and the report names them in `legacyCropsRemoved`) and stamps
    `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops` report
@@ -170,7 +188,7 @@ A rerun overwrites `showcase/`; git keeps the history.
    slide's `crop` for a shot, `skins.crop` for a skin capture (one box for every skin, or a map of
    skin key to box, since skins with a thicker frame or no outline sit on different pixels). A
    full-screen capture with the player's UI around the window is where the auto box keeps the whole
-   screen. Never pre-crop the owner's captures to get around it.
+   screen. Prefer an explicit box to editing a cleaned copy, and never edit a raw capture.
 6. **Crop QC.** No crop goes into a slide until it passes. The `crop` report carries, per crop, a
    `qc` block (each side's verdict, `innerBorders`, the `sheet` path) and a run-wide `qcFlags` list:
    - `ok` / `image-border`: the side sits on the window's own edge, or on the capture's border;
@@ -291,17 +309,21 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
    one before its first `## ` heading.
    Show the diff (`git -C <path> diff README.md`).
-6. **Commit and merge** (Step 9): commit this step's files (`showcase.json` with its `published`
-   record, and `README.md`), then merge the showcase branch into the default branch.
-7. **Description.** The description is published from the default branch as committed (`describe`
-   refuses a dirty README), which now carries the new README: run the `## Description sync` of
-   `/dev-copilot:wow-update-curseforge-project`. It prints the diff and saves without asking (the
-   owner's standing approval), then reads the text back. When Step 9 could not merge (the steps ran
-   on a branch that is not the run's showcase branch, or the merge conflicted), say that the
-   description waits for that branch to be merged, and that the owner then runs
-   `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
-8. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
+6. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
    Social preview) from `media/screenshots/showcase/social-preview.png`; GitHub has no API for it.
+7. **Commit** this step's files (`showcase.json` with its `published` record, and `README.md`)
+   (Step 9).
+8. **Finish: merge, push, delete the branch** (Step 9), the run's last git step: merge the showcase
+   branch into the default branch, push the default branch, then delete the showcase branch.
+9. **Description.** CurseForge's description is published from the default branch as pushed
+   (`describe` refuses a dirty README), so it is the one thing that follows the finish: run the
+   `## Description sync` of
+   `/dev-copilot:wow-update-curseforge-project`. It prints the diff and saves without asking (the
+   owner's standing approval), then reads the text back. When Step 9 could not merge or push (the
+   steps ran on a branch that is not the run's showcase branch, the merge conflicted, or the push
+   was refused), say that the description waits until the README is merged and pushed, and that the
+   owner then runs
+   `/dev-copilot:wow-update-curseforge-project apply <Folder>`.
 
 ## Step 7 — `all`
 
@@ -319,13 +341,13 @@ End with, per addon:
   anything that did not stick);
 - every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, `captures/`, the
   `showcase/` files, `README.md`), the commit that holds them and its branch, and after `upload`
-  the merge commit on the default branch (never pushed: the owner pushes);
-- what the owner still owes: captures to take, a mapping or deck to approve, a push of the default
-  branch, a branch to merge when Step 9 could not, the social preview to set; and every addon skipped, with its reason.
+  the merge commit on the default branch and the pushed head (or why the push did not happen);
+- what the owner still owes: captures to take, a mapping or deck to approve, a branch to merge or
+  push when Step 9 could not, the social preview to set; and every addon skipped, with its reason.
 
 The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.
 
-## Step 9 — Commit and merge
+## Step 9 — Commit, merge and push
 
 Every step commits its own files in each addon's repo; nothing the command writes is left uncommitted.
 
@@ -343,10 +365,19 @@ Every step commits its own files in each addon's repo; nothing the command write
   addon; a step that changed nothing commits nothing. Text files the command writes land LF while the
   addon pins CRLF: after the commit, remove and check out each new text file again so the working
   tree matches.
-- **Merge** once, after `upload` has committed (Step 6 step 6): switch to the default branch and
-  `git merge --no-ff feat/<date>-showcase` with the subject `Merge feat/<date>-showcase: showcase
-  deck <YYYY-MM-DD>` and the session's attribution trailers, then delete the branch. A conflict stops
-  the merge (`git merge --abort`) and is reported, and the description sync then waits. When the
-  steps committed straight on the default branch there is nothing to merge.
-- **Never push** the default branch or the showcase branch, never tag, never bump a version: the owner
-  pushes.
+- **Finish: merge, push, delete the branch.** The flow's final git step, run once, after `upload`
+  has committed (Step 6 step 8), in this order and needing no confirmation (the owner's standing
+  request); `identify` and `build` never merge, push or delete a branch:
+  1. **Merge:** switch to the default branch and `git merge --no-ff feat/<date>-showcase` with the
+     subject `Merge feat/<date>-showcase: showcase deck <YYYY-MM-DD>` and the session's attribution
+     trailers. A conflict stops the finish (`git merge --abort`, still on the showcase branch's
+     commits) and is reported; nothing is pushed or deleted, and the description sync waits. When the
+     steps committed straight on the default branch there is nothing to merge.
+  2. **Push** the default branch (`git push origin <default branch>`), so GitHub holds the README and
+     the files the description links to before the description sync runs. Never force-push; a
+     refused push (the remote moved on) stops the finish and is reported with git's message: the
+     branch is kept, and the description sync waits.
+  3. **Delete the branch** once the push has landed: `git branch -d feat/<date>-showcase` (and its
+     remote copy, `git push origin --delete feat/<date>-showcase`, should one exist; the command
+     itself never pushes the showcase branch).
+- **Never tag, never bump a version.**
