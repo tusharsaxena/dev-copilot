@@ -113,7 +113,11 @@ A rerun overwrites `showcase/`; git keeps the history.
      the renderer fits each card inside the approved card box, so a portrait or near-square surface
      gets narrower cards. `"style": "grid"`, the default skin large beside a grid of the others with
      0 to 4 numbered `callouts` cards (a `title` and `text`, no `target`), is drafted only when the
-     owner asks for it). Every other card
+     owner asks for it). **No card is ever about staging:** never draft a callout on test mode, sim
+     mode, a sample or placeholder strip or banner (the amber test strip, the cyan sim strip, a
+     "SAMPLE:" line), a sim step panel or the demo data as such. They are how the shot was staged,
+     not what the addon does, so every card points at the addon's own features, preferably in the
+     capture's main content. Every other card
      needs a `target` `[x, y]` in [0, 1] of the **cropped** image; draft `[0.5, 0.5]` and set the real points in `build`. Each
      `headline` is two strings (the second takes the amber gradient), each `body` two or three lines.
      Use `crop: "auto"` unless the window edge will be hard to find.
@@ -236,7 +240,9 @@ A rerun overwrites `showcase/`; git keeps the history.
 7. **Place the callouts.** Every slide but the `title` and `skins` slides must point its cards at
    specific elements: a `strip` slide in the file (an older draft) is changed to `"layout":
    "callouts"`, keeping its cards and targets, and a feature slide without cards gets them drafted
-   (1 to 5, each a `title`, `text` and `target`). View each `callouts` slide's crop and set each card's `target`
+   (1 to 5, each a `title`, `text` and `target`). A card in the file about staging (test mode, sim
+   mode, a sample strip; see `identify` step 2) is replaced with one on a feature in the main
+   content, or dropped when the slide has others. View each `callouts` slide's crop and set each card's `target`
    **beside** the element the card describes, never on it, as `[x, y]` fractions of the crop (a
    1000-px-wide crop with the element's right edge at x = 545 and a clear gap after it gives about
    0.553). The leader arrives from the right and ends in a small white dot, so put the dot in the
