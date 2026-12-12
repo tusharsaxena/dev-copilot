@@ -77,7 +77,7 @@ The files, per addon (all under `media/screenshots/`):
 | `showcase.json` | shot list, slide copy, capture stamp, upload record | yes |
 | `captures/raw/` | the owner's raw captures, read-only to the command | yes |
 | `captures/cleaned/<shot file stem>.<ext>`, `captures/cleaned/skin-<key>.<ext>` | working copies of the matched raw captures under their shot's name, which the command may rename, swap or fix before cropping | yes |
-| `captures/crops/<shot-id>.png`, `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | yes |
+| `captures/crops/<shot-id>.png`, `captures/crops/<shot-id>--<slide-id>.png` (a later slide's own crop of the same shot), `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | yes |
 | `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | yes |
 | `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
 | `showcase/showcase.gif` | the animated deck, 960x540 | yes |
@@ -227,7 +227,11 @@ A rerun overwrites `showcase/`; git keeps the history.
    `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops` report
    gives each shot's box. Set a box that is wrong as an explicit `[x, y, w, h]` in source pixels: a
    slide's `crop` for a shot, `skins.crop` for a skin capture (one box for every skin, or a map of
-   skin key to box, since skins with a thicker frame or no outline sit on different pixels). A
+   skin key to box, since skins with a thicker frame or no outline sit on different pixels). Each
+   slide cuts its own crop: two slides may show one capture with different boxes (the hero on the
+   window, a later slide on the tooltip beside it), and a later slide whose `crop` differs from the
+   first slide's on that shot gets `captures/crops/<shot-id>--<slide-id>.png`, keyed
+   `<shot-id>@<slide-id>` in the report and in `slideCrops` (slide id → crop). A
    full-screen capture with the player's UI around the window is where the auto box keeps the whole
    screen. Prefer an explicit box to editing a cleaned copy, and never edit a raw capture.
 6. **Crop QC.** No crop goes into a slide until it passes. The `crop` report carries, per crop, a

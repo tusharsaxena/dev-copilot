@@ -7,7 +7,8 @@ function here; each returns a JSON-able report (`errors` non-empty means the ste
   shots (as `ka0s-showcase match` does), copy each to `captures/cleaned/` under its shot's name
   (`_clean`: the working copy the command may rename or fix), cut each cleaned copy to its window
   (the slide's `crop`: `"auto"` or `[x, y, w, h]`) into
-  `media/screenshots/captures/crops/<shot-id>.png` (skin captures: `skin-<key>.png`; committed
+  `media/screenshots/captures/crops/<shot-id>.png` (a later slide on the same shot with another
+  crop: `<shot-id>--<slide-id>.png`; skin captures: `skin-<key>.png`; committed
   with the captures), check every box (`crop.qc`: each side on the window's own edge, one window per
   box) with a zoomed edge sheet per crop in `captures/crops/qc/`, and record `capture.commit`
   (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. A `showcase/crops/` folder left by
@@ -138,8 +139,36 @@ def _clean(repo_dir: str, data: dict, captures: dict) -> tuple[dict, list]:
     return out, copied
 
 
-def _crop_file(shot_id: str) -> str:
-    return ("skin-%s.png" % shot_id[len("skin:"):]) if shot_id.startswith("skin:") else "%s.png" % shot_id
+def _crop_file(key: str) -> str:
+    """A crop key's file: `skin-<key>.png`, `<shot>.png`, or `<shot>--<slide>.png` for a slide's own crop."""
+    if key.startswith("skin:"):
+        return "skin-%s.png" % key[len("skin:"):]
+    return "%s.png" % key.replace("@", "--", 1)
+
+
+def _crop_jobs(data: dict, captures: dict) -> tuple[dict, dict]:
+    """(crop key -> (capture key, setting), slide id -> crop key).
+
+    A shot's crop is keyed by its id and takes the first slide's setting that uses it; a later slide
+    on the same shot with a different setting gets its own crop, keyed `<shot>@<slide id>` (file
+    `<shot>--<slide id>.png`), so two slides can cut one capture differently. Skin captures keep their
+    `skin:<key>` crop from `skins.crop`.
+    """
+    settings = _slide_crops(data)
+    jobs = {k: (k, settings.get(k, "auto")) for k in captures}
+    slide_keys = {}
+    for s in data.get("slides", []):
+        shot = s.get("shot")
+        if not shot or shot not in captures:
+            continue
+        setting = s.get("crop", "auto")
+        if setting == jobs[shot][1]:
+            slide_keys[s.get("id")] = shot
+        else:
+            key = "%s@%s" % (shot, s.get("id"))
+            jobs[key] = (shot, setting)
+            slide_keys[s.get("id")] = key
+    return jobs, slide_keys
 
 
 def _slide_crops(data: dict) -> dict:
@@ -244,11 +273,12 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
     if p["legacy_crops"].is_dir():
         moved = sorted(f.name for f in p["legacy_crops"].iterdir() if f.is_file())
         shutil.rmtree(p["legacy_crops"])
-    settings = _slide_crops(data)
+    jobs, slide_keys = _crop_jobs(data, captures)
+    _prune_slide_crops(p, {_crop_file(k) for k in jobs})
     report = {}
     qc_flags = []
-    for shot_id, src in captures.items():
-        setting = settings.get(shot_id, "auto")
+    for shot_id, (cap_key, setting) in jobs.items():
+        src = captures[cap_key]
         with Image.open(src) as im:
             im = im.convert("RGB")
             box = crop.auto_box(im) if setting == "auto" else tuple(setting)
@@ -259,7 +289,7 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
             crop.edge_sheet(im, box, sheet)
         check["sheet"] = _rel(repo_dir, sheet)
         qc_flags += ["%s: %s" % (shot_id, f) for f in check["flags"]]
-        report[shot_id] = {"capture": raw[shot_id].name, "cleaned": _rel(repo_dir, src), "crop": setting, "box": list(box), "file": _rel(repo_dir, out),
+        report[shot_id] = {"capture": raw[cap_key].name, "cleaned": _rel(repo_dir, src), "crop": setting, "box": list(box), "file": _rel(repo_dir, out),
                            "qc": check}
     cap = data.get("capture") if isinstance(data.get("capture"), dict) else {}
     if stamp or not (isinstance(cap.get("commit"), str) and cap["commit"].strip()):
@@ -267,8 +297,18 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
                            "date": datetime.date.today().isoformat()}
         if save:
             spec.save(str(p["json"]), data)
-    return {"ok": True, "errors": [], "crops": report, "qcFlags": qc_flags, "cleanedCopied": copied,
+    return {"ok": True, "errors": [], "crops": report, "slideCrops": slide_keys, "qcFlags": qc_flags, "cleanedCopied": copied,
             "legacyCropsRemoved": moved, "capture": data["capture"]}
+
+
+def _prune_slide_crops(p: dict, keep: set) -> None:
+    """Remove a slide's own crop (`<shot>--<slide>.png`) and its edge sheet once no slide needs it."""
+    for f in sorted(p["crops"].glob("*--*.png")):
+        if f.name not in keep:
+            f.unlink()
+            sheet = p["qc"] / f.name.replace(".png", "-edges.png")
+            if sheet.is_file():
+                sheet.unlink()
 
 
 def _backdrop(src: Path, out: Path) -> None:
@@ -364,6 +404,16 @@ def render_all(repo_dir: str) -> dict:
     crops = {sid: p["crops"] / _crop_file(sid) for sid in captures}
     shot_uris = {sid: f.as_uri() for sid, f in crops.items() if not sid.startswith("skin:")}
     skin_uris = {sid[len("skin:"):]: f.as_uri() for sid, f in crops.items() if sid.startswith("skin:")}
+    slide_keys = cropped.get("slideCrops", {})
+
+    def uris_for(slide):
+        """The shot URIs a slide reads, its shot pointed at its own crop when it has one."""
+        if slide.get("layout") == "skins":
+            return skin_uris
+        key = slide_keys.get(slide.get("id"))
+        if key and key != slide.get("shot"):
+            return dict(shot_uris, **{slide["shot"]: (p["crops"] / _crop_file(key)).as_uri()})
+        return shot_uris
     skins = _skins(repo_dir)
     errors, files = [], []
     deck = slide_files(data)
@@ -376,7 +426,7 @@ def render_all(repo_dir: str) -> dict:
         try:
             for i, (slide, stem) in enumerate(deck):
                 ctx = slides.SlideContext(index=i + 1, total=len(deck), **base)
-                uris = skin_uris if slide.get("layout") == "skins" else shot_uris
+                uris = uris_for(slide)
                 doc = slides.build_slide_html(slide, uris, ctx, skins)
                 png, jpg = p["out"] / (stem + ".png"), p["out"] / (stem + ".jpg")
                 _shoot(browser, doc, tmp, stem, png)
@@ -385,7 +435,7 @@ def render_all(repo_dir: str) -> dict:
                     errors.append("%s is %d bytes even at quality %d" % (jpg.name, jpg.stat().st_size, q))
                 files.append({"slide": slide.get("id"), "png": _file_entry(repo_dir, png),
                               "jpg": dict(_file_entry(repo_dir, jpg), quality=q)})
-            social, social_warn = _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp)
+            social, social_warn = _social(repo_dir, data, deck, base, skins, uris_for, browser, tmp)
             warnings += social_warn
         finally:
             browser.close()
@@ -433,7 +483,7 @@ def gif_all(repo_dir: str, data: dict | None = None) -> dict:
                     "omitted": omitted, "tries": tries}}
 
 
-def _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp: Path) -> tuple[dict | None, list]:
+def _social(repo_dir, data, deck, base, skins, uris_for, browser, tmp: Path) -> tuple[dict | None, list]:
     """(the social-preview file entry or None without a title slide, warnings)."""
     from PIL import Image
     title = next(((i, s) for i, (s, _) in enumerate(deck) if s.get("layout") == "title"), None)
@@ -441,7 +491,7 @@ def _social(repo_dir, data, deck, base, skins, shot_uris, browser, tmp: Path) ->
         return None, []
     i, slide = title
     ctx = slides.SlideContext(index=i + 1, total=len(deck), **base)
-    doc = slides.build_slide_html(slide, shot_uris, ctx, skins)
+    doc = slides.build_slide_html(slide, uris_for(slide), ctx, skins)
     doc = doc.replace("</style>", _SOCIAL_CSS + "\n</style>", 1)
     raw = tmp / "social-raw.png"
     _shoot(browser, doc, tmp, "social", raw, size=(SLIDE_W, SLIDE_W // 2))
@@ -477,8 +527,10 @@ def social_all(repo_dir: str) -> dict:
         base, warnings = _contexts(repo_dir, data, tmp, captures)
         pw, browser = _browser()
         try:
+            # The title slide comes first, so it always reads its shot's own crop.
+            uris = {sid: f.as_uri() for sid, f in crops.items()}
             social, social_warn = _social(repo_dir, data, deck, base, _skins(repo_dir),
-                                          {sid: f.as_uri() for sid, f in crops.items()}, browser, tmp)
+                                          lambda _slide: uris, browser, tmp)
             warnings += social_warn
         finally:
             browser.close()
