@@ -1,5 +1,5 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload waits for the owner's check of the rendered deck (no-review skips it), prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload waits for the owner's check of the rendered deck (no-review skips it), prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, sets the GitHub social preview in the browser, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
 argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run] [no-review]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
@@ -359,8 +359,24 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
    one before its first `## ` heading.
    Show the diff (`git -C <path> diff README.md`).
-6. **Social preview.** Remind the owner to set the repo's GitHub social preview (Settings → General →
-   Social preview) from `media/screenshots/showcase/social-preview.png`; GitHub has no API for it.
+6. **Social preview.** Set the repo's GitHub social preview from
+   `media/screenshots/showcase/social-preview.png` in the browser, since GitHub has no API for it:
+   - Copy the card to `<cwd>/.playwright-mcp/social-<folder>/<folder lowercased>-social-preview.png`
+     (the browser's file upload reads only from the working folder).
+   - Navigate to `https://github.com/<owner>/<repo>/settings` (from the roster's `repoUrl`). A 404 or a
+     sign-in page means the browser is not signed in to GitHub: open
+     `https://github.com/login?return_to=/<owner>/<repo>/settings` and tell the owner "Please sign in
+     to GitHub in the browser window I opened, then tell me when you are done"; wait for their
+     answer. Never type credentials, never ask for them, never try another route. The browser keeps
+     the session, so this is a one-time sign-in. With `all`, one sign-in serves the run.
+   - Set the file on the Social preview section's file input (`#repo-image-file-input`, with
+     `page.setInputFiles` or `browser_file_upload`); GitHub saves on upload, with no button to press.
+   - **Read it back:** reload the settings page, take its `og:image` (a custom preview is served from
+     `repository-images.githubusercontent.com`), download it into the scratchpad and compare it with
+     the card (same size, mean pixel difference 0, or near 0 if GitHub re-encoded it). Equal: report
+     `set`. Not equal or still GitHub's generated card: report it as **did not stick** with what the
+     page shows, and do not retry blindly.
+   - Delete the `social-<folder>` folder afterwards.
 7. **Commit** this step's files (`showcase.json` with its `published` record, and `README.md`)
    (Step 9).
 8. **Finish: merge, push, delete the branch** (Step 9), the run's last git step: merge the showcase
@@ -387,13 +403,14 @@ id, a failing render) is skipped and named, and the run goes on with the next.
 End with, per addon:
 
 - the step's outcome: the capture checklist in full (`identify` step 7), the files rendered with their sizes (and any slide left
-  out of the GIF), the upload plan, or the upload results (deleted, added, ordered, starred, and
-  anything that did not stick);
+  out of the GIF), the upload plan, or the upload results (deleted, added, ordered, starred, the
+  GitHub social preview set, and anything that did not stick);
 - every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, `captures/`, the
   `showcase/` files, `README.md`), the commit that holds them and its branch, and after `upload`
   the merge commit on the default branch and the pushed head (or why the push did not happen);
 - what the owner still owes: captures to take, a mapping or deck to approve, a branch to merge or
-  push when Step 9 could not, the social preview to set; and every addon skipped, with its reason.
+  push when Step 9 could not, a GitHub sign-in or a social preview that did not stick; and every
+  addon skipped, with its reason.
 
 The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.
 
