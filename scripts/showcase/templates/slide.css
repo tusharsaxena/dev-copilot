@@ -30,6 +30,7 @@ h1 .g{background:linear-gradient(90deg,var(--warm1),var(--warm2));-webkit-backgr
 /* The capture */
 .win{position:absolute;border-radius:10px;box-shadow:0 30px 80px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.12)}
 .title-win{left:600px;top:200px;max-width:1256px;max-height:780px}
+.title-win.fit{--bx:600px;--by:200px;--bw:1256px;--bh:780px;--fw:min(var(--bw),calc(var(--bh) * var(--r)));max-width:none;max-height:none;left:var(--bx);width:var(--fw);height:calc(var(--fw) / var(--r));top:calc(var(--by) + (var(--bh) - var(--fw) / var(--r)) / 2)}
 .strip-win{left:580px;top:180px;max-width:1276px;max-height:660px}
 
 /* Numbered cards */

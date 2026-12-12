@@ -102,7 +102,7 @@ A rerun overwrites `showcase/`; git keeps the history.
      slide last. Size it to the addon: a simple addon may need one or two feature slides, a large one
      four or five. Feature slides cover **major functionality only**; a settings panel is a feature
      only when settings are the addon's core function (Pretty Chat).
-   - **Layouts.** `title` (the hero capture, large; its kicker carries the client pill, read from the
+   - **Layouts.** `title` (the hero capture, fitted to its box and centred, a small crop enlarged, so a hero may be cropped tight to a small HUD; its kicker carries the client pill, read from the
      roster at render time and never stored); `callouts` (a window with 1 to 5 numbered cards, each
      with a `title`, a short `text` and a `target`), **the layout of every feature slide**: every
      slide but the `title` slide and the `skins` slide explains its capture with numbered cards whose

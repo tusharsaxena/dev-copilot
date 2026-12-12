@@ -80,6 +80,21 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(client_pill_text("forever"), "WOW FOREVER")
         self.assertEqual(client_pill_text("retail-pending"), "RETAIL")
 
+    def test_title_fits_its_box(self):
+        d = tempfile.mkdtemp()
+        small, wide = os.path.join(d, "small.png"), os.path.join(d, "wide.png")
+        _png(small, 280, 205); _png(wide, 1790, 500)
+        doc = build_slide_html(TITLE, {"01-hero": "file://" + small}, _ctx())
+        # a small crop is fitted (enlarged) and centred by slide.css, from its aspect ratio alone
+        self.assertIn('class="win title-win fit" src="file://%s" alt="" style="--r:1.3659"' % small, doc)
+        doc = build_slide_html(TITLE, {"01-hero": "file://" + wide}, _ctx())
+        self.assertIn('style="--r:3.5800"', doc)
+        # a crop whose size cannot be read keeps the max-size rule
+        doc = build_slide_html(TITLE, {"01-hero": "file:///tmp/missing.png"}, _ctx())
+        self.assertIn('class="win title-win" src="file:///tmp/missing.png"', doc)
+        css = (Path(__file__).parent / "showcase" / "templates" / "slide.css").read_text()
+        self.assertIn(".title-win.fit{", css)
+
     def test_html_escapes_copy(self):
         slide = dict(TITLE, body="Shows <b>every</b> aura & more")
         html_doc = build_slide_html(slide, {"01-hero": "file:///tmp/h.png"}, _ctx(tagline='Say "hi" <now>'))

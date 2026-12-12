@@ -8,7 +8,7 @@ Playwright's `page.set_content` and screenshots it; nothing here needs a browser
 - Every slide: blurred backdrop (`ctx.backdrop_uri`, already blurred by the renderer), the header
   (logo, base name, divider, tagline), the left column (kicker, two-line headline, body) and the
   `NN / NN` counter. No brand line.
-- `title`: the hero capture large on the right; the kicker carries the client pill
+- `title`: the hero capture large on the right, fitted to its box and centred in it (a small crop is enlarged); the kicker carries the client pill
   (`client_pill_text` of the roster's Clients value).
 - `callouts`: the cropped window in the centre, numbered cards on the right ordered by target y,
   each with a right-angle leader ending in a small white dot on its target (no ring, so the dot
@@ -189,6 +189,17 @@ def _fit(w: int, h: int) -> tuple[int, int]:
     return round(w * scale), round(h * scale)
 
 
+def _title_win(uri: str) -> str:
+    """The title capture, scaled to fit the title box (enlarged when small) and centred in it vertically.
+
+    The box itself lives in slide.css (`.title-win.fit`, overridden for the social card), so the
+    image carries only its aspect ratio; a crop whose size cannot be read keeps the old max-size rule."""
+    size = image_size(uri)
+    if not size or not size[0] or not size[1]:
+        return _win(uri, "title-win")
+    return _win(uri, "title-win fit", "--r:%.4f" % (size[0] / size[1]))
+
+
 def _pt(p) -> str:
     return "%s %s" % (round(p[0], 1), round(p[1], 1))
 
@@ -355,7 +366,7 @@ def build_slide_html(slide: dict, shot_uris: dict, ctx: SlideContext, skins: lis
     if layout == "title":
         kicker = client_pill_text(ctx.client_pill) or kicker
         width = 470
-        content = _win(uri, "title-win") if uri else ""
+        content = _title_win(uri) if uri else ""
     elif layout == "callouts":
         content, script = _callouts(slide, uri)
     elif layout == "strip":
