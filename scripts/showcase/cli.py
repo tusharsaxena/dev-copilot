@@ -151,13 +151,16 @@ def cmd_match(args):
         if os.path.isfile(p) and os.path.splitext(name)[1].lower() in spec.CAPTURE_EXT:
             files.append((name, os.path.getmtime(p)))
     shots = [s for s in data.get("shots", []) if isinstance(s, dict) and "id" in s]
-    mapping, errors = spec.match_captures(shots + _skin_shots(data), files)
+    mapping, errors, how = spec.match_captures(shots + _skin_shots(data), files)
     skins = {k[len("skin:"):]: v for k, v in mapping.items() if k.startswith("skin:")}
     plain = {k: v for k, v in mapping.items() if not k.startswith("skin:")}
+    # How each pair was made (name, number, skin-order, time-order); only time-order is a guess.
+    matched_by = {(k[len("skin:"):] if k.startswith("skin:") else k): v for k, v in how.items()}
     used = set(mapping.values())
     unused = sorted(n for n, _ in files if n not in used and not n.startswith("."))
     return (EXIT_ERR if errors else EXIT_OK), {
         "ok": not errors, "captures": cap_dir, "mapping": plain, "skins": skins,
+        "matchedBy": matched_by, "guessed": sorted(k for k, v in matched_by.items() if v == "time-order"),
         "unused": unused, "movedToRaw": moved, "errors": errors}
 
 

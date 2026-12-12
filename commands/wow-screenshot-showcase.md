@@ -175,11 +175,14 @@ A rerun overwrites `showcase/`; git keeps the history.
      may move back rather than retake;
    - **Skin shots**, one per skin: one line from `skins.surface` saying how to stage each one (select
      the skin and Apply, what must be on screen), and that each is taken **full-screen and
-     uncropped**; then one numbered line per skin, continuing the shots' numbering, with its file in
-     code and its label from the vendored skin list in parentheses when the label is not the file's own
-     word (`skin-contrast.png` (High Contrast));
-   - **Where they go:** WoW saves screenshots in its `Screenshots` folder; rename each to its name
-     above and drop it in `<path>/media/screenshots/captures/raw/` itself, not a folder under it;
+     uncropped**, in the order listed; then one **unnumbered** bullet per skin, in `skins.shots`
+     order, with its file in code and its label from the vendored skin list in parentheses when the
+     label is not the file's own word (`skin-contrast.png` (High Contrast));
+   - **Where they go:** WoW saves screenshots in its `Screenshots` folder; drop each in
+     `<path>/media/screenshots/captures/raw/` itself, not a folder under it. A shot's capture may
+     keep WoW's name with its checklist number in front (`04-WoWScrnShot_121226_155116.png` is shot 4)
+     or be renamed to its name above. Skin captures need no renaming: left with WoW's name and no
+     number, they are matched to the skins in the order taken, so take them in the order listed;
    - **Then run:** `/dev-copilot:wow-screenshot-showcase build <Folder>`.
 
    With `all`, one such block per addon in roster order, each under its own heading.
@@ -193,13 +196,20 @@ A rerun overwrites `showcase/`; git keeps the history.
    `ka0s-showcase venv-ensure --yes`. Never install anything system-wide and never use sudo. Declined:
    stop the step.
 2. **Validate.** `ka0s-showcase validate <path>`; exit 2 stops the step with its errors.
-3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/raw/` to shots by file
-   stem, ignoring case and extension (`01-Hero.PNG` matches `01-hero.png`); a shot with no matching
-   name takes the next unmatched file in modification-time order. It prints `mapping` (shot id → file),
-   `skins` (skin key → file), `unused` and `errors`. Errors stop the step: two files sharing a stem
-   (keep one), or a shot with no capture (name it and the checklist step that makes it). Show the
-   mapping, flagging every pair that came from the time-order fallback rather than a name, and ask the
-   owner to confirm it before anything is rendered. The raw file is never renamed to fix a pair: fix
+3. **Match captures.** `ka0s-showcase match <path>` maps the files in `captures/raw/` to shots, in
+   this order: by file stem, ignoring case and extension (`01-Hero.PNG` matches `01-hero.png`); then
+   by **number prefix**, a file starting with the shot's checklist number (`04-WoWScrnShot_….png` and
+   `4_x.png` are shot 4: the number its `file` starts with, else its place in the shot list); then,
+   once every shot has its capture, the **unnumbered** files go to the skins in modification-time
+   order, in `skins.shots` order (the checklist's skin lines are unnumbered); anything still unmatched
+   takes the next spare file in modification-time order, the one guess. It prints `mapping` (shot id
+   → file), `skins` (skin key → file), `matchedBy` (each shot or skin key → `name`, `number`,
+   `skin-order` or `time-order`), `guessed` (the `time-order` pairs), `unused` and `errors`. Errors
+   stop the step: two files sharing a stem or a number (keep one), or a shot with no capture (name it
+   and the checklist step that makes it). Show the mapping with how each pair was made. When
+   `guessed` is empty, go on: step 4 still looks at every capture, so a skin taken out of order is
+   caught there as the wrong skin. When it is not, flag each guessed pair and ask the owner to
+   confirm the mapping before anything is rendered. The raw file is never renamed to fix a pair: fix
    it in `captures/cleaned/` (step 5), or the owner renames their own file. Captures an older version left directly in `captures/` (image files,
    and folders other than `raw/` and `crops/`) are moved into `captures/raw/` first, byte for byte,
    and named in `movedToRaw`; that move is the only time the command touches a raw capture's path.

@@ -111,7 +111,7 @@ def _match(repo_dir: str, data: dict) -> dict:
         raise RenderError("no captures folder %s" % cap)
     files = [(f.name, f.stat().st_mtime) for f in cap.iterdir()
              if f.is_file() and f.suffix.lower() in CAPTURE_EXT]
-    mapping, errors = spec.match_captures(list(data.get("shots", [])) + _skin_shots(data), files)
+    mapping, errors, _ = spec.match_captures(list(data.get("shots", [])) + _skin_shots(data), files)
     if errors:
         raise RenderError("; ".join(errors))
     return {k: cap / v for k, v in mapping.items()}
