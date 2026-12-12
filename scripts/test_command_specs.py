@@ -316,6 +316,8 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         # no callout is ever about staging: test mode, sim mode, sample strips (2.27.0)
         self.assertIn("**No card is ever about staging:**", text)
         self.assertIn("A card in the file about staging (test mode, sim\n   mode, a sample strip", text)
+        # each slide cuts its own crop of a shared capture (2.30.0)
+        self.assertIn("`captures/crops/<shot-id>--<slide-id>.png`, keyed", text)
         # captures match by checklist number; skin lines unnumbered, matched in time order (2.29.0)
         self.assertIn("then one **unnumbered** bullet per skin", text)
         self.assertIn("by **number prefix**, a file starting with the shot's checklist number", text)

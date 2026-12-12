@@ -196,6 +196,43 @@ class SkinsCrop(unittest.TestCase):
             self.assertEqual(report["crops"]["skin:obsidian"]["box"], [10, 10, 200, 100])
 
 
+@unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
+class SlideCrop(unittest.TestCase):
+    def test_two_slides_crop_one_capture_differently(self):
+        # red under: crops were keyed by shot, so the first slide's crop won and a second slide on the
+        # same capture with its own box got the first slide's (ItemSearch's showcase, 2026-12-12)
+        from PIL import Image
+        from showcase import render
+        with tempfile.TemporaryDirectory() as d:
+            fixture_repo(d)
+            p = os.path.join(d, "media", "screenshots", "showcase.json")
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+            data["slides"][1]["crop"] = [600, 200, 700, 700]
+            detail = {"id": "03-detail", "layout": "callouts", "shot": "02-window", "kicker": "DETAIL",
+                      "headline": ["One corner,", "up close"], "body": "A second crop.",
+                      "crop": [700, 300, 200, 100],
+                      "callouts": [{"title": "Corner", "text": "c", "target": [0.5, 0.5]}]}
+            same = dict(detail, id="04-same", crop=[600, 200, 700, 700])
+            data["slides"][2:2] = [detail, same]
+            report = render.crop_all(d, data, save=False)
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(report["crops"]["02-window"]["box"], [600, 200, 700, 700])
+            self.assertEqual(report["crops"]["02-window@03-detail"]["box"], [700, 300, 200, 100])
+            self.assertNotIn("02-window@04-same", report["crops"])     # the same box shares the crop
+            self.assertEqual(report["slideCrops"], {"01-title": "01-hero", "02-window": "02-window",
+                                                    "03-detail": "02-window@03-detail", "04-same": "02-window"})
+            out = os.path.join(d, "media", "screenshots", "captures", "crops")
+            with Image.open(os.path.join(out, "02-window--03-detail.png")) as im:
+                self.assertEqual(im.size, (200, 100))
+            self.assertTrue(os.path.isfile(os.path.join(out, "qc", "02-window--03-detail-edges.png")))
+            # a slide that no longer needs its own crop leaves no stale file behind
+            data["slides"] = [s for s in data["slides"] if s["id"] != "03-detail"]
+            report = render.crop_all(d, data, save=False)
+            self.assertFalse(os.path.exists(os.path.join(out, "02-window--03-detail.png")))
+            self.assertFalse(os.path.exists(os.path.join(out, "qc", "02-window--03-detail-edges.png")))
+
+
 def git(cwd, *args):
     subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True)
 
