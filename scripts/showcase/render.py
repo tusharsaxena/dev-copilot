@@ -70,7 +70,7 @@ _LEADING_NN = re.compile(r"^\d+[-_ ]*")
 
 # Laid over the title slide for the 2:1 social card (rendered 1920x960, scaled to 1280x640).
 _SOCIAL_CSS = ("html,body,.slide{height:960px}.count{display:none}.left{top:180px}"
-               ".title-win{top:170px;max-height:720px}")
+               ".title-win{top:170px;max-height:720px}.title-win.fit{--by:170px;--bh:720px}")
 
 
 class RenderError(Exception):
