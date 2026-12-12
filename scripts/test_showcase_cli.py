@@ -82,6 +82,22 @@ class MatchCli(unittest.TestCase):
             self.assertEqual(out["mapping"]["01-hero"], "01-Hero.PNG")
             self.assertEqual(out["skins"], {"ka0s": "skin-ka0s.png", "obsidian": "skin-obsidian.png"})
 
+    def test_match_reports_how_each_pair_was_made(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "media", "screenshots", "showcase.json"), json.dumps(EXAMPLE))
+            caps = os.path.join(d, "media", "screenshots", "captures", "raw")
+            for i, n in enumerate(("01-WoWScrnShot_1.png", "02-WoWScrnShot_2.png", "03-WoWScrnShot_3.png",
+                                   "WoWScrnShot_4.png", "WoWScrnShot_5.png")):
+                write(os.path.join(caps, n), "x")
+                os.utime(os.path.join(caps, n), (1000 + i, 1000 + i))
+            code, out = run(["match", d])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["mapping"]["01-hero"], "01-WoWScrnShot_1.png")
+            self.assertEqual(out["skins"], {"ka0s": "WoWScrnShot_4.png", "obsidian": "WoWScrnShot_5.png"})
+            self.assertEqual(out["matchedBy"]["01-hero"], "number")
+            self.assertEqual(out["matchedBy"]["ka0s"], "skin-order")
+            self.assertEqual(out["guessed"], [])
+
     def test_match_moves_old_top_level_captures_into_raw(self):
         # red under: captures/raw/ (2.21.0); an older run left the captures in captures/ itself
         with tempfile.TemporaryDirectory() as d:

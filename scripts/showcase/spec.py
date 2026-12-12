@@ -6,7 +6,10 @@ slide id, so the owner can find the entry to fix.
 
 `match_captures` maps the owner's raw captures in `media/screenshots/captures/raw/` to shot ids: first
 by case-insensitive file stem against each shot's `file` (so `01-Hero.PNG` and `01-hero.jpg` both
-match `01-hero.png`), then unmatched shots take the unmatched files in modification-time order.
+match `01-hero.png`), then by number prefix (`04-WoWScrnShot_….png` is the checklist's shot 4), then,
+once every plain shot has its capture, the unnumbered files go to the skins in modification-time
+order (the checklist's skin lines are unnumbered); anything left takes the unmatched files in
+modification-time order, the one guess, which it reports as `time-order`.
 
 `move_to_raw` moves raw captures an older version left directly in `media/screenshots/captures/`
 (image files, and any folder but `raw/` and `crops/`) into `captures/raw/`, their sibling.
@@ -274,13 +277,32 @@ def validate(data: dict) -> list[str]:
     return errors
 
 
-def match_captures(shots: list[dict], files: list[tuple[str, float]]) -> tuple[dict[str, str], list[str]]:
-    """Map shot id -> capture file name. `files` is (name, mtime); dotfiles are ignored."""
+# A capture's number prefix: `01-WoWScrnShot_….png`, `4_x.png`, `05 quests.png`. The checklist numbers
+# the shots from 1, so the owner may keep WoW's own file name and only put the number in front.
+_NUMBER_PREFIX = re.compile(r"^(\d+)(?=[-_ .])")
+
+
+def _number(name: str):
+    m = _NUMBER_PREFIX.match(name)
+    return int(m.group(1)) if m else None
+
+
+def match_captures(shots: list[dict], files: list[tuple[str, float]]
+                   ) -> tuple[dict[str, str], list[str], dict[str, str]]:
+    """Map shot id -> capture file name, and say how each pair was made.
+
+    `files` is (name, mtime); dotfiles are ignored. A shot whose id starts `skin:` is a skin capture.
+    In order: (1) `name`: the file stem is the shot's stem, any case and extension; (2) `number`: a
+    plain shot takes the one file whose number prefix is its checklist number (the number its `file`
+    starts with, else its 1-based place among the plain shots); (3) `skin-order`: once every plain
+    shot has its capture, the unnumbered files, in modification-time order, go to the skins in the
+    file's skins order (the checklist's skin lines are unnumbered); (4) `time-order`: anything still
+    unmatched takes the next spare file by modification time. Only `time-order` is a guess.
+    """
     errors: list[str] = []
+    files = [(n, t) for n, t in files if not n.startswith(".")]
     by_stem: dict[str, list[str]] = {}
     for name, _ in files:
-        if name.startswith("."):
-            continue
         by_stem.setdefault(os.path.splitext(name)[0].lower(), []).append(name)
     duplicated = set()
     for stem, names in by_stem.items():
@@ -288,26 +310,57 @@ def match_captures(shots: list[dict], files: list[tuple[str, float]]) -> tuple[d
             duplicated.update(names)
             errors.append("captures %s share the stem %r; keep one" % (", ".join(sorted(names)), stem))
     mapping: dict[str, str] = {}
+    how: dict[str, str] = {}
     used: set = set()
-    ambiguous: set = set()  # shots whose stem matches several files: already an error, no fallback
+    ambiguous: set = set()  # shots whose stem or number matches several files: already an error
     for shot in shots:
         names = by_stem.get(os.path.splitext(shot.get("file", ""))[0].lower(), [])
         if len(names) == 1:
-            mapping[shot["id"]] = names[0]
+            mapping[shot["id"]], how[shot["id"]] = names[0], "name"
             used.add(names[0])
         elif names:
             ambiguous.add(shot["id"])
-    spare = sorted(((mtime, name) for name, mtime in files
-                    if not name.startswith(".") and name not in used and name not in duplicated))
+
+    def spare():
+        return sorted((t, n) for n, t in files if n not in used and n not in duplicated)
+
+    plain = [s for s in shots if not str(s.get("id", "")).startswith("skin:")]
+    skins = [s for s in shots if str(s.get("id", "")).startswith("skin:")]
+    by_number: dict[int, list[str]] = {}
+    for _, name in spare():
+        if _number(name) is not None:
+            by_number.setdefault(_number(name), []).append(name)
+    for place, shot in enumerate(plain, 1):
+        if shot["id"] in mapping or shot["id"] in ambiguous:
+            continue
+        own = _number(shot.get("file", ""))
+        names = by_number.get(place if own is None else own, [])
+        if len(names) == 1:
+            mapping[shot["id"]], how[shot["id"]] = names[0], "number"
+            used.add(names[0])
+        elif names:
+            ambiguous.add(shot["id"])
+            errors.append("captures %s share the number %d; keep one"
+                          % (", ".join(sorted(names)), place if own is None else own))
+    if all(s["id"] in mapping or s["id"] in ambiguous for s in plain):
+        unnumbered = [n for _, n in spare() if _number(n) is None]
+        for shot in skins:
+            if shot["id"] in mapping or shot["id"] in ambiguous or not unnumbered:
+                continue
+            name = unnumbered.pop(0)
+            mapping[shot["id"]], how[shot["id"]] = name, "skin-order"
+            used.add(name)
+    rest = spare()
     missing = []
     for shot in shots:
         if shot["id"] in mapping or shot["id"] in ambiguous:
             continue
-        if spare:
-            mapping[shot["id"]] = spare.pop(0)[1]
+        if rest:
+            mapping[shot["id"]], how[shot["id"]] = rest.pop(0)[1], "time-order"
         else:
             missing.append(shot["id"])
     if missing:
         errors.append("no capture for shot(s): %s" % ", ".join(missing))
     # Keep the mapping in shot order.
-    return {s["id"]: mapping[s["id"]] for s in shots if s["id"] in mapping}, errors
+    order = [s["id"] for s in shots if s["id"] in mapping]
+    return {i: mapping[i] for i in order}, errors, {i: how[i] for i in order}

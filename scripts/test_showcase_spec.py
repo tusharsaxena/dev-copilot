@@ -220,34 +220,73 @@ SHOTS = [{"id": "01-hero", "file": "01-hero.png"},
 
 
 class MatchCaptures(unittest.TestCase):
+    def test_number_prefix_matches_checklist_number(self):
+        files = [("02-WoWScrnShot_b.png", 1.0), ("01-WoWScrnShot_a.png", 2.0), ("3_x.png", 3.0)]
+        mapping, errors, how = match_captures(SHOTS, files)
+        self.assertEqual(errors, [])
+        self.assertEqual(mapping, {"01-hero": "01-WoWScrnShot_a.png", "02-cats": "02-WoWScrnShot_b.png",
+                                   "03-unlock": "3_x.png"})
+        self.assertEqual(set(how.values()), {"number"})
+
+    def test_number_prefix_uses_place_when_shot_file_has_no_number(self):
+        shots = [{"id": "hero", "file": "hero.png"}, {"id": "cats", "file": "cats.png"}]
+        mapping, errors, how = match_captures(shots, [("2-b.png", 1.0), ("1-a.png", 2.0)])
+        self.assertEqual(errors, [])
+        self.assertEqual(mapping, {"hero": "1-a.png", "cats": "2-b.png"})
+
+    def test_shared_number_is_error(self):
+        files = [("01-a.png", 1.0), ("01-b.png", 2.0), ("02-c.png", 3.0), ("03-d.png", 4.0)]
+        mapping, errors, _ = match_captures(SHOTS, files)
+        self.assertNotIn("01-hero", mapping)
+        self.assertTrue(any("01-a.png" in e and "01-b.png" in e and "number 1" in e for e in errors), errors)
+
+    def test_unnumbered_files_go_to_skins_in_time_order(self):
+        skins = [{"id": "skin:ka0s", "file": "skin-ka0s.png"}, {"id": "skin:glass", "file": "skin-glass.png"}]
+        files = [("01-a.png", 1.0), ("02-b.png", 2.0), ("03-c.png", 3.0),
+                 ("WoWScrnShot_2.png", 20.0), ("WoWScrnShot_1.png", 10.0)]
+        mapping, errors, how = match_captures(SHOTS + skins, files)
+        self.assertEqual(errors, [])
+        self.assertEqual(mapping["skin:ka0s"], "WoWScrnShot_1.png")
+        self.assertEqual(mapping["skin:glass"], "WoWScrnShot_2.png")
+        self.assertEqual(how["skin:ka0s"], "skin-order")
+        self.assertEqual(how["01-hero"], "number")
+
+    def test_all_unnumbered_keeps_time_order_over_every_shot(self):
+        skins = [{"id": "skin:ka0s", "file": "skin-ka0s.png"}]
+        files = [("a.png", 1.0), ("b.png", 2.0), ("c.png", 3.0), ("d.png", 4.0)]
+        mapping, errors, how = match_captures(SHOTS + skins, files)
+        self.assertEqual(errors, [])
+        self.assertEqual(list(mapping.values()), ["a.png", "b.png", "c.png", "d.png"])
+        self.assertEqual(set(how.values()), {"time-order"})
+
     def test_match_by_stem_any_case_and_ext(self):
         files = [("03-UNLOCK.jpg", 3.0), ("01-Hero.PNG", 1.0), ("02-cats.jpeg", 2.0)]
-        mapping, errors = match_captures(SHOTS, files)
+        mapping, errors, _ = match_captures(SHOTS, files)
         self.assertEqual(errors, [])
         self.assertEqual(mapping, {"01-hero": "01-Hero.PNG", "02-cats": "02-cats.jpeg",
                                    "03-unlock": "03-UNLOCK.jpg"})
 
     def test_duplicate_stem_is_error(self):
         files = [("01-Hero.PNG", 1.0), ("01-hero.jpg", 2.0), ("02-cats.png", 3.0), ("03-unlock.png", 4.0)]
-        _, errors = match_captures(SHOTS, files)
+        _, errors, _ = match_captures(SHOTS, files)
         self.assertTrue(any("01-Hero.PNG" in e and "01-hero.jpg" in e for e in errors), errors)
 
     def test_mtime_fallback_order(self):
         files = [("WoWScrnShot_b.png", 20.0), ("01-hero.png", 99.0), ("WoWScrnShot_a.png", 10.0)]
-        mapping, errors = match_captures(SHOTS[:3], files + [("WoWScrnShot_c.png", 30.0)])
+        mapping, errors, _ = match_captures(SHOTS[:3], files + [("WoWScrnShot_c.png", 30.0)])
         self.assertEqual(errors, [])
         self.assertEqual(mapping, {"01-hero": "01-hero.png", "02-cats": "WoWScrnShot_a.png",
                                    "03-unlock": "WoWScrnShot_b.png"})
 
     def test_missing_shot_named(self):
         files = [("01-hero.png", 1.0), ("random.png", 2.0)]
-        mapping, errors = match_captures(SHOTS, files)
+        mapping, errors, _ = match_captures(SHOTS, files)
         self.assertEqual(mapping, {"01-hero": "01-hero.png", "02-cats": "random.png"})
         self.assertTrue(any("03-unlock" in e for e in errors), errors)
         self.assertFalse(any("01-hero" in e or "02-cats" in e for e in errors), errors)
 
     def test_dotfiles_ignored(self):
-        mapping, errors = match_captures(SHOTS[:1], [(".gitkeep", 0.0), ("x.png", 5.0)])
+        mapping, errors, _ = match_captures(SHOTS[:1], [(".gitkeep", 0.0), ("x.png", 5.0)])
         self.assertEqual((mapping, errors), ({"01-hero": "x.png"}, []))
 
 
