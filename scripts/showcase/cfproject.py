@@ -259,9 +259,11 @@ def readme_title(text):
 
 
 def expected_slug(toc_title):
-    """The Ka0s slug form: `ka0s-` plus the TOC Title's name without `Ka0s `, kebab-cased
-    ("Ka0s Loot History" -> "ka0s-loot-history")."""
-    words = re.sub(r"[^a-z0-9]+", "-", repo.display_name(toc_title).lower()).strip("-")
+    """The Ka0s slug form: `ka0s-` plus the TOC Title's name without `Ka0s `, kebab-cased, a joined
+    word split where its case turns ("Ka0s Loot History" -> "ka0s-loot-history", "Ka0s TradeCraft"
+    -> "ka0s-trade-craft", "Ka0s KickCD" -> "ka0s-kick-cd")."""
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", repo.display_name(toc_title))
+    words = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return "ka0s-" + words if words else None
 
 
@@ -344,7 +346,7 @@ def _norm_text(s):
 
 
 def _pairs(items, keys):
-    return sorted(tuple(str(i.get(k, "")) for k in keys) for i in items or [] if isinstance(i, dict))
+    return sorted(tuple(str(i.get(k, "")).strip() for k in keys) for i in items or [] if isinstance(i, dict))
 
 
 def _socials_live(live):
@@ -363,7 +365,16 @@ def _same(field, live_value, want_value):
         return _pairs(live_value, ("project", "type")) == _pairs(want_value, ("project", "type"))
     if field in ("wiki", "sourceUrl", "githubLink"):
         return (live_value or "").strip().rstrip("/") == (want_value or "").strip().rstrip("/")
+    if field == "license":
+        return _license_key(live_value) == _license_key(want_value)
     return live_value == want_value
+
+
+def _license_key(name):
+    """The License tab names its options in full ("MIT License"); the TOC's X-License is the short
+    name ("MIT"). Compare without case and without a trailing "License"."""
+    key = (name or "").strip().lower()
+    return key[:-len(" license")].strip() if key.endswith(" license") else key
 
 
 def _live_value(live, field):

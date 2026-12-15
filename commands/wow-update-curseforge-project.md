@@ -72,7 +72,7 @@ What `desired` holds, and where each value comes from:
 | CurseForge field | Key | Source |
 |---|---|---|
 | Project name | `name` | the README's H1, the title at its top, verbatim (e.g. "Loot History (Retail and Forever)", standard `documentation`: `# <Name> (<Clients>)`); the first ATX `# ` line outside fenced code; refused when the README has none, or over 128 characters |
-| Slug | `slug` | **compared, never written**: the Ka0s form, `ka0s-` plus the TOC `## Title` without its color codes and its `Ka0s ` prefix, kebab-cased (e.g. "Ka0s Loot History" to `ka0s-loot-history`). A live slug off that form shows as `refused` for the owner to change by hand, if they want the URL moved |
+| Slug | `slug` | **compared, never written**: the Ka0s form, `ka0s-` plus the TOC `## Title` without its color codes and its `Ka0s ` prefix, kebab-cased, a joined word split where its case turns (e.g. "Ka0s Loot History" to `ka0s-loot-history`, "Ka0s TradeCraft" to `ka0s-trade-craft`). A live slug off that form shows as `refused` for the owner to change by hand, if they want the URL moved |
 | Summary | `summary` | TOC `## Notes`; refused over 256 characters |
 | Description | `description` | `README.md` with relative links made absolute (see `## Description sync`) |
 | License | `license` | TOC `## X-License` |
@@ -184,7 +184,8 @@ written, except that it does not ask in step 4 (the owner's standing approval, 2
 Run `ka0s-showcase cf-diff <path> <live.json>`. It prints `rows`: one per field, in tab order, with
 `field`, `live`, `repo` and `action`, which is one of:
 
-- `same`: nothing to do.
+- `same`: nothing to do. The license compares without case and without a trailing "License" (the
+  site's "MIT License" is the TOC's `MIT`), and relation project names without surrounding spaces.
 - `update`: `apply` will set the repo value.
 - `unmanaged`: the repo does not manage this field (no source, or a key absent from
   `docs/curseforge.json`); never written.

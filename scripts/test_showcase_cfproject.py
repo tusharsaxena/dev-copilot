@@ -147,7 +147,22 @@ class DesiredTest(unittest.TestCase):
         self.assertEqual(cfproject.expected_slug("|cff00ff00Ka0s|r Loot History"), "ka0s-loot-history")
         self.assertEqual(cfproject.expected_slug("Ka0s Premade Groups Filter Extension"),
                          "ka0s-premade-groups-filter-extension")
-        self.assertEqual(cfproject.expected_slug("Ka0s TradeCraft"), "ka0s-tradecraft")
+        # A joined word splits where its case turns (the live slugs: ka0s-trade-craft, ka0s-kick-cd).
+        self.assertEqual(cfproject.expected_slug("Ka0s TradeCraft"), "ka0s-trade-craft")
+        self.assertEqual(cfproject.expected_slug("Ka0s KickCD"), "ka0s-kick-cd")
+        self.assertEqual(cfproject.expected_slug("Ka0s WhatGroup"), "ka0s-what-group")
+
+    def test_license_matches_the_sites_option_name(self):
+        # The License tab names the option "MIT License"; the TOC says "MIT". Same license.
+        self.assertTrue(cfproject._same("license", "MIT License", "MIT"))
+        self.assertTrue(cfproject._same("license", "MIT", "MIT"))
+        self.assertFalse(cfproject._same("license", "Apache License version 2.0", "MIT"))
+
+    def test_relation_names_ignore_surrounding_spaces(self):
+        # CurseForge's own project name can carry a trailing space ("ForeverDB ").
+        live = [{"project": "ForeverDB ", "type": "Required Dependency"}]
+        want = [{"project": "ForeverDB", "type": "Required Dependency"}]
+        self.assertTrue(cfproject._same("relations", live, want))
 
     def test_absent_key_is_unmanaged(self):
         with tempfile.TemporaryDirectory() as d:
