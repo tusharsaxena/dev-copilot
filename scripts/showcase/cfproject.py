@@ -28,8 +28,10 @@ sha256 recorded in `docs/curseforge.json` at the last upload, and `diff` compare
 import datetime
 import difflib
 import hashlib
+import html
 import os
 import re
+import urllib.parse
 
 from showcase import readme, repo
 
@@ -340,10 +342,6 @@ def desired(repo_dir, cf, roster_text=None):
 
 # ---------------------------------------------------------------- diff
 
-def _norm_text(s):
-    lines = [ln.rstrip() for ln in (s or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")]
-    return "\n".join(lines).strip("\n")
-
 
 def _pairs(items, keys):
     return sorted(tuple(str(i.get(k, "")).strip() for k in keys) for i in items or [] if isinstance(i, dict))
@@ -354,9 +352,65 @@ def _socials_live(live):
     return [s for s in live.get("socials") or [] if str(s.get("type", "")).lower() != "github"]
 
 
+# CurseForge re-serializes a saved description: it joins soft-wrapped lines, writes `*` bullets as
+# `-` and `_x_` as `*x*`, drops table padding and fence languages, turns `...` into an ellipsis,
+# decodes `%2F`, adds a trailing `/` to some links, repeats a URL whose link text is the URL, and
+# writes bold, code and links inside table cells as HTML. None of that changes what the page says,
+# so the description is compared as its words and URLs, not its Markdown.
+_TAG_A = re.compile(r'<a\b[^>]*?href="([^"]*)"[^>]*>(.*?)</a>', re.S | re.I)
+_TAG_IMG = re.compile(r'<img\b[^>]*>', re.I)
+_ATTR = re.compile(r'\b(src|alt)="([^"]*)"', re.I)
+_MD_LINK = re.compile(r'!?\[([^\]]*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)')
+_TOKEN = re.compile(r"(?:https?://|#)[^\s<>()\[\]\"']+|[^\W_]+(?:['\u2019][^\W_]+)*")
+
+
+def _img_words(m):
+    attrs = dict((k.lower(), v) for k, v in _ATTR.findall(m.group(0)))
+    return " %s %s " % (attrs.get("alt", ""), attrs.get("src", ""))
+
+
+def description_tokens(text):
+    """The words and link targets a description shows, in order, Markdown and HTML markup removed."""
+    s = urllib.parse.unquote(html.unescape((text or "").replace("\r\n", "\n")))
+    s = re.sub(r"<(https?://[^>\s]+)>", r" \1 ", s)
+    s = _TAG_A.sub(lambda m: " %s %s " % (m.group(2), m.group(1)), s)
+    s = _TAG_IMG.sub(_img_words, s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = re.sub(r"(?m)^\s*(```|~~~).*$", " ", s)
+    s = _MD_LINK.sub(lambda m: " %s %s " % (m.group(1), m.group(2)), s)
+    s = s.replace("\u2026", "...").replace("\u2019", "'").replace("\u2018", "'")
+    s = s.replace("\u201c", '"').replace("\u201d", '"')
+    out = []
+    for tok in _TOKEN.findall(s):
+        if tok.startswith(("http://", "https://", "#")):
+            tok = tok.rstrip(".,;:!?*_`").rstrip("/")
+            if not tok or tok == "#" or (out and out[-1] == tok):
+                continue
+        else:
+            tok = tok.replace("\u2019", "'")
+        out.append(tok)
+    return out
+
+
+def _token_diff(live_value, want_value):
+    """A unified diff of the description's words, a few per line, for the check table."""
+    a, b = description_tokens(live_value), description_tokens(want_value)
+    lines = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        ctx = " ".join(a[max(0, i1 - 4):i1])
+        lines.append("@@ ... %s\n" % ctx)
+        if i2 > i1:
+            lines.append("-%s\n" % " ".join(a[i1:i2]))
+        if j2 > j1:
+            lines.append("+%s\n" % " ".join(b[j1:j2]))
+    return "".join(lines)
+
+
 def _same(field, live_value, want_value):
     if field == "description":
-        return _norm_text(live_value) == _norm_text(want_value)
+        return description_tokens(live_value) == description_tokens(want_value)
     if field == "additionalCategories":
         return sorted(live_value or []) == sorted(want_value or [])
     if field == "socials":
@@ -437,9 +491,7 @@ def diff(live, want):
             else:
                 row["action"] = "same" if _same(field, live_value, want[field]) else "update"
         if field == "description" and row["action"] == "update":
-            row["diff"] = "".join(difflib.unified_diff(
-                _norm_text(live_value).splitlines(True), _norm_text(want[field]).splitlines(True),
-                "live", "repo"))
+            row["diff"] = _token_diff(live_value, want[field])
         rows.append(row)
     if "curseforge.json" in refused:
         rows.append({"field": "curseforge.json", "live": None, "repo": None,

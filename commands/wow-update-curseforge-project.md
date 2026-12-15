@@ -162,9 +162,12 @@ written, except that it does not ask in step 4 (the owner's standing approval, 2
    Markdown editor is a TipTap ProseMirror holding one paragraph per line, an empty paragraph for a
    blank line: read it with `browser_evaluate` as `el.editor.getText({blockSeparator: '\n'})` on the
    visible `.tiptap.ProseMirror`, never with `innerText`, which doubles the blank lines.
-3. Compare after normalizing line endings and trailing spaces (the `description` row of `cf-diff` does
-   exactly this and carries a unified `diff`). Equal: report `same` and stop.
-4. Show the owner the unified diff and ask to replace the description. Declined: stop. Run from the
+3. Compare the words and link targets, not the Markdown: the `description` row of `cf-diff` does this
+   and carries a word `diff` (`-` live, `+` repo, a few words of context per change). CurseForge
+   rewrites a saved description (joined lines, `-` bullets, `*x*` for `_x_`, HTML inside table cells,
+   `%2F` decoded, an ellipsis for `...`, a trailing `/` on some links, a URL repeated when it is its
+   own link text, no fence language), and none of that is a change. Equal: report `same` and stop.
+4. Show the owner the word diff and ask to replace the description. Declined: stop. Run from the
    showcase's `upload`, print the diff and go on without asking.
 5. Replace the **whole** Markdown text with `description`: put the text into the Markdown editor's input
    in one fill (`browser_fill_form` or `browser_type` on the Markdown text area, or a
@@ -175,9 +178,9 @@ written, except that it does not ask in step 4 (the owner's standing approval, 2
    `raw.githubusercontent.com/<owner>/<repo>/<commit>/README.md` instead of carrying the text inline,
    after checking its sha256 against `describe`'s. Read it back with `getText` and check it equals
    `description` before saving.
-6. Save. Reload the tab, switch to Markdown mode again and read the text back. Normalized equal to
-   `description`: report `updated`. Not equal: report the field as **did not stick** with the first
-   differing line, and do not retry blindly.
+6. Save. Reload the tab, switch to Markdown mode again and read the text back. Equal to `description`
+   by the step 3 comparison: report `updated`. Not equal: report the field as **did not stick** with
+   the word diff, and do not retry blindly.
 
 ## Step 5 — `check`
 
@@ -198,7 +201,7 @@ Run `ka0s-showcase cf-diff <path> <live.json>`. It prints `rows`: one per field,
   command.
 
 Print one table per addon: Field | Live | Repo | Action, values shortened to fit a line. Show the
-`description` row as its unified `diff` below the table, and the `logo` row as the recorded and the
+`description` row as its word `diff` below the table, and the `logo` row as the recorded and the
 repo sha256 (first 12 hex digits). An `update` on `name` that only changes its form ("Ka0s Loot
 History" to "Loot History (Retail and Forever)") is still an update; say what changed in a word.
 
