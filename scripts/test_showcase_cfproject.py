@@ -158,6 +158,28 @@ class DesiredTest(unittest.TestCase):
         self.assertTrue(cfproject._same("license", "MIT", "MIT"))
         self.assertFalse(cfproject._same("license", "Apache License version 2.0", "MIT"))
 
+    def test_description_ignores_curseforges_rewrite(self):
+        # What CurseForge stores after a save: joined lines, - bullets, *x*, HTML in table cells,
+        # %2F decoded, an ellipsis, a trailing slash, a repeated URL, no fence language.
+        repo = ("# Ka0s Thing\n\n![Tests](https://img.shields.io/badge/Tests-5%2F5_passing-green)\n<br>\n"
+                "It keeps\nyour bags tidy...\n\n*   One _two_ **three**\n\n"
+                "| Verb | Does |\n| ---- | ---- |\n| `/t go` | Opens **it** |\n\n"
+                "See (<https://example.com/a>) and [docs](https://example.com/b/).\n\n"
+                "```lua\nlocal x = 1\n```\n")
+        live = ("# Ka0s Thing\n\n![Tests](https://img.shields.io/badge/Tests-5/5_passing-green)\n\n"
+                "It keeps your bags tidy\u2026\n\n- One *two* **three**\n\n"
+                "|Verb |Does |\n|-- |-- |\n|<code>/t go</code> |Opens <strong>it</strong> |\n\n"
+                "See ([https://example.com/a](https://example.com/a)) and [docs](https://example.com/b).\n\n"
+                "```\nlocal x = 1\n```\n")
+        self.assertTrue(cfproject._same("description", live, repo))
+
+    def test_description_still_catches_a_word_change(self):
+        repo = "# Thing\n\nThe window fades in.\n"
+        self.assertFalse(cfproject._same("description", "# Thing\n\nThe window opens.\n", repo))
+        self.assertFalse(cfproject._same("description", "# Thing\n\nThe window fades in.\n",
+                                         repo + "\n[More](https://example.com/more)\n"))
+        self.assertIn("+fades in", cfproject._token_diff("# Thing\n\nThe window.\n", repo))
+
     def test_relation_names_ignore_surrounding_spaces(self):
         # CurseForge's own project name can carry a trailing space ("ForeverDB ").
         live = [{"project": "ForeverDB ", "type": "Required Dependency"}]
