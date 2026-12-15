@@ -1,5 +1,5 @@
 ---
-description: Make a Ka0s addon's CurseForge project settings match its repo. Reads the default branch as merged (TOC Title, Notes and X-License, the README as the description with absolute links, the roster's repository URL, and the CurseForge-only settings in docs/curseforge.json), reads the live project on authors.curseforge.com through the browser, and shows a per-field diff. check writes nothing to CurseForge; apply changes exactly what check showed, tab by tab, after you confirm, and reads each tab back. Seeds docs/curseforge.json from the live project when it is missing. Never changes the slug, Members or Files. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
+description: Make a Ka0s addon's CurseForge project settings match its repo. Reads the default branch as merged (the README's H1 as the project name, TOC Notes and X-License, the README as the description with absolute links, the roster's repository URL, and the CurseForge-only settings in docs/curseforge.json), reads the live project on authors.curseforge.com through the browser, and shows a per-field diff. check writes nothing to CurseForge; apply changes exactly what check showed, tab by tab, after you confirm, and reads each tab back. Seeds docs/curseforge.json from the live project when it is missing. Never changes the slug (it checks the ka0s-<name> form and puts it back if the site rewrites it), Members or Files. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
 argument-hint: [check | apply] [all | <Addon>...] [--logo] [commit]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
@@ -20,7 +20,8 @@ shares this browser session and runs this command's `## Description sync` after 
 **Never, in any mode:**
 
 - change the **Slug** field (it is the project URL; changing it breaks every link to the page), even
-  when it sits beside a field being edited;
+  when it sits beside a field being edited, and even when the site's form rewrites it from a new project
+  name (Step 6 puts it back before Save);
 - open the **Members** or **Files** tabs to change anything (files and releases are the packager's job);
 - save a field the owner did not see in the diff, or save a half-filled form;
 - write a CurseForge field from a missing or empty repo value (missing means **unmanaged**, never
@@ -70,7 +71,8 @@ What `desired` holds, and where each value comes from:
 
 | CurseForge field | Key | Source |
 |---|---|---|
-| Project name | `name` | TOC `## Title` with WoW color codes (`\|cAARRGGBB`, `\|r`) removed and the `Ka0s ` prefix kept (e.g. "Ka0s Aura Master"); refused over 128 characters |
+| Project name | `name` | the README's H1, the title at its top, verbatim (e.g. "Loot History (Retail and Forever)", standard `documentation`: `# <Name> (<Clients>)`); the first ATX `# ` line outside fenced code; refused when the README has none, or over 128 characters |
+| Slug | `slug` | **compared, never written**: the Ka0s form, `ka0s-` plus the TOC `## Title` without its color codes and its `Ka0s ` prefix, kebab-cased (e.g. "Ka0s Loot History" to `ka0s-loot-history`). A live slug off that form shows as `refused` for the owner to change by hand, if they want the URL moved |
 | Summary | `summary` | TOC `## Notes`; refused over 256 characters |
 | Description | `description` | `README.md` with relative links made absolute (see `## Description sync`) |
 | License | `license` | TOC `## X-License` |
@@ -106,7 +108,7 @@ field, since its live value was never seen.
 
 | Tab (URL `#/projects/<id>/<tab>`) | Keys |
 |---|---|
-| General | `name`, `summary` (and note the Slug only to confirm it is never touched), `mainCategory`, `additionalCategories` (a list), `allowComments`, `unlisted`, `projectPages`, `wiki`, `donation`, `socials` (a list of `{type, url}`, the GitHub link included), `categoryList` (every category the dropdown offers, top-level and `Parent > Child`; about 75 entries) |
+| General | `name`, `slug` (the Slug input's value, read to compare and to restore, never to write), `summary`, `mainCategory`, `additionalCategories` (a list), `allowComments`, `unlisted`, `projectPages`, `wiki`, `donation`, `socials` (a list of `{type, url}`, the GitHub link included), `categoryList` (every category the dropdown offers, top-level and `Parent > Child`; about 75 entries) |
 | License | `license` (the selected license's name), `thirdPartyDistribution` |
 | Source | `sourceUrl`, `automaticPackaging` |
 | Default Relations | `relations` (a list of `{project, type}`, with the relation type as the dialog names it) |
@@ -189,12 +191,15 @@ Run `ka0s-showcase cf-diff <path> <live.json>`. It prints `rows`: one per field,
 - `unread`: the repo manages this field but `live.json` left it out (Step 4 could not read it); never
   written. Read that tab again to compare it.
 - `refused: <reason>`: the repo value is not writable (a summary over 256 characters, a category the
-  site does not offer, an invalid `docs/curseforge.json`); never written. Fix the source and rerun.
+  site does not offer, an invalid `docs/curseforge.json`, a README with no H1); never written. Fix the
+  source and rerun. The `slug` row is never anything but `same`, `unread` or `refused`: a live slug off
+  the `ka0s-<name>` form is reported, and changing it is the owner's call, by hand, outside this
+  command.
 
 Print one table per addon: Field | Live | Repo | Action, values shortened to fit a line. Show the
 `description` row as its unified `diff` below the table, and the `logo` row as the recorded and the
-repo sha256 (first 12 hex digits). An `update` on `name` that only drops a stale suffix ("Aura Master
-(Retail)" to "Ka0s Aura Master") is still an update; say what changed in a word.
+repo sha256 (first 12 hex digits). An `update` on `name` that only changes its form ("Ka0s Loot
+History" to "Loot History (Retail and Forever)") is still an update; say what changed in a word.
 
 `check` writes nothing to CurseForge. It may have seeded `docs/curseforge.json` (Step 4).
 
@@ -207,6 +212,13 @@ repo sha256 (first 12 hex digits). An `update` on `name` that only drops a stale
 2. Work **tab by tab**, in the order General, License, Source, Default Relations, Description, opening
    only the tabs that hold a confirmed row:
    - Set every confirmed field on the tab and nothing else. Leave Slug alone.
+   - **The slug guard (General tab).** The site's Slug field "uses the project name by default", so
+     typing a new name can rewrite it. Before setting `name`, read the Slug input's value; after setting
+     every General field, read it again. If it changed, type the value read before back into it, and
+     read it once more: Save only when it equals the value from before the edit. After Save and reload,
+     read the slug back too; a slug that moved anyway is reported at once, as **slug changed**, with
+     both values, and the owner is told to put it back by hand. Never Save a General tab whose slug
+     differs from the live one.
    - Snapshot, and check that each changed control shows its new value and that no other control
      changed. If any field could not be set, **do not Save**: reload the tab to discard the half-filled
      form, and report the tab's rows as **not applied** with the reason.

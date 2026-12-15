@@ -4,6 +4,7 @@ Both sides use one flat field vocabulary. The command spec reads the live author
 `live.json` with these keys (any key it could not read is left out):
 
   name, summary, description, license          General / License / Description tabs
+  slug                                         General tab Slug (read only: compared, never written)
   sourceUrl                                    Source tab repository URL
   githubLink                                   the GitHub social link (follows the roster)
   mainCategory, additionalCategories           General tab categories
@@ -13,8 +14,9 @@ Both sides use one flat field vocabulary. The command spec reads the live author
   wiki, donation, socials (type + url, GitHub included), relations (project + type)
   categoryList                                 optional: every category the dropdown offers
 
-`desired` builds the same keys from the default branch (`git show <branch>:<path>`): name, summary
-and license from the TOC, the description from the README with absolute links, the source URL and
+`desired` builds the same keys from the default branch (`git show <branch>:<path>`): the name from
+the README's H1 (the title at the top, e.g. "Loot History (Retail and Forever)"), summary and license
+from the TOC, the description from the README with absolute links, the source URL and
 GitHub link from the roster, and every other field from `docs/curseforge.json`. A key `desired`
 leaves out is unmanaged: the command neither compares nor writes it. Values that must not be
 written (a summary over 256 characters, say) are listed in `desired()["refused"]`.
@@ -41,10 +43,12 @@ CF_KEYS = {"schemaVersion", "categories", "flags", "wiki", "donation", "socials"
 RELATION_TYPES = {"Dependencies": "Required Dependency", "OptionalDeps": "Optional Dependency"}
 
 # Row order of `diff`, which is also the order the tabs are visited in.
-FIELDS = ("name", "summary", "mainCategory", "additionalCategories", "allowComments", "unlisted",
+FIELDS = ("name", "slug", "summary", "mainCategory", "additionalCategories", "allowComments", "unlisted",
           "projectPages", "wiki", "donation", "githubLink", "socials", "logo", "license",
           "thirdPartyDistribution", "sourceUrl", "automaticPackaging", "relations", "description")
 
+_H1 = re.compile(r"^#[ \t]+(.+?)[ \t]*#*[ \t]*$")
+_FENCE = re.compile(r"^[ \t]{0,3}(```|~~~)")
 _SHA = re.compile(r"[0-9a-f]{64}")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _GITHUB = re.compile(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
@@ -239,6 +243,28 @@ def logo_sha(repo_dir, branch=None):
     return hashlib.sha256(r.stdout).hexdigest()
 
 
+def readme_title(text):
+    """The README's first ATX H1 (`# Title`), outside fenced code, or None."""
+    fenced = False
+    for line in (text or "").splitlines():
+        if _FENCE.match(line):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        m = _H1.match(line)
+        if m:
+            return m.group(1).strip() or None
+    return None
+
+
+def expected_slug(toc_title):
+    """The Ka0s slug form: `ka0s-` plus the TOC Title's name without `Ka0s `, kebab-cased
+    ("Ka0s Loot History" -> "ka0s-loot-history")."""
+    words = re.sub(r"[^a-z0-9]+", "-", repo.display_name(toc_title).lower()).strip("-")
+    return "ka0s-" + words if words else None
+
+
 def desired(repo_dir, cf, roster_text=None):
     """The CurseForge fields the repo's default branch asks for (see module doc); absent = unmanaged."""
     branch = repo.default_branch(repo_dir)
@@ -246,10 +272,18 @@ def desired(repo_dir, cf, roster_text=None):
 
     toc = toc_name(repo_dir, branch)
     fields = repo.toc_fields(repo.read_at(repo_dir, toc, branch) or "") if toc else {}
+    text = repo.read_at(repo_dir, "README.md", branch)
+    title = readme_title(text) if text is not None else None
+    if title:
+        want["name"] = title
+        if len(title) > NAME_MAX:
+            refused["name"] = "README H1 is %d characters, over CurseForge's %d" % (len(title), NAME_MAX)
+    elif text is not None:
+        refused["name"] = "README.md has no H1 (`# <Name> (<Clients>)`) to name the project by"
     if fields.get("Title"):
-        want["name"] = repo.plain_title(fields["Title"])
-        if len(want["name"]) > NAME_MAX:
-            refused["name"] = "TOC Title (color codes removed) is %d characters, over CurseForge's %d" % (len(want["name"]), NAME_MAX)
+        slug = expected_slug(fields["Title"])
+        if slug:
+            want["slug"] = slug
     if fields.get("Notes"):
         want["summary"] = fields["Notes"]
         if len(want["summary"]) > SUMMARY_MAX:
@@ -264,7 +298,6 @@ def desired(repo_dir, cf, roster_text=None):
         want["sourceUrl"] = repo_url
         want["githubLink"] = repo_url
 
-    text = repo.read_at(repo_dir, "README.md", branch)
     if text is not None:
         owner_repo = _owner_repo(repo_dir, repo_url)
         if owner_repo:
@@ -362,7 +395,9 @@ def _category_refusal(live, field, value):
 
 def diff(live, want):
     """Per-field rows {field, live, repo, action}; action is same, update, unmanaged, unread
-    (a managed field live.json left out: it was never read, so it is never written) or refused: <why>."""
+    (a managed field live.json left out: it was never read, so it is never written) or refused: <why>.
+    The slug is never `update`: a live slug off the Ka0s form is reported as `refused: ...` for the
+    owner to fix by hand, since changing it moves the project's URL."""
     refused = want.get("refused") or {}
     rows = []
     for field in FIELDS:
@@ -374,6 +409,10 @@ def diff(live, want):
             row["action"] = "unmanaged"
         elif field != "logo" and not _was_read(live, field):
             row["action"] = "unread"
+        elif field == "slug":
+            row["action"] = ("same" if live_value == want["slug"] else
+                             "refused: never written (it is the project URL); the Ka0s form is %s, "
+                             "change it by hand only if the owner wants the URL moved" % want["slug"])
         elif field == "logo":
             logo = want["logo"]
             row["live"] = logo.get("recorded")
