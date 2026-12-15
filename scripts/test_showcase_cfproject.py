@@ -98,13 +98,56 @@ class DesiredTest(unittest.TestCase):
             write(os.path.join(fx.repo, "README.md"), "# Uncommitted\n")
             want = cfproject.desired(fx.repo, None)
             self.assertEqual(want["summary"], NOTES_NEW)
-            self.assertEqual(want["name"], "Ka0s Aura Master")
+            self.assertEqual(want["name"], "Aura Master")
+            self.assertEqual(want["slug"], "ka0s-aura-master")
             self.assertEqual(want["license"], "MIT")
             self.assertEqual(want["sourceUrl"], "https://github.com/o/AuraMaster")
             self.assertEqual(want["githubLink"], "https://github.com/o/AuraMaster")
             self.assertIn("https://github.com/o/AuraMaster/blob/master/docs/usage.md",
                           want["description"])
             self.assertNotIn("Uncommitted", want["description"])
+
+    def test_name_is_the_readme_h1_with_clients(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            write(os.path.join(fx.repo, "README.md"),
+                  "```\n# not this\n```\n\n# Loot History (Retail and Forever)\n\n## Usage\n")
+            git(fx.repo, "commit", "-q", "-am", "h1")
+            want = cfproject.desired(fx.repo, None)
+            self.assertEqual(want["name"], "Loot History (Retail and Forever)")
+            row = by_field(cfproject.diff(live_read(name="Ka0s Loot History"), want))["name"]
+            self.assertEqual(row["action"], "update")
+
+    def test_readme_without_h1_refuses_the_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            write(os.path.join(fx.repo, "README.md"), "No heading here.\n")
+            git(fx.repo, "commit", "-q", "-am", "no h1")
+            want = cfproject.desired(fx.repo, None)
+            self.assertNotIn("name", {k for k in want if k != "refused"})
+            self.assertIn("name", want["refused"])
+            row = by_field(cfproject.diff(live_read(), want))["name"]
+            self.assertTrue(row["action"].startswith("refused: "), row["action"])
+
+    def test_slug_is_compared_never_updated(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            want = cfproject.desired(fx.repo, None)
+            rows = by_field(cfproject.diff(live_read(slug="ka0s-aura-master"), want))
+            self.assertEqual(rows["slug"]["action"], "same")
+            rows = by_field(cfproject.diff(live_read(slug="aura-master-retail"), want))
+            self.assertTrue(rows["slug"]["action"].startswith("refused: "), rows["slug"]["action"])
+            self.assertIn("ka0s-aura-master", rows["slug"]["action"])
+            rows = by_field(cfproject.diff(live_read(), want))
+            self.assertEqual(rows["slug"]["action"], "unread")
+            self.assertNotIn("update", {r["action"] for r in cfproject.diff(live_read(slug="x"), want)
+                                        if r["field"] == "slug"})
+
+    def test_expected_slug_form(self):
+        self.assertEqual(cfproject.expected_slug("|cff00ff00Ka0s|r Loot History"), "ka0s-loot-history")
+        self.assertEqual(cfproject.expected_slug("Ka0s Premade Groups Filter Extension"),
+                         "ka0s-premade-groups-filter-extension")
+        self.assertEqual(cfproject.expected_slug("Ka0s TradeCraft"), "ka0s-tradecraft")
 
     def test_absent_key_is_unmanaged(self):
         with tempfile.TemporaryDirectory() as d:
@@ -142,18 +185,20 @@ class DesiredTest(unittest.TestCase):
             self.assertEqual(by_field(cfproject.diff(live_read(), other))["logo"]["action"], "update")
 
 
-    def test_name_strips_color_codes_keeps_ka0s(self):
+    def test_slug_from_a_colored_toc_title_name_from_the_readme(self):
         with tempfile.TemporaryDirectory() as d:
             fx = Fixture(d)
             title = ("Ka0s |cffff0000P|cffff9900r|cffffff00e|cff00ff00t|cff00ffaat|cff00ffffy|r "
                      "|cff0000ffC|cff9900ffh|cffff00ffa|cffff0099t|r")
             write(os.path.join(fx.repo, "AuraMaster.toc"),
                   toc_text().replace("## Title: Ka0s Aura Master", "## Title: " + title))
+            write(os.path.join(fx.repo, "README.md"), "# Pretty Chat (Retail and Forever)\n")
             git(fx.repo, "commit", "-q", "-am", "colored title")
             want = cfproject.desired(fx.repo, None)
-            self.assertEqual(want["name"], "Ka0s Pretty Chat")
+            self.assertEqual(want["name"], "Pretty Chat (Retail and Forever)")
+            self.assertEqual(want["slug"], "ka0s-pretty-chat")
             self.assertNotIn("name", want.get("refused") or {})
-            row = by_field(cfproject.diff(live_read(name="Ka0s Pretty Chat"), want))["name"]
+            row = by_field(cfproject.diff(live_read(name="Pretty Chat (Retail and Forever)"), want))["name"]
             self.assertEqual(row["action"], "same")
 
 
