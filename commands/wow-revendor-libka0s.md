@@ -1,5 +1,5 @@
 ---
-description: Re-vendor LibKa0s into an addon from the library's newest tag, then decide what to do with what arrived. Copies both payloads whole (libs/LibKa0s/ and tests/_kit/), rolls the CLAUDE.md provenance line in the same commit, writes or keeps the `LibKa0s icons:` declaration directly under it, prunes `media/icons/` to it with the tag's own `tools/prune-icons.lua`, and keeps the README's icon-set credits in step, and reports the delta — per-file LibStub minors, both diffs, the kit-revision pairing rule, which majors this addon actually consumes, and contract changes under surfaces whose signature did not move, which are adoption blockers rather than candidates. Then works out which new surfaces are candidates for adoption, recommends per candidate with file:line evidence out of the library's own docs/api/, interviews you one at a time most-valuable-first, and implements what you accept — characterization test first, luacheck and the headless harness green, one commit per candidate. Declines are filed as GitHub issues. Takes the delta base from the addon's own CLAUDE.md provenance line, never the library's previous tag. Writes a frozen bundle to docs/revendor/<date>-v<tag>/, plus one consolidated span bundle (docs/revendor/<date>-v<first>-v<last>/) when tags the addon vendored went unrecorded. Read-only on libs/ and tests/_kit/ apart from the copy itself and the declaration-driven icon prune; never pushes.
+description: Re-vendor LibKa0s into an addon from the library's newest tag, then decide what to do with what arrived. Copies both payloads whole (libs/LibKa0s/ and tests/_kit/), rolls the CLAUDE.md provenance line in the same commit, writes or keeps the `LibKa0s icons:` declaration directly under it, prunes `media/icons/` to it with the tag's own `tools/prune-icons.lua`, honours the `LibKa0s forever:` line (no line means no) by pruning the files the tag's LibKa0sForever.xml lists and keeping the TOCs' LibKa0sForever.xml line only for yes, and keeps the README's icon-set credits in step, and reports the delta — per-file LibStub minors, both diffs, the kit-revision pairing rule, which majors this addon actually consumes, and contract changes under surfaces whose signature did not move, which are adoption blockers rather than candidates. Then works out which new surfaces are candidates for adoption, recommends per candidate with file:line evidence out of the library's own docs/api/, interviews you one at a time most-valuable-first, and implements what you accept — characterization test first, luacheck and the headless harness green, one commit per candidate. Declines are filed as GitHub issues. Takes the delta base from the addon's own CLAUDE.md provenance line, never the library's previous tag. Writes a frozen bundle to docs/revendor/<date>-v<tag>/, plus one consolidated span bundle (docs/revendor/<date>-v<first>-v<last>/) when tags the addon vendored went unrecorded. Read-only on libs/ and tests/_kit/ apart from the copy itself and the declaration-driven icon and Forever prunes; never pushes.
 argument-hint: [path | repo names | all] [--tag vX.Y.Z]
 allowed-tools: [Read, Glob, Grep, Bash, Edit, Write, AskUserQuestion]
 ---
@@ -195,6 +195,7 @@ Four readings, and only one of them is a fork:
 - **Content clean, bytes dirty** → **nothing has forked.** The two checkouts merely disagree about line endings, which `git status` will never show you because the blobs are LF on both sides either way. The fix is to renormalize whichever side drifted (`git add --renormalize .`; if the working tree does not flip, delete the affected paths and `git checkout -- .` to pull them back through the filter). It is **never** an edit to `libs/` — editing the vendored copy to settle a line-ending disagreement creates a fork to fix a fork that was not there.
 - **`Only in <Addon>/libs/LibKa0s`** → a file removed upstream that survives here. See Step 4.
 - **`Only in <scratch>/LibKa0s/media/icons…`** → in a consumer whose `CLAUDE.md` carries a `LibKa0s icons:` line, these are the icons it did not declare. That is the declaration working: not a fork, and not anti-pattern #45/#48. A declared icon that is missing, a `differ` line under `media/icons`, or an `Only in <Addon>/…/media/icons` line is drift.
+- **`Only in <scratch>/LibKa0s: <file>`** for a file the tag's `LibKa0sForever.xml` lists → in a consumer whose `LibKa0s forever:` line says `no` (or that has no line), the Forever prune working (3k). Any other `Only in <scratch>` line outside the declared-prune folders (`media/icons/`, `media/sounds/`) is a payload that did not land.
 
 ### 3e. Consumption map
 
@@ -322,6 +323,49 @@ grep -rn "media/icons\|lib.ICONS\|\.ICONS)" <Addon>/tests --include='*.lua' | gr
 
 A suite that opens a file for every catalog name goes red after the prune (AbsorbTracker `tests/test_mediasetup.lua:111-121`). So does one that asserts a file the addon no longer declares (AbsorbTracker `tests/test_optionssetup.lua:538-546`). Both are blockers in 3g's sense, and both are fixed in Step 4's commit: delete the whole-catalog loop, because the kit gate already enforces declared == shipped, and narrow a file assertion to declared names. **Never write a second declaration parser in the addon**; the kit's is the one.
 
+### 3k. The Forever declaration → `01_DELTA.md`
+
+From the tag that ships `LibKa0s/LibKa0sForever.xml` (LibKa0s#153), the Forever-only files (ForeverDB, Recipes, GatherNodes and their kin) leave `LibKa0s.xml` and load only through that second XML, which an addon's TOC lists only when it uses them. The consumer says which it is in one line of its root `CLAUDE.md`:
+
+> LibKa0s forever: yes.   (or `no.`)
+
+**No line means `no`.** The line sits directly under the `LibKa0s icons:` line, or under the `LibKa0s sounds:` line when the addon has one, and there is only one. Spell it as the tag's `testkit/vendor_sync.lua` parses it; the consumer's `tests/test_vendor_sync.lua` enforces it. **A tag without `LibKa0sForever.xml` predates the split: skip 3k and the Forever half of Step 4 entirely**, and write no line.
+
+**(a) Read the line and the tag's list.** Set `addon` and `scratch` first:
+
+```sh
+# named variables only: Claude Code substitutes a dollar-digit positional anywhere in a command spec
+xml="$scratch/LibKa0s/LibKa0sForever.xml"
+if [ ! -f "$xml" ]; then
+  echo "forever: skip"
+else
+  n=$(grep -c '^[-* ]*LibKa0s forever:' "$addon/CLAUDE.md")
+  decl=$(sed -n 's/^[-* ]*LibKa0s forever:[[:space:]]*\([A-Za-z]*\).*/\1/p' "$addon/CLAUDE.md" | tr 'A-Z' 'a-z')
+  if [ "$n" -gt 1 ]; then decl=refused; elif [ "$n" -eq 0 ]; then decl=no; fi
+  case "$decl" in yes|no|refused) ;; *) decl=refused ;; esac
+  echo "forever: $decl"
+  sed -nE 's/.*<(Script|Include) file="([^"]*)".*/\2/p' "$xml" | tr '\\' '/'
+fi
+```
+
+It prints `forever: yes`, `no`, `skip` or `refused`, then every file the tag's `LibKa0sForever.xml` loads, relative to `libs/LibKa0s/`. `refused` (two lines, or a value that is neither yes nor no) stops the run until the line is fixed. A listed file that the tag's `LibKa0s.xml` **also** loads is a library defect: report it as `[upstream]` and stop, because pruning it would break every client.
+
+**(b) Check the answer against the code.** An addon that reads a Forever-only member needs `yes`:
+
+```sh
+grep -rnE 'ForeverDB|Recipes|GatherNodes' <Addon> --include='*.lua' --exclude-dir=libs --exclude-dir=_kit
+```
+
+Hits under `no` (or under no line) are a **blocker** in 3g's sense: the prune would leave the addon calling a member that never loaded. No hits under `yes` is a finding: the addon pays the parse for nothing. In both cases propose the right value with `file:line` evidence and confirm it with the user before the copy. In a cross-repo run whose bundle pre-decides the value (its `items.tsv` or the item spec), record it here as decided and do not re-ask. With no line yet, the value written is `no` unless that evidence or the bundle says `yes`.
+
+**(c) The TOCs.** List every TOC that loads the library:
+
+```sh
+grep -n 'LibKa0s' <Addon>/*.toc
+```
+
+Under `yes` each of them carries `libs\LibKa0s\LibKa0sForever.xml` on the line directly after `libs\LibKa0s\LibKa0s.xml`. Under `no` none of them names `LibKa0sForever.xml`. Record what Step 4 will add, move or remove.
+
 Write all of this to `docs/revendor/<YYYY-MM-DD>-v<new>/01_DELTA.md` **before copying anything.** 3g is why that ordering is a rule rather than a habit: a blocker found after the copy is a blocker found in a repo that is already carrying it. If the delta is empty — same tag, both diffs clean, kit revision matching, nothing in 3g — say so, write the bundle, and stop. There is nothing to adopt from a release the addon already has.
 
 ## Step 4 — The copy
@@ -332,8 +376,10 @@ Both payloads, **whole folders, always. Never one module.**
 cp -r <scratch>/LibKa0s/.  <Addon>/libs/LibKa0s/
 cp -r <scratch>/testkit/.  <Addon>/tests/_kit/
 # both diffs, both directions (3d): content MUST be empty against the WHOLE copy, before the prune
-# roll the provenance line AND write or keep the `LibKa0s icons:` line under it (below)
+# roll the provenance line AND write or keep the `LibKa0s icons:` line under it (below),
+# and the `LibKa0s forever:` line under the icons/sounds lines (3k; not for a tag that predates it)
 lua <scratch>/tools/prune-icons.lua <Addon>
+# 3k: under `no`, prune the Forever-only files; under either value, fix every TOC (below)
 ```
 
 The order is the point. The diffs prove the whole tag landed; only then does the prune cut `media/icons/` down to the declaration. The tool reads the line from `<Addon>/CLAUDE.md`, prints every path it removes and ends with a `kept N, removed M` line. It refuses an unknown name and then removes nothing.
@@ -342,18 +388,31 @@ The order is the point. The diffs prove the whole tag landed; only then does the
 
 Per-module re-vendoring is exactly how cross-major skew gets manufactured: an addon ends up carrying a new `Perf.lua` over an old `Core.lua`, or a `Core.lua` that never arrived at all. The only negotiation between majors is a **floor** — a dependent file names the minimum `NEEDS_CORE` it needs and returns before `NewLibrary` if the dependency is missing or older, so the module is **absent** rather than half-wired. That is the honest failure. Nothing negotiates the other direction.
 
-**`cp -r` adds and overwrites; it does not delete.** A file removed upstream survives in the consumer, and the copy alone will never say so — the diffs are what catch it, as an `Only in <Addon>/libs/LibKa0s` line. That is one of the **two** cases where deleting inside `libs/` is correct, and it is done only against that diff output, never on inference. The other is the icon prune above, which only the tag's `tools/prune-icons.lua` performs, driven by the `LibKa0s icons:` declaration and never by hand. Report every such deletion by name.
+**The Forever prune (3k; skipped for a tag without `LibKa0sForever.xml`).** Under `yes` nothing is pruned. Under `no` (or no line), the files 3k (a) listed are deleted from `<Addon>/libs/LibKa0s/`, by exactly that list, after the diffs and never before:
+
+- If the tag's `tools/prune-icons.lua` reads the line (`grep -q 'LibKa0s forever' <scratch>/tools/prune-icons.lua`), its run above already removed them: check its output names every listed file, and never delete them a second time by hand.
+- Otherwise delete each listed path yourself (`rm -- <Addon>/libs/LibKa0s/<path>`, one per listed file), and report each by name.
+- `LibKa0sForever.xml` itself stays as copied (an XML no TOC lists loads nothing) unless the tag's `testkit/vendor_sync.lua` expects it gone. The consumer's `tests/test_vendor_sync.lua` judges the result either way.
+- **Never prune a file the list does not name**, and never edit `LibKa0s.xml` or `LibKa0sForever.xml`.
+
+**The TOC line.** In every TOC 3k (c) found: under `yes`, `libs\LibKa0s\LibKa0sForever.xml` sits on the line directly after `libs\LibKa0s\LibKa0s.xml` (add it, or move it there); under `no`, remove any line naming `LibKa0sForever.xml`. Keep the TOC's own line endings (CRLF in an addon) and touch no other TOC line.
+
+**`cp -r` adds and overwrites; it does not delete.** A file removed upstream survives in the consumer, and the copy alone will never say so — the diffs are what catch it, as an `Only in <Addon>/libs/LibKa0s` line. That is one of the **three** cases where deleting inside `libs/` is correct, and it is done only against that diff output, never on inference. The second is the icon prune above, which only the tag's `tools/prune-icons.lua` performs, driven by the `LibKa0s icons:` declaration and never by hand. The third is the Forever prune, driven by the `LibKa0s forever:` line and the tag's own `LibKa0sForever.xml` list. Report every such deletion by name.
 
 `tests/_kit/` is a sibling of the library's ship folder and never goes under `libs/` — `libs/` is the ship payload and the kit must never be zipped. Under `tests/` it is already covered by the `- tests` entry every addon's `.pkgmeta` carries, so this needs no packaging change.
 
-Then re-run both diffs in both directions. **Before the prune, content MUST be empty.** If it is not, stop and report — do not proceed to adoption on a payload that did not land. After the prune, the only allowed difference is the `Only in <scratch>/LibKa0s/media/icons…` lines for the icons the addon did not declare (3d), and `tests/test_vendor_sync.lua` is the check that the rest still matches.
+Then re-run both diffs in both directions. **Before the prune, content MUST be empty.** If it is not, stop and report — do not proceed to adoption on a payload that did not land. After the prune, the only allowed differences are the `Only in <scratch>/LibKa0s/media/icons…` lines for the icons the addon did not declare (3d), and under `forever: no` the `Only in <scratch>/LibKa0s` lines for the files 3k (a) listed, and `tests/test_vendor_sync.lua` is the check that the rest still matches.
 
-### The provenance line, and the declaration under it
+### The provenance line, and the declarations under it
 
-Roll the line in `<Addon>/CLAUDE.md` to the resolved tag, and write or keep the declaration as the next non-blank line under it:
+Roll the line in `<Addon>/CLAUDE.md` to the resolved tag, and write or keep the declarations as the next non-blank lines under it:
 
 > Bundles [LibKa0s](https://github.com/tusharsaxena/LibKa0s) v*X.Y.Z* (MIT).
 > LibKa0s icons: *name, name, …* (or `none.`, or `all (<chooser>).`)
+> LibKa0s sounds: *pack, …* (only when the addon ships a pack; no line means none)
+> LibKa0s forever: `yes.` or `no.` (from the tag that ships `LibKa0sForever.xml`; no line means no)
+
+The `LibKa0s forever:` line is written, or kept, directly under the icons line (under the sounds line when there is one) with the value 3k settled, in this same commit. Write it even when the value is `no`, so the next reader sees a decision rather than a default. A tag without `LibKa0sForever.xml` gets no forever line.
 
 Preserve the repo's existing phrasing and position if it already has a line; only the version moves. A provenance sentence that runs on into prose is split here (3i b), so the declaration has a line of its own. From v1.75.0 every consumer declares: the no-line state, gated as a whole-folder copy, is a transition that ends at the addon's re-vendor (`library-stack-§7`). `CLAUDE.md`, **never** `README.md` — the line answers "which LibKa0s does this build carry?", which is a maintainer's question on a page written for players, and the addon README carries no bundled-library inventory at all (`documentation-§1`, anti-patterns #58/#59). There is **no fallback**: `vendor_sync.lua` reads `CLAUDE.md`, and a line left in the README reads to it as no line at all.
 
@@ -389,7 +448,7 @@ Both green — including `tests/test_vendor_sync.lua`, which is the case this wh
 
 Note that `luacheck`'s figure is scoped by `.luacheckrc`'s `exclude_files`, which in a consumer usually excludes `libs/` and `tests/_kit/`. A clean run only means something if the files carrying the seam are inside the checked set — confirm that before reading 0/0 as a clean adoption.
 
-Then **one commit**, carrying together: both payloads as they stand after the prune, both `CLAUDE.md` lines (provenance and declaration), any provenance split (3i b), the 3g and 3j blockers' fixes, the dead stub mirrors and the credits. The atomicity is required upstream and the consumer's own gate fails a split. Commit style per this collection: terse capitalized imperative subject, no Conventional-Commits prefix, `Co-Authored-By: Claude …` trailer.
+Then **one commit**, carrying together: both payloads as they stand after the prunes, the `CLAUDE.md` lines (provenance, the icons declaration and the forever line), the TOC lines 3k settled, any provenance split (3i b), the 3g and 3j blockers' fixes, the dead stub mirrors and the credits. The atomicity is required upstream and the consumer's own gate fails a split. Commit style per this collection: terse capitalized imperative subject, no Conventional-Commits prefix, `Co-Authored-By: Claude …` trailer.
 
 **Never push.** Push is `/dev-copilot:finalize`'s job, and `commit.md`'s hard rule stands.
 
@@ -498,6 +557,7 @@ Both carry the same facts:
 - what reached the addon **for free** (class A) — this is the part that is invisible otherwise;
 - any **contract blocker** 3g found, both documents' lines, and how it was resolved — or that the run stopped before the copy because it was not;
 - the `LibKa0s icons:` line written or kept, the prune's removed count by set, and any provenance split;
+- the `LibKa0s forever:` line written or kept (or that the tag predates `LibKa0sForever.xml` and 3k was skipped), the Forever files pruned by name, and each TOC's `LibKa0sForever.xml` line added, kept or removed;
 - the README credit lines added or removed, and the dead stub mirrors removed;
 - any refresh file (`06_REFRESH_<n>.md`) written into an existing bundle;
 - what was **adopted**, with each commit;
