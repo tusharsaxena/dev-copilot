@@ -219,6 +219,73 @@ class QuirksFilesPerClient(unittest.TestCase):
         self.assertIn("git mv docs/midnight-quirks.md docs/forever-quirks.md", text)
 
 
+FOREVER_XML = """\
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+\t<Script file="AlphaData.lua"/>
+\t<Script file="AlphaDataLoad.lua"/>
+\t<Include file="sub\\Beta.xml"/>
+</Ui>
+"""
+
+
+class RevendorForeverDeclaration(unittest.TestCase):
+    """wow-revendor-libka0s honours the host's `LibKa0s forever:` line (LibKa0s#153, 2.32.0): 3k's
+    snippet reads it (no line means no), names the Forever-only files the tag's LibKa0sForever.xml
+    lists, and skips when the tag predates that file. Invented file names; no library data."""
+
+    SPEC = "commands/wow-revendor-libka0s.md"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addon = os.path.join(self._tmp.name, "Addon")
+        self.scratch = os.path.join(self._tmp.name, "scratch")
+        os.makedirs(self.addon)
+        os.makedirs(os.path.join(self.scratch, "LibKa0s"))
+        with open(os.path.join(self.scratch, "LibKa0s", "LibKa0sForever.xml"), "w", newline="") as f:
+            f.write(FOREVER_XML.replace("\n", "\r\n"))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def claude_md(self, *decl):
+        with open(os.path.join(self.addon, "CLAUDE.md"), "w", newline="") as f:
+            f.write("\r\n".join(["# CLAUDE.md", "",
+                                 "Bundles [LibKa0s](https://github.com/tusharsaxena/LibKa0s) v1.0.0 (MIT).",
+                                 "LibKa0s icons: none."] + list(decl) + ["", "Prose."]) + "\r\n")
+
+    def run_3k(self):
+        block = sh_block_after(read(self.SPEC), "### 3k.")
+        return run_sh("addon='%s'\nscratch='%s'\n%s" % (self.addon, self.scratch, block))
+
+    def test_no_line_means_no(self):
+        self.claude_md()
+        self.assertEqual(self.run_3k(), ["forever:", "no", "AlphaData.lua", "AlphaDataLoad.lua", "sub/Beta.xml"])
+
+    def test_yes_and_no_lines(self):
+        for line, want in (("LibKa0s forever: yes.", "yes"), ("LibKa0s forever: Yes", "yes"),
+                           ("LibKa0s forever: no.", "no")):
+            with self.subTest(line=line):
+                self.claude_md("LibKa0s sounds: none.", line)
+                self.assertEqual(self.run_3k()[:2], ["forever:", want])
+
+    def test_two_lines_are_refused(self):
+        self.claude_md("LibKa0s forever: yes.", "LibKa0s forever: no.")
+        self.assertEqual(self.run_3k()[:2], ["forever:", "refused"])
+
+    def test_tag_without_the_xml_skips(self):
+        os.remove(os.path.join(self.scratch, "LibKa0s", "LibKa0sForever.xml"))
+        self.claude_md("LibKa0s forever: yes.")
+        self.assertEqual(self.run_3k()[:2], ["forever:", "skip"])
+
+    def test_spec_states_the_rules(self):
+        text = read(self.SPEC)
+        self.assertIn("**No line means `no`.**", text)
+        self.assertIn("libs\\LibKa0s\\LibKa0sForever.xml", text)
+        self.assertIn("directly after `libs\\LibKa0s\\LibKa0s.xml`", text)
+        self.assertIn("the `LibKa0s forever:` line written or kept", text)   # Step 8 reports it
+        self.assertIn("LibKa0s forever:", text.split("\n", 3)[1])              # the description names it
+
+
 class RosterHelperCwd(unittest.TestCase):
     """roster_clients.py finds ADDONS.md from the working directory's repo (dev-copilot 2.11.0).
     A spec that says to run it "from the plugin root" sends the agent to cd into the plugin cache,

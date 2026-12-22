@@ -109,7 +109,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   `wow-revendor-standards` spells both vendored markers), no spec telling the agent to run
   `roster_clients.py` "from the plugin root" (it finds the roster from the working directory),
   and the line-ending stray count (`wow-revendor-standards`, and the identical copy in
-  `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name, and the two CurseForge-page specs
+  `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name, `wow-revendor-libka0s`'s `LibKa0s forever:` read (3k) over an invented fixture, and the two CurseForge-page specs
   name only `ka0s-showcase` subcommands that exist, with the showcase running the project command's
   `## Description sync` by heading.
 - `commands/*.md` — **29** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
