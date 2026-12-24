@@ -517,6 +517,73 @@ class SettingsReviewSpec(unittest.TestCase):
         self.assertIn("| `/dev-copilot:wow-settings-review [", read("README.md"))
 
 
+class PreReleaseCheckSpec(unittest.TestCase):
+    """wow-pre-release-check (DC-PRC, LibKa0s#166): its argument hint, its `all` roster read over the
+    fixture, the living standard fetched by its entry point only, read-only, the helper it calls, every
+    releasing-§2 id of standard v2.138.0 described, and the neighbors naming it."""
+
+    SPEC = "commands/wow-pre-release-check.md"
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [all | <Addon>...]\n", read(self.SPEC))
+
+    def test_scope_roster(self):
+        block = sh_block_after(read(self.SPEC), "## Scope")
+        lines = block.splitlines()
+        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = os.path.join(tmp, "ADDONS.md")
+            with open(fixture, "w", encoding="utf-8") as f:
+                f.write(ROSTER_FIXTURE)
+            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
+        self.assertEqual(got, EXPECTED)
+
+    def test_fetches_the_living_standard(self):
+        text = read(self.SPEC)
+        self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
+                      "standards/STANDARDS.md", text)
+        self.assertIn("**following the Sections list**", text)
+        self.assertIn("**If the standard cannot be resolved, stop.**", text)
+        self.assertIn("**The fetched list is the list.**", text)
+        self.assertNotIn("standards/standards/", text)
+
+    def test_read_only(self):
+        text = read(self.SPEC)
+        self.assertIn("**Read-only, always**", text)
+        self.assertIn("**Never** run `tests/_kit/run-automated-tests.sh`", text)
+        self.assertIn("do not seed it, because seeding writes into the tree", text)
+        self.assertNotIn("Write", text.split("---")[1].split("allowed-tools:")[1].split("\n")[0])
+        self.assertNotIn("Edit", text.split("---")[1].split("allowed-tools:")[1].split("\n")[0])
+
+    def test_calls_the_helper_with_every_key(self):
+        text = read(self.SPEC)
+        self.assertIn('python3 "<root>/scripts/prerelease.py"', text)
+        with open(os.path.join(HERE, "prerelease.py"), encoding="utf-8") as f:
+            helper = f.read()
+        for key in ("branch", "tag", "libka0s", "standard", "interface", "smoke", "roster", "schema",
+                    "hot_paths", "version", "proposal", "screenshots", "pkgmeta"):
+            self.assertIn("| `%s` |" % key, text)
+            self.assertIn('"%s":' % key, helper)
+
+    def test_every_id_is_described(self):
+        text = read(self.SPEC)
+        for n in range(1, 16):
+            self.assertIn("- **releasing-§2.B%d — " % n, text)
+        for n in range(1, 5):
+            self.assertIn("- **releasing-§2.W%d — " % n, text)
+        for needed in ("A blocker that is `not evaluated` is\nreported as blocking.", "## Step 3 — The version proposal",
+                       "Verdict: ready | blocked by", "Proposed version:"):
+            self.assertIn(needed, text)
+
+    def test_neighbors_name_it(self):
+        self.assertIn("## Keep it apart from its neighbors", read(self.SPEC))
+        for neighbor in ("wow-settings-coverage", "wow-settings-review"):
+            self.assertIn("`/dev-copilot:wow-pre-release-check`", read("commands/%s.md" % neighbor))
+
+    def test_readme_lists_it(self):
+        self.assertIn("| `/dev-copilot:wow-pre-release-check [", read("README.md"))
+
+
 if __name__ == "__main__":
     if not shutil.which("sh"):
         sys.exit("sh not found")
