@@ -175,6 +175,31 @@ Text naming a `Result:` line, outside any check.
         self.assertEqual(prerelease.check_state(checks["DUAL-1"]), "blank")
         self.assertEqual(checks["BARE-3"]["results"][0]["state"], "blank")
 
+    def test_id_forms(self):
+        text = """| ID | Check | Result |
+|---|---|---|
+| SM-CT-L12 | A letter run into the number | pass |
+| SM-CT-PL1 | Two letters | |
+| SM-CT-RM94 | Two letters, two digits | pass |
+| R4-CT-SM9 | A digit in the theme | pass |
+| INSTALL-12 | A plain number | pass |
+| SM-CT-LG-3 | A hyphenated theme | pass |
+| PANEL-12a | A suffixed number | pass |
+| SM-CT-RM | No number | pass |
+| Retail | Not an id | pass |
+
+- **SM-CT-IC7. A bullet whose letters run into the number.** Result: pass
+- **SM-CT-LG-4a. A bullet with a hyphenated theme and a suffix.** Result: pass
+- **Note-1.** Not an id (lower case). Result: pass
+- **SM-CT.** Not an id (no number). Result: pass
+"""
+        checks = prerelease.parse_smoke(text)
+        self.assertEqual(list(checks), ["SM-CT-L12", "SM-CT-PL1", "SM-CT-RM94", "R4-CT-SM9", "INSTALL-12",
+                                        "SM-CT-LG-3", "PANEL-12a", "SM-CT-IC7", "SM-CT-LG-4a"])
+        self.assertEqual(checks["SM-CT-PL1"]["results"][0]["state"], "blank")
+        self.assertEqual(checks["SM-CT-RM94"]["results"][0]["state"], "cleared")
+        self.assertEqual(checks["SM-CT-IC7"]["results"][0]["state"], "cleared")
+
     def test_index_ranges_and_backticked_mentions_are_not_checks(self):
         text = """| ID range | Theme |
 |---|---|
@@ -441,6 +466,11 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(set(files), {"libs/LibKa0s/DebugLogTiming.lua"})
         self.assertIs(files["libs/LibKa0s/DebugLogTiming.lua"]["vendored"], True)
         self.assertEqual(files["libs/LibKa0s/DebugLogTiming.lua"]["markers_in_diff"], ["OnUpdate"])
+        self.assertIs(files["libs/LibKa0s/DebugLogTiming.lua"]["debug_named"], True)
+        write(self.repo, "core/Frame.lua", "f:SetScript(\"OnUpdate\", tick)\n")
+        commit(self.repo, "FX-2: a ticker")
+        files = {f["path"]: f for f in self.run_script()["hot_paths"]["files"]}
+        self.assertIs(files["core/Frame.lua"]["debug_named"], False)
 
     def test_schema_derived_from_steps(self):
         steps = ("local SCHEMA_STEPS = {\n    { to = 1, apply = a },\n    { to = 2, apply = b },\n%s}\n"
@@ -525,6 +555,23 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(d["standard"]["current"], "2.101.0")
         self.assertIs(d["standard"]["stamps_current"], False)
         self.assertIs(d["interface"]["badges_match"], False)
+
+    def test_curseforge_published_from_the_toc_field(self):
+        cf = self.run_script()["curseforge"]
+        self.assertIs(cf["published"], False)
+        self.assertEqual(cf["project_ids"], {"Fixture.toc": None})
+        self.assertEqual(cf["comments"], {"Fixture.toc": None})
+        write(self.repo, "Fixture.toc", TOC.replace(
+            "## X-Standard", "# X-Curse-Project-ID: never published on CurseForge (a showroom)\n## X-Standard"))
+        commit(self.repo, "FX-3: say why there is no project id")
+        cf = self.run_script()["curseforge"]
+        self.assertIs(cf["published"], False)
+        self.assertEqual(cf["comments"]["Fixture.toc"], "never published on CurseForge (a showroom)")
+        write(self.repo, "Fixture.toc", TOC.replace("## X-Standard", "## X-Curse-Project-ID: 123456\n## X-Standard"))
+        commit(self.repo, "FX-4: the project exists")
+        cf = self.run_script()["curseforge"]
+        self.assertIs(cf["published"], True)
+        self.assertEqual(cf["project_ids"], {"Fixture.toc": "123456"})
 
     def write_std(self, version):
         path = os.path.join(self.tmp.name, "STANDARDS.md")
