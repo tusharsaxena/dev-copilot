@@ -520,7 +520,8 @@ class SettingsReviewSpec(unittest.TestCase):
 class PreReleaseCheckSpec(unittest.TestCase):
     """wow-pre-release-check (DC-PRC, LibKa0s#166): its argument hint, its `all` roster read over the
     fixture, the living standard fetched by its entry point only, read-only, the helper it calls, every
-    releasing-§2 id of standard v2.138.0 described, and the neighbors naming it."""
+    releasing-§2 id of standard v2.138.0 described, the neighbors naming it, and bump-version's WoW
+    overlay running it first (DC-BV)."""
 
     SPEC = "commands/wow-pre-release-check.md"
 
@@ -582,6 +583,18 @@ class PreReleaseCheckSpec(unittest.TestCase):
 
     def test_readme_lists_it(self):
         self.assertIn("| `/dev-copilot:wow-pre-release-check [", read("README.md"))
+
+    def test_bump_version_runs_it_first(self):
+        # DC-BV: the WoW bump overlay runs the check as Step 0b, refuses on a blocker, takes the
+        # proposal as Step 1's default, and leaves B4 to its own battery so the suites run once.
+        overlay = read("profiles/wow/bump-version.md")
+        self.assertIn("### The pre-release check (Step 0b)", overlay)
+        self.assertIn("<root>/commands/wow-pre-release-check.md", overlay)
+        self.assertIn("PRE-RELEASE CHECK BLOCKED — version NOT bumped", overlay)
+        self.assertIn("`owed — Step 2`. Do **not** run the addon's commit\n  gate here.", overlay)
+        self.assertIn("2. **The proposal is the pre-release check's**", overlay)
+        self.assertIn("- **Don't bump past a pre-release blocker.**", overlay)
+        self.assertIn("Run from `bump-version`, B4 is `owed —", read(self.SPEC))
 
 
 if __name__ == "__main__":

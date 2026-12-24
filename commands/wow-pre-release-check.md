@@ -27,7 +27,7 @@ Any other word: say which one and stop.
 
 | Command | Owns |
 |---|---|
-| `/dev-copilot:bump-version` | **The bump.** It runs this check first and refuses on any blocker, then runs the four-suite battery (releasing-§2.B4's `bump` half) and the test and sim re-look (B15), and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
+| `/dev-copilot:bump-version` | **The bump.** It runs this check first (its WoW Step 0b), refuses on any blocker, shows the warnings and takes the proposed version as its default, then runs the test and sim re-look (B15), the four-suite battery (both halves of releasing-§2.B4, so it skips B4's `now` half here) and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
 | `/dev-copilot:wow-revendor-libka0s`, `/dev-copilot:wow-revendor-standards` | **The re-vendors** that clear B2, B3 and B6 (releasing-§4, step 1). This command names the fix and never runs it. |
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
 | `/dev-copilot:sync-docs` | **Doc drift.** B13 runs its analysis in report-only form; any change it would make blocks until the owner runs the real command and commits. |
@@ -157,7 +157,9 @@ reported as blocking.**
   half is proved by B4's commit gate. *Fix:* `/dev-copilot:wow-revendor-libka0s`.
 - **releasing-§2.B3 — the standard reference is current.** All three `standard.places` are `true` and
   `standard.stamps_current` is `true`. *Fix:* `/dev-copilot:wow-revendor-standards`.
-- **releasing-§2.B4 — the four-suite battery.** Two moments. **Now:** run the commit gate exactly as the
+- **releasing-§2.B4 — the four-suite battery.** Two moments. (Run from `bump-version`, B4 is `owed —
+  Step 2` and neither half runs here: its battery is a superset of the commit gate, so lint and the tests
+  run once.) **Now:** run the commit gate exactly as the
   addon's `CLAUDE.md` writes it, through the bounded runner (for example
   `~/.claude/dev-copilot/bin/ka0s-bounded lua tests/run.lua`, the same with `KA0S_KIT_CLIENT=forever` for a
   dual-client addon, and `~/.claude/dev-copilot/bin/ka0s-bounded luacheck .`); `pass` when it is green, with
