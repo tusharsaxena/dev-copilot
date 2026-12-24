@@ -526,7 +526,22 @@ class PreReleaseCheckSpec(unittest.TestCase):
     SPEC = "commands/wow-pre-release-check.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [all | <Addon>...]\n", read(self.SPEC))
+        self.assertIn("argument-hint: [all | <Addon>...] [interface=<retail>]\n", read(self.SPEC))
+
+    def test_b5_never_asks_and_takes_the_confirmed_number(self):
+        # releasing-§2.B5 (standard 1bcaece): an undetermined Live Retail number is `not evaluated`,
+        # which blocks and names the number to confirm; the owner's number comes back as an argument.
+        text = read(self.SPEC)
+        self.assertIn("- **`interface=<retail>`**", text)
+        self.assertNotIn("ask with AskUserQuestion", text)
+        self.assertIn("the row is `not evaluated`, which blocks, and names the number to confirm", text)
+        self.assertIn("**The `interface=<retail>` argument.**", read("profiles/wow/bump-version.md"))
+
+    def test_smoke_states_are_the_standards_terms(self):
+        text = read(self.SPEC)
+        self.assertNotIn("two forms", text)
+        self.assertIn("*A `Result:` line's state*", text)
+        self.assertIn("*A smoke check, and new since `<tag>`*", text)
 
     def test_scope_roster(self):
         block = sh_block_after(read(self.SPEC), "## Scope")

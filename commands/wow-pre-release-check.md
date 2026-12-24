@@ -1,6 +1,6 @@
 ---
 description: Check whether a Ka0s addon is ready to release, against the fetched standard's releasing checklist (releasing-§2, read at runtime, never copied). Read-only. For each addon it answers every blocker and warning id with pass, block, warn, owed, n/a or not evaluated, each with its evidence: a clean current default branch, the vendored LibKa0s at the newest tag, the standard reference and quirks catalogs current, the commit gate green, Interface numbers current, each client loaded clean, no blank smoke rows since the last release tag, no open critical or high bug, an upgrade test for a changed SavedVariables schema, a fresh in-game perf capture when hot paths changed, no doc drift, the CurseForge page matching the repo; then older smoke debt, lesser bugs, stale screenshots and a release with nothing for players as warnings. Ends with the verdict and a proposed version from the commits since the last tag (releasing-§3). A tested helper (scripts/prerelease.py) computes the mechanical facts as JSON. Scope is the repo at the cwd, named addons, or all. Prints its report and writes nothing; bump-version runs it as its first gate.
-argument-hint: [all | <Addon>...]
+argument-hint: [all | <Addon>...] [interface=<retail>]
 allowed-tools: [Bash, Read, Glob, Grep, WebFetch, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_tabs]
 ---
 
@@ -20,6 +20,10 @@ session scratchpad.
 - **Scope.** Nothing means the repo at the cwd. **Addon folder names** (as the roster writes them, e.g.
   `KickCD`) mean those sibling checkouts. **`all`** means every addon in the roster's *In-scope addons*
   table.
+- **`interface=<retail>`** (e.g. `interface=120107`): the current Live Retail interface number as the owner
+  confirmed it, after a run whose releasing-§2.B5 was `not evaluated` named the number to confirm. It is
+  then B5's evidence for the Retail slot, for every target of this run, and the report says it came from the
+  owner. A value that is not a 6-digit number is refused by name.
 
 Any other word: say which one and stop.
 
@@ -27,7 +31,7 @@ Any other word: say which one and stop.
 
 | Command | Owns |
 |---|---|
-| `/dev-copilot:bump-version` | **The bump.** It runs this check first (its WoW Step 0b), refuses on any blocker, shows the warnings and takes the proposed version as its default, then runs the test and sim re-look (B15), the four-suite battery (both halves of releasing-§2.B4, so it skips B4's `now` half here) and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
+| `/dev-copilot:bump-version` | **The bump.** It runs this check first (its WoW Step 0b, passing on its `interface=<retail>` argument), refuses on any blocker, shows the warnings and takes the proposed version as its default, then runs the test and sim re-look (B15), the four-suite battery (both halves of releasing-§2.B4, so it skips B4's `check` half here) and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
 | `/dev-copilot:wow-revendor-libka0s`, `/dev-copilot:wow-revendor-standards` | **The re-vendors** that clear B2, B3 and B6 (releasing-§4, step 1). This command names the fix and never runs it. |
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
 | `/dev-copilot:sync-docs` | **Doc drift.** B13 runs its analysis in report-only form; any change it would make blocks until the owner runs the real command and commits. |
@@ -79,7 +83,8 @@ The parts this command leans on, as numbered in standard v2.138.0 (re-check each
 fetched, because numbering can move):
 
 - **releasing-§2:** the checklist, its terms (`<tag>`, the newest LibKa0s tag, the current standard version,
-  the repo slug), the *Evaluated by* moments, the report's six states and the rule that a blocker that is
+  the repo slug, *A smoke check, and new since `<tag>`* and *A `Result:` line's state*), the *Evaluated by*
+  moments (`check`, `bump`, `after bump`), the report's six states and the rule that a blocker that is
   `not evaluated` blocks. Blockers releasing-§2.B1 to B15, warnings releasing-§2.W1 to W4.
 - **releasing-§3:** the version proposal. **releasing-§4:** the order of operations this report's *Next*
   line follows. **releasing-§1:** one addon, its own version, the `<X.Y.Z>-release` tag.
@@ -131,7 +136,7 @@ JSON with these keys; read the file and take each fact from it rather than recom
 | `libka0s` | the provenance line's version and `file:line`, the newest tag at the remote, `current` | B2 |
 | `standard` | the three places present, each quirks file (present, expected for the roster's Clients, its stamp), the current standard version, `stamps_current` | B3, B6 |
 | `interface` | each TOC's `## Interface:` numbers per client, the README Interface badges, `badges_match` | B5 |
-| `smoke` | every check in `docs/smoke-tests.md` at HEAD; `since_tag` (each with `why`: new since the tag, its id line changed since the tag, or no tag at all), `blocking` (those not cleared or retired; a check whose id line marks it retired or superseded counts as retired even with no Result line) and `older_open`; a Result wrapped onto the next line and each per-client result column of a matrix table are read | B7, B8, W1 |
+| `smoke` | every check in `docs/smoke-tests.md` at HEAD; `since_tag` (each with `why`: new since the tag, its opening line changed since the tag other than in its Result text, or no tag at all), `blocking` (those not cleared or retired) and `older_open`. Each Result has releasing-§2's state (`cleared`, `failed`, `retired` or `blank`, from the line's opening words after optional markdown and a `Retail:`/`Forever:` label), its `date` (the first `YYYY-MM-DD`) and, for one line holding a part per client, `clients` (each part's state and date); a check's state is `cleared` only when every Result is cleared or retired, and `no-result-line` when it has none (`retired_mark` flags one whose id line says retired, which counts only once a `Result: retired` line records it). A Result wrapped onto the next line and each per-client result column of a matrix table are read | B7, B8, W1 |
 | `roster` | the roster's Clients value and the repo slug | B5, B6, B7, B9 |
 | `schema` | `NS.SCHEMA_VERSION` at the tag and at HEAD, the migration and database files changed, the added migration steps; `changed` is `true`, `false` or `null` (files changed, no clear step: read the diff) | B10 |
 | `hot_paths` | the newest `docs/perf-analysis/<stamp>/` bundle and its commit, the base (the tag or that bundle, whichever is later), each Lua file changed since the base (vendored `libs/` files included, flagged `vendored`; `tests/` and `tools/` left out) with the hot-path markers in its diff and in the file | B11 |
@@ -166,7 +171,7 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
   `standard.stamps_current` is `true`. *Fix:* `/dev-copilot:wow-revendor-standards`.
 - **releasing-§2.B4 — the four-suite battery.** Two moments. (Run from `bump-version`, B4 is `owed —
   Step 2` and neither half runs here: its battery is a superset of the commit gate, so lint and the tests
-  run once.) **Now:** run the commit gate exactly as the
+  run once.) **Check:** run the commit gate exactly as the
   addon's `CLAUDE.md` writes it, through the bounded runner (for example
   `~/.claude/dev-copilot/bin/ka0s-bounded lua tests/run.lua`, the same with `KA0S_KIT_CLIENT=forever` for a
   dual-client addon, and `~/.claude/dev-copilot/bin/ka0s-bounded luacheck .`); `pass` when it is green, with
@@ -177,21 +182,30 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
 - **releasing-§2.B5 — each Interface number is current.** The TOC line's shape matches the roster's Clients
   value (`interface.tocs[].clients` against `roster.clients`); the Forever number equals clients-§1's table
   in the fetched standard; the Retail number is the current Live Retail interface, determined the way
-  `/dev-copilot:wow-bump-interface` determines it (when you cannot determine it, ask with AskUserQuestion
-  rather than guessing); `interface.badges_match` is `true`. *Fix:* `/dev-copilot:wow-bump-interface`.
+  `/dev-copilot:wow-bump-interface` determines it. When it cannot be determined for certain, never guess
+  and never stop to ask: the row is `not evaluated`, which blocks, and names the number to confirm (the
+  TOC's, and the one you believe is Live when they differ). The owner's confirmed number, passed as
+  `interface=<retail>` on a re-run (or to `/dev-copilot:bump-version`), is then the evidence: say so in
+  the Evidence cell. `interface.badges_match` is `true`. *Fix:* `/dev-copilot:wow-bump-interface`.
 - **releasing-§2.B6 — each client's quirks catalog is current.** Each `standard.quirks` row with
   `expected: true` is `present` with the current stamp; a present file with `expected: false` is a retired
   name and is reported here. The files are `docs/midnight-quirks.md` (Retail) and `docs/forever-quirks.md`
   (Forever). *Fix:* `/dev-copilot:wow-revendor-standards`.
 - **releasing-§2.B7 — a dual-client addon loads clean on each client.** `n/a` unless `roster.clients` is
   `retail+forever`. Find the load check in `docs/smoke-tests.md` (no Lua error at login and after
-  `/reload`, one `Result:` line per client); each line must read a pass dated on or after `tag.date`. Quote
-  the two lines with their `file:line`.
-- **releasing-§2.B8 — no smoke debt since the last release.** `smoke.blocking` is empty. List each blocking
-  id with its `why`, its state and its `file:line`. A Result counts as cleared only in the two forms the
-  standard records (`pass` run in game, or `ruled passed (owner, <YYYY-MM-DD>)`); read any `since_tag` row
-  the helper marked cleared whose Result says something else, and block it if it records what went wrong.
-  Never mark a smoke row yourself.
+  `/reload`, naming its clients) and its result per client in either of the standard's two shapes: one
+  `Result:` line holding a part per client (the helper's `clients` on that result), or one
+  `Result (Retail):` and one `Result (Forever):` line (the result's `label`). Each client's result must be
+  `cleared` with a `date` on or after `tag.date`; a cleared result with no date does not meet B7. Quote
+  the line or lines with their `file:line`.
+- **releasing-§2.B8 — no smoke debt since the last release.** `smoke.blocking` is empty. The checks are those
+  new since `<tag>` and the states are releasing-§2's terms, which the helper applies: *A smoke check, and
+  new since `<tag>`* (the id absent from `git show <tag>:docs/smoke-tests.md`, or the line that opens it an
+  added line of the diff; an edit to its `Result:` text alone is not new) and *A `Result:` line's state*
+  (`cleared`, `failed`, `retired` or `blank`, read from the line's opening words). A check is cleared only
+  when every Result line is cleared or retired; a blank or failed line, or no Result line, blocks. List each
+  blocking id with its `why`, its state and its `file:line`; for a `no-result-line` check with
+  `retired_mark`, say that a `Result: retired` line would clear it. Never mark a smoke row yourself.
 - **releasing-§2.B9 — no open critical or high bug.** With the slug from `roster.slug`:
   `timeout 30 gh issue list --repo <slug> --state open --label bug --label severity:critical`, then the same
   with `severity:high`. Both empty: `pass`. `gh` unreachable or unauthenticated: `not evaluated`, which blocks.
@@ -229,7 +243,8 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
 
 ### The warnings
 
-- **releasing-§2.W1 — older smoke debt.** `smoke.older_open`: the count, then the ids grouped by theme.
+- **releasing-§2.W1 — older smoke debt.** `smoke.older_open`: the count, then the ids with their states,
+  grouped by theme.
 - **releasing-§2.W2 — open lesser bugs and enhancements.** `gh issue list --repo <slug> --state open` with
   `--label bug --label severity:medium`, the same with `severity:low`, and with `--label enhancement`:
   counts and titles. `gh` unreachable: `not evaluated` (a warning never blocks).

@@ -112,16 +112,42 @@ class ClassifyResultTest(unittest.TestCase):
         c = prerelease.classify_result
         self.assertEqual(c(""), "blank")
         self.assertEqual(c("  "), "blank")
+        # releasing-§2, *A `Result:` line's state*: the opening words decide, case ignored, after
+        # optional markdown and a client label.
         for v in ("pass", "PASS (owner, 2026-11-24)", "Passed (owner, 2026-11-02)",
-                  "ruled passed (owner, 2026-12-24)", "2026-10-21, pass (the owner's run)",
-                  "Owner reported pass", "passed on Retail and Forever"):
+                  "pass (owner-marked 2026-12-16)", "ruled passed (owner, 2026-12-24)",
+                  "Owner reported pass, 2026-11-20", "passed on Retail and Forever",
+                  "**pass** (owner, 2026-12-20)", "*Passed (owner, 2026-12-01)*",
+                  "Retail: pass (owner, 2026-12-20)", "forever: Ruled passed (owner, 2026-12-21)"):
             self.assertEqual(c(v), "cleared", v)
-        for v in ("pending", "owed", "not run", "not yet run"):
-            self.assertEqual(c(v), "open", v)
-        self.assertEqual(c("Failed: the bar did not draw"), "failed")
-        self.assertEqual(c("retired"), "retired")
-        self.assertEqual(c("Superseded before it ran"), "retired")
-        self.assertEqual(c("the bar drew twice"), "open")
+        for v in ("pending", "owed", "not run", "not yet run", "ok", "OK (owner)",
+                  "2026-10-21, pass (the owner's run)", "the owner says pass", "no failures, pass",
+                  "passes", "bypassed", "the bar drew twice", "WoW Forever: pass"):
+            self.assertEqual(c(v), "blank", v)
+        for v in ("Failed: the bar did not draw", "fail (owner, 2026-12-20)", "**FAIL** twice",
+                  "Retail: failed"):
+            self.assertEqual(c(v), "failed", v)
+        for v in ("retired", "Superseded before it ran", "Retired 2026-12-20 (now NEW-3)",
+                  "Forever: retired"):
+            self.assertEqual(c(v), "retired", v)
+        # Words that used to count anywhere on the line count only as its opening.
+        self.assertEqual(c("owed; it failed last round"), "blank")
+        self.assertEqual(c("see note: retired in round 2"), "blank")
+
+    def test_one_line_holding_a_part_per_client(self):
+        c = prerelease.classify_result
+        both = "Retail: pass (owner, 2026-12-20); Forever: pass (owner, 2026-12-21)"
+        self.assertEqual(c(both), "cleared")
+        self.assertEqual(c("Retail: pass (owner, 2026-12-20); Forever: owed"), "blank")
+        self.assertEqual(c("Retail: pass (owner, 2026-12-20); Forever: fail"), "failed")
+        self.assertEqual(c("Retail: retired; Forever: retired"), "retired")
+        row = prerelease.result_row(None, both)
+        self.assertEqual(row["date"], "2026-12-20")
+        self.assertEqual(row["clients"], [
+            {"client": "Retail", "state": "cleared", "date": "2026-12-20"},
+            {"client": "Forever", "state": "cleared", "date": "2026-12-21"}])
+        self.assertNotIn("clients", prerelease.result_row(None, "pass (owner, 2026-12-20)"))
+        self.assertIsNone(prerelease.result_row(None, "pass")["date"])
 
 
 class ParseSmokeTest(unittest.TestCase):
@@ -147,7 +173,7 @@ Text naming a `Result:` line, outside any check.
         self.assertEqual([(r["label"], r["state"]) for r in checks["DUAL-1"]["results"]],
                          [("Retail", "cleared"), ("WoW Forever", "blank")])
         self.assertEqual(prerelease.check_state(checks["DUAL-1"]), "blank")
-        self.assertEqual(checks["BARE-3"]["results"][0]["state"], "open")
+        self.assertEqual(checks["BARE-3"]["results"][0]["state"], "blank")
 
     def test_index_ranges_and_backticked_mentions_are_not_checks(self):
         text = """| ID range | Theme |
@@ -214,8 +240,24 @@ pass written in a later paragraph
 """
         checks = prerelease.parse_smoke(text)
         states = {cid: prerelease.check_state(c) for cid, c in checks.items()}
-        self.assertEqual(states, {"SLASH-15": "retired", "PANEL-8": "retired", "TREE-5": "retired",
-                                  "SLASH-9": "no-result-line", "MACRO-14": "no-result-line"})
+        # releasing-§2 reads a retirement from a Result line only: an id line's mark is kept as a
+        # hint, and the check still has no Result line.
+        self.assertEqual(set(states.values()), {"no-result-line"})
+        marks = {cid: c["retired_mark"] for cid, c in checks.items()}
+        self.assertEqual(marks, {"SLASH-15": True, "PANEL-8": True, "TREE-5": True,
+                                 "SLASH-9": False, "MACRO-14": False})
+        retired = prerelease.parse_smoke("- **TREE-6.** Retired in v0.2.0. Result: retired (2026-12-01)\n")
+        self.assertEqual(prerelease.check_state(retired["TREE-6"]), "retired")
+
+    def test_opening_line_leaves_out_the_result(self):
+        a = prerelease.parse_smoke("- **ED-1. A check.** Do it. Result:\n| TAB-1 | A row. | pass |\n")
+        b = prerelease.parse_smoke("- **ED-1. A check.** Do it. Result: pass (owner, 2026-12-20)\n")
+        self.assertEqual(a["ED-1"]["opening"], b["ED-1"]["opening"])
+        t1 = prerelease.parse_smoke("| ID | Check | Result |\n|---|---|---|\n| TAB-1 | A row. | pass |\n")
+        t2 = prerelease.parse_smoke("| ID | Check | Result |\n|---|---|---|\n| TAB-1 | A row. | |\n")
+        t3 = prerelease.parse_smoke("| ID | Check | Result |\n|---|---|---|\n| TAB-1 | A new row. | |\n")
+        self.assertEqual(t1["TAB-1"]["opening"], t2["TAB-1"]["opening"])
+        self.assertNotEqual(t1["TAB-1"]["opening"], t3["TAB-1"]["opening"])
 
     def test_crlf_text(self):
         checks = prerelease.parse_smoke("- **CR-1. A check.** Result: pass\r\n- **CR-2. B.** Result:\r\n")
@@ -318,7 +360,9 @@ class EndToEndTest(unittest.TestCase):
         self.assertIs(d["pkgmeta"]["nothing_for_players"], True)  # no commit since the tag at all
 
     def test_changes_since_the_tag(self):
-        smoke = SMOKE_V1.replace("| TAB-1 | A row. | pass |", "| TAB-1 | A row. | |") + """
+        # TAB-1's only change is its Result (not new: W1); TAB-2's check text changed (new: B8).
+        smoke = SMOKE_V1.replace("| TAB-1 | A row. | pass |", "| TAB-1 | A row. | |").replace(
+            "| TAB-2 | Another row. | |", "| TAB-2 | Another row, reworded. | |") + """
 ## New
 
 - **NEW-1. A new check.** Result:
@@ -336,11 +380,11 @@ class EndToEndTest(unittest.TestCase):
         d = self.run_script()
         self.assertEqual(d["commits_since_tag"], 4)
         since = {r["id"]: r for r in d["smoke"]["since_tag"]}
-        self.assertEqual(set(since), {"NEW-1", "NEW-2", "TAB-1"})
+        self.assertEqual(set(since), {"NEW-1", "NEW-2", "TAB-2"})
         self.assertEqual(since["NEW-1"]["why"], "new since tag")
-        self.assertEqual(since["TAB-1"]["why"], "id line changed since tag")
-        self.assertEqual(sorted(d["smoke"]["blocking"]), ["NEW-1", "TAB-1"])
-        self.assertEqual(sorted(d["smoke"]["older_open"]), ["OLD-1", "TAB-2"])
+        self.assertEqual(since["TAB-2"]["why"], "id line changed since tag")
+        self.assertEqual(sorted(d["smoke"]["blocking"]), ["NEW-1", "TAB-2"])
+        self.assertEqual(sorted(d["smoke"]["older_open"]), ["OLD-1", "TAB-1"])
         p = d["proposal"]
         self.assertEqual((p["base"], p["level"], p["version"]), ("1.0.0", "minor", "1.1.0"))
         self.assertEqual([c["subject"] for c in p["set_by"]], ["FX-2: the glow"])
@@ -415,15 +459,18 @@ class EndToEndTest(unittest.TestCase):
 
     def test_retired_since_the_tag_does_not_block(self):
         smoke = SMOKE_V1.replace("- **OLD-1. An old check.** Do a thing. Result:",
-                                 "- **OLD-1. Retired 2026-12-20: now NEW-3.** Do a thing.")
+                                 "- **OLD-1. Retired 2026-12-20: now NEW-3.** Do a thing. "
+                                 "Result: retired (2026-12-20)")
         write(self.repo, "docs/smoke-tests.md", smoke + "- **GONE-1.** Retired in round 2.\n")
         commit(self.repo, "SM-2: retire OLD-1")
         sm = self.run_script()["smoke"]
         since = {r["id"]: r for r in sm["since_tag"]}
         self.assertEqual(since["OLD-1"]["why"], "id line changed since tag")
         self.assertEqual(since["OLD-1"]["state"], "retired")
-        self.assertEqual(since["GONE-1"]["state"], "retired")
-        self.assertEqual(sm["blocking"], [])
+        # An id line's mark with no `Result: retired` line is not a retirement (releasing-§2).
+        self.assertEqual(since["GONE-1"]["state"], "no-result-line")
+        self.assertIs(since["GONE-1"]["retired_mark"], True)
+        self.assertEqual(sm["blocking"], ["GONE-1"])
         self.assertEqual(sm["older_open"], ["TAB-2"])
 
     def test_docs_only_is_nothing_for_players(self):

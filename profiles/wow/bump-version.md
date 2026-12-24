@@ -92,7 +92,7 @@ and corrosive at the other one.
    the release bundle; no Retail run is made and the gate table has no separate Forever row.
 
    **The Interface line was already checked**, in an addon, by Step 0b's `releasing-§2.B5`, which
-   refused the bump if a slot was stale. Carry its evidence forward and **do not resolve the Live
+   refused the bump if a slot was stale or could not be determined. Carry its evidence forward and **do not resolve the Live
    numbers a second time**. The rule it applied, kept here for a library and as the reference:
 
    **Check the Interface line against the Live numbers** for a `retail+forever` addon: the TOC must read
@@ -350,8 +350,17 @@ blocked check leaves the repo exactly as it was found.
 **In a library (`kind=library`)**, skip this step and say so in one line: LibKa0s releases by its own
 `docs/releasing.md` (`releasing-§7`), and the check refuses a library.
 
+**The `interface=<retail>` argument.** In an addon, Step 1's argument parse also accepts one token
+`interface=<retail>` (e.g. `interface=120107`; matched case-insensitively, the value a 6-digit number,
+anything else is the error Step 1 names) and does not take it for a version. It is the owner's confirmed
+Live Retail interface number for `releasing-§2.B5`: the check reports B5 `not evaluated` (which blocks)
+and names the number to confirm when it cannot determine the Live number itself, and the confirmed
+number passed here is then B5's evidence. Pass it on to the check unchanged. In a library the token is
+refused as Step 1 refuses any unknown word.
+
 **Run it.** Read `<root>/commands/wow-pre-release-check.md` and follow its Step 0 to Step 3 and its
-report for the repo at the cwd only (no other scope applies here). Its rules hold unchanged: it is
+report for the repo at the cwd only (no other scope applies here), with `interface=<retail>` as its
+argument when this run was given one. Its rules hold unchanged: it is
 read-only, the checklist is the fetched `releasing-§2`, every `pass` carries evidence, and a blocker
 that is `not evaluated` blocks. Three ids are owed to later steps of this command rather than
 evaluated now, and the report says which step owns each:
@@ -395,7 +404,8 @@ Warnings never stop the bump and are never answered for the owner. Then carry th
 
 - the **proposed version** line, which is Step 1's default when `$ARGUMENTS` named no version
   (`current-version`, item 2);
-- the **B5 evidence**, which answers Step 2's Interface check;
+- the **B5 evidence** (the owner's `interface=<retail>` when it was the evidence), which answers Step 2's
+  Interface check;
 - the **verdict line and the warnings**, which the Step 5 report repeats.
 
 **When `$ARGUMENTS` named a version**, the check still runs in full. The owner's number stands; when it

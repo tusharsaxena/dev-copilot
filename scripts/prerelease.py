@@ -45,12 +45,25 @@ RESULT = re.compile(r"(?<!`)\bResult(?:\s*\(([^)]*)\))?\**:\**[ \t]*(.*)$")
 HEADING = re.compile(r"^#{1,6}\s")
 RESULT_HEADER = re.compile(r"\bresults?\b", re.I)
 TABLE_SEPARATOR = re.compile(r"^\s*\|[\s:|-]*-[\s:|-]*\|?\s*$")
-# A Result value wrapped onto the next line starts the way a recorded result does (releasing-§2.B8's
-# two forms, a failure, a retirement, an owed mark or a date); any other line under an empty Result
-# (a note, a history line, an amendment) leaves the Result blank.
-RESULT_VALUE_START = re.compile(r"^\s*[*_]*\s*(?:pass(?:ed|es)?|ruled passed|fail(?:ed|s|ure)?|ok|"
+# A Result value wrapped onto the next line starts the way a recorded result does (one of the four
+# states' opening words of releasing-§2, *A `Result:` line's state*, an owed mark or a date), after
+# optional markdown and a client label; any other line under an empty Result (a note, a history line,
+# an amendment) leaves the Result blank.
+RESULT_VALUE_START = re.compile(r"^\s*[*_`]*\s*(?:(?:Retail|Forever)\s*:\s*[*_`]*\s*)?"
+                                r"(?:pass(?:ed)?|owner reported pass|ruled passed|fail(?:ed)?|"
                                 r"retired|superseded|pending|owed|not (?:yet )?run|\d{4}-\d{2}-\d{2})\b",
                                 re.I)
+# releasing-§2, *A `Result:` line's state*: read case-insensitively after optional markdown and an
+# optional client label (`Retail:` or `Forever:`, B7), the text's opening words give exactly one of
+# four states; anything else is blank.
+RESULT_MARKUP = re.compile(r"^[\s*_`]+")
+CLIENT_LABEL = re.compile(r"(?<![\w-])(Retail|Forever)\s*:", re.I)
+STATE_OPENINGS = (
+    ("cleared", re.compile(r"^(?:passed|pass|owner reported pass|ruled passed)\b", re.I)),
+    ("failed", re.compile(r"^(?:failed|fail)\b", re.I)),
+    ("retired", re.compile(r"^(?:retired|superseded)\b", re.I)),
+)
+DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 # A check's id line marking it retired or superseded: the word capitalized, at the start of the line's
 # text or after an opening mark (`(`, `*`, `;`, a full stop), and followed by what a retirement note
 # says next (a date, "by", "in", a bracket or punctuation), so "Retired reset words answer" (a live
@@ -180,21 +193,66 @@ def toc_field(text, field):
     return m.group(1) if m else None
 
 
-def classify_result(value):
-    """blank | cleared | retired | failed | open, from a Result line's text."""
-    v = (value or "").strip().strip("*").strip()
-    low = v.lower()
-    if not v:
+def _strip_markup(text):
+    return RESULT_MARKUP.sub("", text or "")
+
+
+def _part_state(text):
+    t = _strip_markup(text)
+    for state, opening in STATE_OPENINGS:
+        if opening.match(t):
+            return state
+    return "blank"
+
+
+def client_parts(value):
+    """[(client, text)] when a Result's text opens with a client label (`Retail: pass ...; Forever:
+    pass ...`, releasing-§2.B7's one-line shape), one part per label; [] otherwise."""
+    v = _strip_markup(value)
+    labels = list(CLIENT_LABEL.finditer(v))
+    if not labels or labels[0].start() != 0:
+        return []
+    parts = []
+    for i, m in enumerate(labels):
+        end = labels[i + 1].start() if i + 1 < len(labels) else len(v)
+        parts.append((m.group(1).capitalize(), v[m.end():end].strip(" \t;,|")))
+    return parts
+
+
+def combine_states(states):
+    """One state for several: failed, then blank, wins; all retired is retired; else cleared."""
+    if not states:
         return "blank"
-    if re.search(r"\b(retired|superseded)\b", low):
-        return "retired"
-    if re.search(r"\bfail(ed|s|ure)?\b", low) and not re.search(r"\bno fail", low):
-        return "failed"
-    if re.search(r"\b(owed|pending|not run|not yet run|unrun|todo|tbd)\b", low):
-        return "open"
-    if re.search(r"\bruled passed\b|\bpass(ed|es)?\b|\bok\b", low):
-        return "cleared"
-    return "open"
+    for s in ("failed", "blank"):
+        if s in states:
+            return s
+    return "retired" if all(s == "retired" for s in states) else "cleared"
+
+
+def classify_result(value):
+    """cleared | failed | retired | blank, from a Result line's text, by releasing-§2's *A `Result:`
+    line's state*. A line holding a part per client is read part by part, and is cleared only when
+    each part is."""
+    parts = client_parts(value)
+    if parts:
+        return combine_states([_part_state(text) for _, text in parts])
+    return _part_state(value)
+
+
+def result_date(value):
+    """The line's date: the first YYYY-MM-DD on it (releasing-§2), or None."""
+    m = DATE.search(value or "")
+    return m.group(1) if m else None
+
+
+def result_row(label, value):
+    value = (value or "").strip()
+    row = {"label": label, "value": value, "state": classify_result(value), "date": result_date(value)}
+    parts = client_parts(value)
+    if parts:
+        row["clients"] = [{"client": c, "state": _part_state(t), "date": result_date(t)}
+                          for c, t in parts]
+    return row
 
 
 def result_columns(cells):
@@ -209,18 +267,21 @@ def result_columns(cells):
 
 
 def parse_smoke(text):
-    """{id: {"line": n, "retired_mark": bool, "results": [{"label", "value", "state"}]}} in file
-    order. A bullet's `Result:` whose value wraps to the next line takes that line as its value."""
+    """{id: {"line": n, "opening": text, "retired_mark": bool, "results": [result_row]}} in file
+    order. `opening` is the line that opens the check with its Result text taken out, so an edit to
+    the Result alone leaves it unchanged. A bullet's `Result:` whose value wraps to the next line
+    takes that line as its value."""
     checks = {}
     order = []
     current = None
     result_cols = None
     pending = None  # a Result with an empty value, waiting for a continuation line
 
-    def start(cid, n, line):
+    def start(cid, n, line, opening):
         if cid not in checks:
             order.append(cid)
-            checks[cid] = {"line": n, "retired_mark": bool(RETIRED_MARK.search(line)), "results": []}
+            checks[cid] = {"line": n, "opening": opening.strip(),
+                           "retired_mark": bool(RETIRED_MARK.search(line)), "results": []}
 
     lines = (text or "").splitlines()
     for n, raw in enumerate(lines, 1):
@@ -239,11 +300,11 @@ def parse_smoke(text):
             m = TABLE_ROW.match(line)
             if m and result_cols is not None:
                 cid = m.group(1)
-                start(cid, n, line)
+                result_at = {i for i, _ in result_cols}
+                start(cid, n, line, "|".join("" if i in result_at else c for i, c in enumerate(cells)))
                 for i, label in result_cols:
                     value = cells[i] if i < len(cells) else ""
-                    checks[cid]["results"].append({"label": label, "value": value,
-                                                   "state": classify_result(value)})
+                    checks[cid]["results"].append(result_row(label, value))
                 current = None
             continue
         result_cols = None
@@ -253,22 +314,20 @@ def parse_smoke(text):
                 current = None
             continue
         m = CHECK_START.match(line)
+        hits = list(RESULT.finditer(line))
         if m:
             pending = None
             current = m.group(1)
-            start(current, n, line)
+            start(current, n, line, line[:hits[0].start()] if hits else line)
         if current is None:
             continue
-        hits = list(RESULT.finditer(line))
         if pending is not None and not m and not hits and RESULT_VALUE_START.match(line):
-            value = line.strip()
-            pending["value"], pending["state"] = value, classify_result(value)
+            pending.update(result_row(pending["label"], line))
             pending = None
             continue
         pending = None
         for rm in hits:
-            value = rm.group(2)
-            row = {"label": rm.group(1), "value": value.strip(), "state": classify_result(value)}
+            row = result_row(rm.group(1), rm.group(2))
             checks[current]["results"].append(row)
             pending = row if not row["value"] else None
     return {cid: checks[cid] for cid in order}
@@ -285,15 +344,15 @@ def added_lines(repo, base, path):
 
 
 def check_state(check):
+    """cleared | retired | failed | blank | no-result-line. A check is cleared only when every
+    Result line is cleared or retired (releasing-§2). A check with no Result line is
+    no-result-line even when its id line marks it retired (`retired_mark`): the standard reads a
+    retirement from a Result line only, so such a check blocks (B8) or warns (W1) until it gets
+    `Result: retired`."""
     states = [r["state"] for r in check["results"]]
     if not states:
-        return "retired" if check.get("retired_mark") else "no-result-line"
-    if all(s in ("cleared", "retired") for s in states):
-        return "retired" if all(s == "retired" for s in states) else "cleared"
-    for s in ("failed", "blank", "open"):
-        if s in states:
-            return s
-    return "open"
+        return "no-result-line"
+    return combine_states(states)
 
 
 def smoke_section(repo, tag):
@@ -301,10 +360,10 @@ def smoke_section(repo, tag):
     if text is None:
         return {"file": SMOKE, "error": "no %s at HEAD" % SMOKE}
     checks = parse_smoke(text)
-    old_ids = set()
+    old = {}
     added = set()
     if tag:
-        old_ids = set(parse_smoke(show(repo, tag["name"], SMOKE) or ""))
+        old = parse_smoke(show(repo, tag["name"], SMOKE) or "")
         added = added_lines(repo, tag["name"], SMOKE)
     since, older = [], []
     for cid, c in checks.items():
@@ -312,11 +371,14 @@ def smoke_section(repo, tag):
         reason = None
         if not tag:
             reason = "no release tag"
-        elif cid not in old_ids:
+        elif cid not in old:
             reason = "new since tag"
-        elif c["line"] in added:
+        elif c["line"] in added and c["opening"] != old[cid]["opening"]:
+            # An opening line whose only change is its Result text is not new (releasing-§2).
             reason = "id line changed since tag"
         row = {"id": cid, "line": c["line"], "state": state, "results": c["results"]}
+        if c["retired_mark"] and state == "no-result-line":
+            row["retired_mark"] = True
         if reason:
             row["why"] = reason
             since.append(row)
@@ -328,9 +390,11 @@ def smoke_section(repo, tag):
         "since_tag": since,
         "blocking": [r["id"] for r in since if r["state"] not in ("cleared", "retired")],
         "older_open": [r["id"] for r in older],
-        "note": "B8 blocks on blocking (each Result must read pass or ruled passed); W1 lists "
-                "older_open. A check with no Result line is listed with state no-result-line, "
-                "unless its id line marks it retired or superseded.",
+        "note": "States are releasing-§2's (cleared, failed, retired, blank) read from each Result "
+                "line's opening words. B8 blocks on blocking (every Result line cleared or "
+                "retired); W1 lists older_open. A check with no Result line is no-result-line; "
+                "retired_mark says its id line marks it retired, which counts only once a "
+                "`Result: retired` line records it.",
     }
 
 
