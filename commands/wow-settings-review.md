@@ -1,35 +1,41 @@
 ---
-description: Review a Ka0s addon's settings panel as a player sees it in the client, from the owner's screenshots, against the fetched standard (options-ui's panel review parts and their neighbors, cited, never copied). identify reads the panel code, runs every check that needs no picture (missing tooltips, units, the default sentence, tail order, dependent rows with no parent or no Needs tail, glossary drift, code-named and catch-all tabs, density) and prints the capture checklist (every tab of every page, under Ka0s Default and one other skin, on each client the roster names, each state that shows hidden or dependent rows, the panel at its minimum size); review matches the owner's captures to the checklist and writes findings per tab, each citing a rule, with a proposed fix list to docs/settings-review/<YYYY-MM-DD>/, then stops for rulings; fix applies the wording and definition fixes the owner ruled in, with tests, docs and smoke rows with blank Results, and hands page and tab moves to wow-settings-rework. A LibKa0s mode covers the library's own tabs and composed rows. Scope is the repo at the cwd, named addons, or all. Commits only when passed `commit`.
-argument-hint: [identify | review | fix] [all | <Addon>... | LibKa0s] [commit]
+description: Review a Ka0s addon's settings panel as a player will read it, from the addon's code only and never from screenshots, against the fetched standard (options-ui's panel review parts and their neighbors, cited, never copied). review (the default; identify is a deprecated alias for it) reads the schema, the locale strings and the library's composed rows, runs every check (missing tooltips, units, the default sentence, tail order, dependent rows with no parent or no Needs tail, glossary drift, code-named and catch-all tabs, orphans and order, density, label length, completeness, defaults agreement, live and safe) and writes findings per tab, each citing a rule, with a proposed fix list to docs/settings-review/<YYYY-MM-DD>/findings.md, then stops for rulings; fix applies the wording and definition fixes the owner ruled in, with tests, docs and smoke rows with blank Results, and hands page and tab moves to wow-settings-rework. No capture checklist and no captures folder, never: the visual layout is left to the owner's ordinary in-game use and to smoke rows. A LibKa0s mode covers the library's own tabs and composed rows. Scope is the repo at the cwd, named addons, or all. Commits only when passed `commit`.
+argument-hint: [review | fix] [all | <Addon>... | LibKa0s] [commit]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch, AskUserQuestion]
 ---
 
-Review the settings panel of the addon at the cwd the way a player meets it: in the client, tab by tab,
-under more than one skin and on every client it ships for. Find what is badly grouped, incomplete,
-badly defined or badly laid out, decide each finding with the owner, and fix the ones the owner rules in.
+Review the settings panel of the addon at the cwd the way a player will meet it: page by page, tab by tab,
+row by row. Find what is badly grouped, incomplete or badly defined, decide each finding with the owner,
+and fix the ones the owner rules in.
 
-Claude cannot drive the client, so the review is driven by the owner's screenshots, the way
-`/dev-copilot:wow-screenshot-showcase` is. The command runs in three steps, with a stop for the owner
-after each:
+**The review is read from the code, and never from screenshots** (options-ui-§35, owner ruling of
+2026-12-25: "no screenshots, and remove the screenshot step from the skill altogether"). It reads the
+settings schema, the locale strings and the library's composed rows the way the renderer draws them. It
+never asks the owner for a picture, never prints a capture checklist and never makes a captures folder.
+What only a picture could show is never reviewed here (clipped, wrapped or overlapping text, a misaligned
+widget, a skin or a client drawing a row differently): it is left to the owner's ordinary in-game use and
+to the addon's smoke rows. The one layout proxy kept is the label length, because the schema gives it for
+free (options-ui-§35).
 
-1. **`identify`** reads the panel code, runs every check that needs no picture, writes the capture
-   checklist into a new dated bundle, and prints the checklist. Then it stops: the owner takes the
-   screenshots.
-2. **`review`** matches the owner's captures to the checklist, looks at every one, and writes the findings
-   per tab, each citing the rule it breaks, with a proposed fix. Then it stops for the owner's rulings.
-3. **`fix`** runs only once each finding has its ruling. It applies the wording, tooltip and definition
+The command runs in two steps, with a stop for the owner between them:
+
+1. **`review`** reads the panel code, runs every check, writes the findings per tab into a new dated
+   bundle, each citing the rule it breaks, with a proposed fix list. Then it stops for the owner's rulings
+   and records them.
+2. **`fix`** runs only once each finding has its ruling. It applies the wording, tooltip and definition
    fixes the owner ruled in, each with its test, docs and a smoke row with a blank Result, and hands every
    move between tabs or pages to `/dev-copilot:wow-settings-rework`.
 
-**Why the stops matter.** A tab with no screenshot has not been reviewed (options-ui-§35), and a code read
-cannot see clipped text, a misaligned widget or a tab that only overflows under one skin's font. And
-which findings are worth a change is the owner's call: a finding ruled *keep, with a reason* is as much a
-result as one ruled *fix*. A review that edits first turns each call into a revert.
+**Why the stop matters.** Which findings are worth a change is the owner's call: a finding ruled *keep,
+with a reason* is as much a result as one ruled *fix*. A review that edits first turns each call into a
+revert.
 
 `$ARGUMENTS` (free text, every part optional, in any order; matching ignores case):
-- **Step.** `identify`, `review` or `fix`, each runnable alone. No step means the next one the newest
-  bundle is waiting for: `identify` when there is no open bundle, `review` once its captures are in, `fix`
-  once every finding is ruled. Say which step you chose and why.
+- **Step.** `review` or `fix`, each runnable alone. **`identify`** is a deprecated alias for `review` from
+  plugin 2.34.0: it behaves exactly the same, and the command says once, at the start, that `identify` is
+  deprecated and now means `review`. No step means the next one the newest bundle is waiting for:
+  `review` when there is no open bundle or the newest one reads `Status: awaiting rulings` (the rulings
+  interview resumes), `fix` once it reads `Status: fixing`. Say which step you chose and why.
 - **Scope.** Nothing means the repo at the cwd. **Addon folder names** (as the roster writes them, e.g.
   `KickCD`) mean those sibling checkouts. **`all`** means every addon in the roster's *In-scope addons*
   table. **`LibKa0s`** means the library's own tabs and composed rows, in LibKa0s mode (below); `all`
@@ -44,11 +50,11 @@ Any other word: say which one and stop.
 | Command | Owns |
 |---|---|
 | `/dev-copilot:wow-settings-coverage` | **Which settings exist**: the gap list of what a player cannot change yet, the settings built from the owner's rulings and the fixed-by-design register. It runs **before** this command, so the review sees the final set of rows (options-ui-§35). A missing setting this review notices is a coverage item for that command's next run, never added here. |
-| `/dev-copilot:wow-settings-rework` | **Where rows sit**: moving a row between sections, tabs or pages, splitting a tab, folding one. This command reviews wording, definitions and layout as drawn; a finding whose fix is a move (an orphan row, a tab past the density ceilings, a tab below the two-line floor) is ruled here and handed to that command with its finding id, never moved here. Stored paths never change under either. |
-| `/dev-copilot:wow-screenshot-showcase` | **The CurseForge gallery.** Its captures are staged for players and live under `media/screenshots/`. This command's captures are evidence for one review and live in the review's bundle. Neither command reuses the other's files. |
+| `/dev-copilot:wow-settings-rework` | **Where rows sit**: moving a row between sections, tabs or pages, splitting a tab, folding one. This command reviews wording and definitions; a finding whose fix is a move (an orphan row, a tab past the density ceilings, a tab below the two-line floor) is ruled here and handed to that command with its finding id, never moved here. Stored paths never change under either. |
+| `/dev-copilot:wow-screenshot-showcase` | **The CurseForge gallery** and its staged pictures under `media/screenshots/`. This command takes no pictures and never reads the showcase's. |
 | `/dev-copilot:wow-standards-audit` | **Grading.** The audit reads the newest review bundle (its settings check for options-ui-§31 to §35) and grades anti-patterns #145 to #147 from the addon's first bundle with its fixes applied. This command finds and fixes; it does not grade. |
 | `/dev-copilot:wow-revendor-libka0s` | **What the library draws and says.** A composed row (options-ui-§15, §16, §17, §24) keeps the library's words; a part of a row definition missing from one is a `LibKa0s` finding, filed there, never patched in the host. An addon picks up the library's fix at its next re-vendor through that command. |
-| `/dev-copilot:review` | **Code defects.** A Lua error, a taint or a row that does nothing, seen in a capture or in the code, is reported, not fixed under a review finding. |
+| `/dev-copilot:review` | **Code defects.** A Lua error, a taint or a row that does nothing, found in the code, is reported, not fixed under a review finding. |
 | `/dev-copilot:wow-pre-release-check` | **The release.** The smoke rows the fix step adds with blank Results are smoke debt that blocks the addon's next release until they are passed or ruled (releasing-§2.B8). This command never runs that check or bumps a version. |
 
 ## Before anything — confirm this is a WoW repo
@@ -75,8 +81,7 @@ A named folder that is not in the roster (and is not `LibKa0s`) is refused by na
 Run every profile check above against each target, and skip a target that is not an addon checkout.
 
 **More than one target.** Each step runs per target, one after another, each writing its own bundle in
-its own repo. `identify` prints one checklist per addon in roster order, each under its own heading.
-`review` reviews the addons whose captures are all in and names the rest; the owner rules each addon's
+its own repo. `review` writes every addon's findings in roster order and the owner rules each addon's
 findings on its own. `fix` runs per target, each on its own branch, and a commit never spans two repos.
 
 ## Step 0 — Fetch the standard
@@ -92,12 +97,12 @@ Follow its Sections list and fetch these sections whole: **`options-ui`** (the s
 **`releasing`** and **`anti-patterns`**. Hard-code only the entry point and discover each section file by
 **following the Sections list**. Never hard-code an individual section filename.
 
-The parts this command leans on, as numbered in standard v2.138.0 (re-check each number in the version you
+The parts this command leans on, as numbered in standard v2.139.0 (re-check each number in the version you
 fetched, because numbering can move):
 
 - **options-ui's panel review parts, options-ui-§31 to options-ui-§35:** grouping by player intent (§31),
   a complete row definition (§32), the glossary of setting names (§33), the density limits (§34) and the
-  review bundle with its captures, checks, rulings and fixes (§35).
+  review bundle read from code, with its checks, the 40-character label budget, rulings and fixes (§35).
 - **The rules §35's checks cite:** the panel's pages and tabs (options-ui-§3, §5, §13), the grid and its
   constants (options-ui-§6, §7, §8, §10), the in-place refresh (options-ui-§11), the global reset
   (options-ui-§12), *Master controls* (options-ui-§15), the composed control groups and the class-color
@@ -121,13 +126,16 @@ the session scratchpad (never the repo), and `Read` the saved file.
   than none.
 - **If the fetched standard has no panel review part** (a standard older than v2.138.0), stop and say so:
   this command has nothing to check against.
+- **A v2.138.0 standard** still describes a review from pictures; never ask for them. Say so in one line
+  and review from the code anyway: the owner's ruling of 2026-12-25 stands, and v2.139.0 records it.
 
 Record the version the fetched `STANDARDS.md` names. Every section reference this command writes must exist
 in the fetched file; a section number past a file's last section is an error, not a citation. The glossary
 (options-ui-§33) is read from the fetched table every run, its *Not* column included; never from a list
-kept here.
+kept here. The label budget is read from the fetched options-ui-§35 (40 characters in v2.139.0), never
+from this file.
 
-Also read, before `identify`:
+Also read, before `review`:
 
 - **The coverage pass.** The newest `docs/settings-coverage/<date>/` bundle (LibKa0s: the same path in
   the library) and its `06_PLAN.md` ledger. The review comes after the coverage pass (options-ui-§35), so
@@ -139,12 +147,21 @@ Also read, before `identify`:
 - **The addon's own `docs/ARCHITECTURE.md` → `## Documented deviations`.** A ratified row may already
   allow something that otherwise looks like a finding.
 - **The vendored library, at the vendored version.** Take the tag from the addon's root `CLAUDE.md`
-  provenance line (`Bundles [LibKa0s](…) vX.Y.Z (MIT).`). Read the skin list from the vendored
-  `libs/LibKa0s/SkinDefs.lua` and `libs/LibKa0s/SkinDefsOthers.lua` (the keys, the labels, which is the
-  default), and the Options composers' rows from the vendored `libs/LibKa0s/OptionsCompose*.lua`, so a
-  composed row is told apart from a host row.
+  provenance line (`Bundles [LibKa0s](…) vX.Y.Z (MIT).`). Read the Options composers' rows from the
+  vendored `libs/LibKa0s/OptionsCompose*.lua`, so a composed row is told apart from a host row, and the
+  renderer's draw order from the vendored Options files.
 - **The addon's Clients value:** `python3 "<root>/scripts/roster_clients.py" <AddonFolder>` (`<root>` is
-  the detector's `root=`). It decides which clients the checklist names.
+  the detector's `root=`). It decides which client profiles the gate runs under, and which rows the
+  inventory marks as drawn on one client only.
+
+### An open v2.138.0 bundle
+
+A bundle written under v2.138.0 reads `Status: awaiting captures` and has a checklist section and a
+folder of the owner's files. It is not redone (options-ui-§35). `review` takes it as the open bundle: it
+re-runs the checks below against today's code into that bundle's `findings.md`, keeping each draft
+finding's `PF-` id beside its new `SR-` id, marks the old checklist section *dropped under v2.139.0, owner
+ruling of 2026-12-25* without deleting it, leaves the owner's files untouched as history, and moves the
+status to `Status: awaiting rulings`. It never asks for the pictures that checklist listed.
 
 ## LibKa0s mode
 
@@ -153,26 +170,25 @@ The library's tabs are measured too (options-ui-§34): *Master controls* (option
 (options-ui-§16, §17), the page header and banner (options-ui-§5, §14) and the navigation rail. In LibKa0s
 mode the subject is those, read from `LibKa0s/` in the working tree. What changes:
 
-- **The host the captures come from.** The library has no panel of its own, so the owner captures its
-  tabs in one host: **Ka0s Skin Tester** (`LibKa0sSkinTester`) by default, since it carries the library's
-  tabs with the fewest host rows around them. A composed row that draws differently in another host (a
-  composer option that host passes) gets one extra capture in that host, named on its checklist line.
+- **The reference host.** The composers' rows are resolved as **Ka0s Skin Tester** (`LibKa0sSkinTester`)
+  calls them, since it carries the library's tabs with the fewest host rows around them. A composer option
+  another host passes that changes the rows drawn (a hidden row, a different label) is inventoried once
+  more for that host, named in the row's *Composed by* cell.
 - **Findings are library findings.** Each is fixed in `LibKa0s` under its own rules: its CLAUDE.md gate, the
   per-file LibStub minor and the API-document rules in `docs/releasing.md`, and its `CHANGELOG.md`. The
   glossary follows a composed label the library changes in the same standard release (options-ui-§33), so a
   composed-label fix also names the standard change it owes, for the owner to carry there.
-- **Consumers.** For each fix that changes composed words or layout, list the consumers that draw the row
+- **Consumers.** For each fix that changes composed words or rows, list the consumers that draw the row
   (`docs/api/CONSUMERS.md`), because each picks the fix up only at its next re-vendor.
-- **The bundle** is `docs/settings-review/<YYYY-MM-DD>/` in `LibKa0s`. The command never tags; a library
-  release is the owner's ask, through `docs/releasing.md`.
+- **The bundle** is `docs/settings-review/<YYYY-MM-DD>/findings.md` in `LibKa0s`. The command never tags; a
+  library release is the owner's ask, through `docs/releasing.md`.
 
 Everywhere below, read "addon" as "library" in this mode, and "the addon's panel" as the library's tabs as
-drawn in the host.
+the reference host draws them.
 
-## Step 1 — `identify`
+## Step 1 — `review`
 
-Do all of this before printing the checklist. Work from the code, never from `docs/settings-panel.md`
-alone: it can lag the code.
+Work from the code, never from `docs/settings-panel.md` alone: it can lag the code.
 
 ### 1.1 The row inventory
 
@@ -180,8 +196,8 @@ Build one table of **every** row the panel draws, page by page and tab by tab in
 schema and row files under `settings/` and the composers they call. Resolve every label and tooltip
 through `locales/enUS.lua` to the words a player reads:
 
-| Page | Tab (`group`) | Section (`subgroup`) | Path | Type | Label | Tooltip | Default (AceDB) | min / max / step | disabledIf / shownWhen | Composed by |
-|---|---|---|---|---|---|---|---|---|---|---|
+| Page | Tab (`group`) | Section (`subgroup`) | Path | Type | Label | Label chars | Tooltip | Default (AceDB) | min / max / step | disabledIf / shownWhen | Composed by |
+|---|---|---|---|---|---|---|---|---|---|---|---|
 
 - **Draw order** is the renderer's, read from the vendored library: how it partitions rows into tabs (by
   `group`, in declaration order across every row registered for the page, so the TOC load order of the
@@ -191,150 +207,84 @@ through `locales/enUS.lua` to the words a player reads:
   widget*.
 - **Composed by** names the composer (`OptionsCompose*.lua`) for a composed row, so its words are judged
   as the library's (options-ui-§21, §32).
+- **Label chars** is the resolved enUS label's length in characters (not bytes), its parenthesis
+  included, as options-ui-§35 counts it.
 - **Per client.** For a `retail+forever` addon, a row a client gate hides (`Compat`, a client check in
   the schema) says on which client it draws.
 
-### 1.2 The checks that need no picture
+### 1.2 The checks
 
-Run each against the inventory and record each hit as a **draft finding** with a stable ID (`PF-1`,
-`PF-2`, …), the tab, the row, what is wrong, the rule it breaks in `filename-§N` form and the fix you
-propose. A composed row's hit is a `LibKa0s` finding (options-ui-§32), never a host fix.
+Run each against the inventory and the code, and record each hit as a **finding** with a stable ID
+(`SR-1`, `SR-2`, …), the page, the tab, the row (its label and schema path), what is wrong, the rule it
+breaks in `filename-§N` form and the fix you propose. A composed row's hit is a `LibKa0s` finding
+(options-ui-§32), never a host fix.
 
 | Check | What it looks for | Rule |
 |---|---|---|
 | **Tooltip** | A row with no tooltip, or one that says only what the label says. | options-ui-§32, #146 |
 | **Units and range** | A number whose label has no unit, a unit in a form options-ui-§21 forbids (*(in px)*, *(sec)*, *(s)*), a slider with no `min`, `max` or `step`, a step too fine to land on a round value, a range that cannot reach a value a player would want, a sentinel outside the label's parenthesis. The *Window* tab's two composed fade sliders are the recorded exception to the *(s)* rule and are never filed (options-ui-§21, §24). | options-ui-§21, §32 |
 | **Default sentence** | A tooltip with no *Default: <value>.* where options-ui-§32 asks for one, or one whose value differs from the AceDB default and the row's own default. A mismatch is a defect for `/dev-copilot:review` as well as a wording finding. | options-ui-§32, #146 |
+| **Defaults agree** | A row's schema default that differs from the addon's defaults table (AceDB `defaults`), or a defaults-table key no row reaches. | options-ui-§35, §26 |
 | **Tail order** | The fixed tails (*Needs …*, the Multiplied tail, *Applies after a /reload.*) out of options-ui-§32's order, or text after the last tail. | options-ui-§32, §21 |
 | **Dependent rows** | A row that does nothing unless another is on, with no `disabledIf` or `shownWhen`, or with one but no *Needs <exact row label>.* tail (and the location when the parent is on another tab or page). A dimmed group describing a value no selector picks. A group hidden by a selector out of sight with no note row naming the choice. A `<key>FromSkin` companion whose tooltip does not name the row it overrides. | options-ui-§21, §22, §32, #146 |
 | **Glossary** | A label or tooltip in a form the fetched glossary's *Not* column lists, or a synonym for a concept the table names; a tooltip that departs from the concept's pattern. Build the search from the fetched table, never from memory. A concept the table lacks, named two ways across the collection, is noted for the next standard release (options-ui-§33). | options-ui-§33, #147 |
 | **Names** | A tab or section named for a module, file, table key or stored path, or by a catch-all (*Misc*, *Other*, *Miscellaneous*, *Extra*, *More*, *Settings*, *Options*); a section that repeats its tab's name. | options-ui-§31, §7, #145 |
-| **Orphans and order** | A row whose section's name does not describe it; tabs, sections or rows not running from most to least used; *Advanced* not last among the addon's own schema-drawn tabs (on the General page it sits directly before *Window*, then *Skin* and *Keybindings*: options-ui-§30, §24). | options-ui-§31, §30 |
+| **Orphans and order** | A row whose section's name does not describe it; tabs, sections or rows not running from most to least used; the fixed places out of order (*Master controls* first on the General page; *Advanced* last among the addon's own schema-drawn tabs, directly before *Window*, then *Skin* and *Keybindings*: options-ui-§15, §30, §24). | options-ui-§31, §3, §13, §15, §20, §24, §30 |
 | **Density** | Rows per section (composed rows counted, `shownWhen` rows counted in the state that shows the most at once) against 12, and sections per tab against 6; a tab below options-ui-§13's two-line floor. Report every count, not only the breaches. | options-ui-§34, §13 |
+| **Label length** | A row label over options-ui-§35's budget (40 characters in v2.139.0), counted on the resolved enUS string with its parenthesis. A SHOULD finding: the fix is shorter words, with the detail moved into the tooltip. | options-ui-§35, §6 |
 | **Words** | Case, *&* for *and*, *+* as a word, a confirmation button with no closing *…* (U+2026), location strings not in the *<Page> > <Tab>[ > <Subsection>]* form, a bare *Test* or a *Preview* that draws nothing. | options-ui-§21 |
 | **Complete** | A setting the coverage ledger records as built that no row reaches; a feature no row or host tab reaches; a page with no Defaults route, or a reset worded other than options-ui-§12's. | options-ui-§35, §25, §12 |
-| **Live and safe** | A row whose `onChange` does not refresh the page in place, or rebuilds it; a row that can be changed in combat where options-ui-§2 forbids it. A taint or error path is a defect for `/dev-copilot:review`. | options-ui-§11, §2 |
+| **Live and safe** | A row whose `onChange` does not refresh the page in place, or rebuilds it; a write that can happen in combat where options-ui-§2 forbids it. A taint or error path is a defect for `/dev-copilot:review`; an error a player would only see in the client is a smoke row's result, not a finding here. | options-ui-§11, §2 |
 
-What these checks cannot see (clipped or overlapping text, misaligned widgets, a tab that overflows under
-one skin's font, a dependent row's state as drawn, contrast under a skin) is left to `review`, from the
-captures.
+Sort each finding into its kind of fix:
 
-### 1.3 The capture checklist
+- **wording** (a label, tooltip, section name, unit, tail; never a migration, options-ui-§21);
+- **definition** (a missing `disabledIf` or `shownWhen`, a range, a step, a note row, a default);
+- **move** (an orphan row, a split, a fold, a reorder of tabs: handed to `/dev-copilot:wow-settings-rework`);
+- **library** (a composed row or a library tab: filed on `LibKa0s`);
+- **coverage** (a setting that should exist: for `/dev-copilot:wow-settings-coverage`);
+- **defect** (a Lua error, taint, a row that does nothing: for `/dev-copilot:review`).
 
-The captures are the minimum options-ui-§35 asks for. Give each a number in the order the owner will take
-them, and a file name `NN-<page>-<tab>[-<state>]-<skin>-<client>.png` in lower-case kebab words. Group them:
+A tab over a density ceiling is a finding unless a reason is recorded and the owner rules it kept
+(options-ui-§34). A note that cites no rule goes under `## Taste notes`, never under `## Findings`, and is
+fixed only if the owner rules it in (options-ui-§35). Never guess at clipping, wrapping or overlap beyond
+the label budget: no finding rests on how a row might look.
 
-1. **Every tab of every page under *Ka0s Default*, on the first client** (Retail for a `retail+forever`
-   addon). One capture per tab, the whole tab in frame; a tab taller than the panel takes one capture per
-   scroll position (`-a`, `-b`). *Profiles* included.
-2. **Every tab again under one other skin, on the same client.** Pick the shipped skin whose font face,
-   size or outline differs most from *Ka0s Default* (read from the vendored skin definitions), because a
-   wider font is what makes a tab clip or wrap. Name the skin and the reason on the checklist.
-3. **Every tab under *Ka0s Default* on each other client the Clients value names** (WoW Forever for a
-   `retail+forever` addon). A tab the client never draws is listed as *not drawn on <client>*, not
-   captured.
-4. **Each state that shows hidden or dependent rows:** per selector that hides groups
-   (options-ui-§22), one capture per value whose group differs from the one already captured; per parent
-   whose children gray out, one capture with the parent off. Say exactly which row to set to what.
-5. **The panel at its minimum size,** on the tab with the widest rows: the settings window dragged to its
-   smallest where the client lets it be resized, otherwise at the largest UI scale the owner plays at,
-   said on the line.
+### 1.3 Write the bundle
 
-Each line says how to reach the tab (`/<slash>` opens the panel, then the page and the tab), the skin to
-select under *the General page > Skin* (and Apply), and any row to set first. Every capture is taken
-**full-screen and uncropped**.
-
-**No personal data.** The captures are committed to a public repo. Each checklist ends with: hide the chat
-frame before the first shot, and switch to a profile with no character name in it (the *Profiles* page
-shows the active profile's name, which is often *Name - Realm*). `review` refuses a capture that shows a
-character name, realm, guild, chat or whisper and asks for a new one.
-
-### 1.4 Write the bundle and print the checklist
-
-1. Create `docs/settings-review/<YYYY-MM-DD>/` and its `captures/` folder. If today's folder exists and
-   belongs to a finished review, append `-2`, `-3` and so on; never edit a finished bundle. An open bundle
-   from an earlier `identify` that has no captures yet is replaced only after the owner says so
-   (AskUserQuestion: replace, or keep it and its checklist).
+1. Create `docs/settings-review/<YYYY-MM-DD>/findings.md`. If today's folder exists and belongs to a
+   finished review, append `-2`, `-3` and so on; never edit a finished bundle. An open bundle from an
+   earlier run is resumed, not replaced, unless the owner says so (AskUserQuestion: resume it, or start a
+   new one). The bundle is the one file: no other folder or file goes in it.
 2. Write `findings.md` with these sections, in this order:
    - a header: the addon, its version, the vendored LibKa0s tag, the standard version fetched, the clients,
-     the coverage bundle the review follows, and `Status: awaiting captures`;
-   - `## Capture checklist`: every capture from 1.3, numbered, with its file name and setup;
+     the coverage bundle the review follows, and `Status: awaiting rulings`;
    - `## Row inventory`: 1.1's table, and the density counts per tab and section;
-   - `## Picture-free findings`: 1.2's draft findings by tab;
-   - `## Findings`, `## Taste notes`, `## Rulings` and `## Fix ledger`, each empty, for the later steps;
+   - `## Findings`: 1.2's findings by tab in draw order, then **the proposed fix list**: every *wording*
+     and *definition* fix the fix step would apply, grouped by file, and every *move* grouped as one
+     rework hand-off;
+   - `## Taste notes`;
+   - `## Rulings` and `## Fix ledger`, each empty, for the later steps;
    - `## Carried forward`: the earlier bundle's *keep* rulings, each with its reason.
 3. Register `docs/settings-review/` once in `docs/ARCHITECTURE.md`'s `## Documentation map` as a repo-own
    frozen store, named as a directory, never per bundle (`documentation`), if it is not there yet.
 4. **Commit** only with `commit`: the bundle and the map line, on the current branch.
-5. **Print the checklist: the last thing `identify` prints.** As Markdown: a heading,
-   `## Capture checklist for <addon>`; **Run once first:** `/console screenshotFormat png` and
-   `/console screenshotQuality 10`; **Before every shot:** the shared setup (chat hidden, the neutral
-   profile, the panel open); then the captures, numbered, each as its file name in bold code, a colon and
-   its setup as one sentence; then **Where they go:** WoW saves screenshots in its `Screenshots` folder;
-   drop each in `<path>/docs/settings-review/<date>/captures/`, renamed to its file name, or keeping WoW's
-   name with its checklist number in front (`04-WoWScrnShot_122426_201511.png` is capture 4); then
-   **Then run:** `/dev-copilot:wow-settings-review review <Folder>`. Nothing comes after it but the
-   picture-free findings' count by rule and the report's one-line commit.
 
-## Step 2 — `review`
+### 1.4 Rulings
 
-1. **Find the bundle.** The newest `docs/settings-review/<date>/` whose `findings.md` says
-   `Status: awaiting captures`. With none, say that `identify` comes first and stop.
-2. **Match the captures.** Map each file in `captures/` to a checklist line: by file name, ignoring case
-   and extension; then by a leading checklist number (`NN-`). Never rename, re-save, crop or delete a
-   capture: the owner's files are read-only, and a wrong one goes back to the owner.
-   - A checklist line with no capture: list it. Its tab has not been reviewed (options-ui-§35). Ask
-     (AskUserQuestion) whether to wait for the missing captures or review what is there, recommending
-     waiting; a review that goes ahead names every unreviewed tab in its findings and cannot close them.
-   - A file that matches no line, or two files for one line: list them and ask which is meant.
-3. **Look at every capture** with `Read`, against its checklist line. First confirm it shows what the line
-   asks (the right tab, skin, client, state). Refuse a capture that shows a character name, realm, guild,
-   chat or whisper: name it, ask for a new one, and leave its tab unreviewed until it comes.
-4. **Check each tab** against options-ui-§35's checks, each citing its rule:
-   - **structure:** the tab and section names, the order, orphans, the fixed places (options-ui-§31, §3,
-     §13, §15, §20, §24);
-   - **complete:** every feature reachable, every built coverage item placed, the reset route
-     (options-ui-§25, §12);
-   - **well defined:** what the captures show of labels, units, dependent rows grayed or hidden, the note row
-     for a group hidden out of sight (options-ui-§32, §33, §21, §22). Tooltips do not show in a capture; the
-     picture-free findings cover them;
-   - **laid out:** the two-column grid, section headers, the layout constants, the scroll container,
-     control groups, media pickers and density, with no clipped, wrapped-mid-word or overlapping text and no
-     misaligned widget, at the minimum size and under every skin captured (options-ui-§6, §7, §8, §10, §16,
-     §23, §34);
-   - **live and safe:** a visible error frame, a blank tab, a widget left over from another tab
-     (options-ui-§19, §11, §2).
-   Confirm or drop each picture-free finding against what the captures show, and add what only the
-   pictures show.
-5. **Write the findings** into the bundle's `findings.md`, under `## Findings`, by tab in draw order. Each
-   finding has a stable ID (`SR-1`, `SR-2`, …; a confirmed picture-free finding keeps its `PF-` ID beside
-   its new one), the tab, the capture file it is seen in (or `code` for a picture-free one), what is
-   wrong, the rule in `filename-§N` form, the fix you propose, and the kind of fix:
-   - **wording** (a label, tooltip, section name, unit, tail; never a migration, options-ui-§21);
-   - **definition** (a missing `disabledIf` or `shownWhen`, a range, a step, a note row);
-   - **move** (an orphan row, a split, a fold, a reorder of tabs: handed to `/dev-copilot:wow-settings-rework`);
-   - **library** (a composed row or a library tab: filed on `LibKa0s`);
-   - **coverage** (a setting that should exist: for `/dev-copilot:wow-settings-coverage`);
-   - **defect** (a Lua error, taint, a row that does nothing: for `/dev-copilot:review`).
-   A tab over a density ceiling is a finding unless a reason is recorded and the owner rules it kept
-   (options-ui-§34). A note that cites no rule goes under `## Taste notes`, never under `## Findings`, and
-   is fixed only if the owner rules it in (options-ui-§35).
-6. **The proposed fix list,** at the end of `## Findings`: every *wording* and *definition* fix this
-   command would apply, grouped by file, and every *move* grouped as one rework hand-off.
-7. **Set** `Status: awaiting rulings`, and commit the captures and `findings.md` only with `commit`.
-8. **Show it in chat:** per tab, the findings in one line each (ID, what, rule, proposed fix); the taste
-   notes; the unreviewed tabs; then ask for **rulings** through AskUserQuestion, a tab at a time and at most
-   four questions per call, each finding's choices **fix**, **keep, with the reason**, or **file** (a
-   GitHub issue for later), your recommendation first. The owner may rule a whole tab or the whole list
-   "as recommended" in one answer. Decide everything else (exact wording within the glossary, test names)
-   yourself.
-9. **Record each ruling** under `## Rulings` as it is given, with the date. A *keep* carries its reason. Once
-   every finding is ruled, set `Status: ruled`. **Then stop.** Do not edit addon code in `identify` or
-   `review`.
+1. **Show it in chat:** per tab, the findings in one line each (ID, what, rule, proposed fix); the taste
+   notes; the density counts' breaches; then ask for **rulings** through AskUserQuestion, a tab at a time
+   and at most four questions per call, each finding's choices **fix**, **keep, with the reason**, or
+   **file** (a GitHub issue for later), your recommendation first. The owner may rule a whole tab or the
+   whole list "as recommended" in one answer. Decide everything else (exact wording within the glossary,
+   test names) yourself.
+2. **Record each ruling** under `## Rulings` as it is given, with the date. A *keep* carries its reason.
+   Once every finding is ruled, set `Status: fixing`; from then only `## Fix ledger` moves. **Then stop.**
+   Do not edit addon code in `review`.
 
-## Step 3 — `fix` (after the rulings)
+## Step 2 — `fix` (after the rulings)
 
-Runs only from a bundle at `Status: ruled`. A finding with no recorded ruling is never fixed
+Runs only from a bundle at `Status: fixing`. A finding with no recorded ruling is never fixed
 (options-ui-§35).
 
 1. **Branch.** Create `feat/<date>-settings-review` (an existing branch the run was started on for this
@@ -342,10 +292,10 @@ Runs only from a bundle at `Status: ruled`. A finding with no recorded ruling is
    finding ruled *fix* (ID, kind, files, test, smoke row, Status, Commit). From here only the ledger moves;
    the findings and rulings are frozen.
 2. **Test first, per wording or definition fix.** Before the change, write the case that pins it: the label
-   or tooltip as the locale resolves it (the default sentence, the unit, the tail order), the
-   `disabledIf` or `shownWhen` that grays or hides the row in the parent's state, the slider's bounds. Give
-   it a `-- red under:` comment and see it fail before the change (`testing`'s sections on
-   characterization and on a test that cannot fail).
+   or tooltip as the locale resolves it (the default sentence, the unit, the tail order, the label's
+   length), the `disabledIf` or `shownWhen` that grays or hides the row in the parent's state, the
+   slider's bounds, the default. Give it a `-- red under:` comment and see it fail before the change
+   (`testing`'s sections on characterization and on a test that cannot fail).
 3. **Apply it.** Locale strings in the file's own key order, every locale that carries the key; schema
    fields in the row's own file. A label change is never a migration and moves no stored path
    (options-ui-§21). A location string that names a renamed tab or section is updated everywhere it lives
@@ -370,7 +320,8 @@ Runs only from a bundle at `Status: ruled`. A finding with no recorded ruling is
    - **Never edit `libs/` or `tests/_kit/`** in addon mode. A defect there is an upstream finding.
 8. **Smoke rows.** Add a row for every fix, in `docs/smoke-tests.md`'s own format and ID scheme, with the
    client column filled and the **Results blank**: nobody has run it yet. Say which tab to open and what it
-   should now read or do. The owner runs them; this command never marks one passed (options-ui-§35).
+   should now read or do; a row whose label changed also says to check it reads on one line. The owner runs
+   them in the client; this command never marks one passed (options-ui-§35).
 9. **Docs.** `docs/settings-panel.md`'s page → tab → row tree for every changed label or section name;
    `docs/testing.md`'s suite rows, the generated `docs/test-cases.md` and the README badge when case
    names or counts changed (`testing`); each touched file's header comment. LibKa0s mode: the API
@@ -387,10 +338,10 @@ Runs only from a bundle at `Status: ruled`. A finding with no recorded ruling is
 
 ## Pitfalls seen in practice
 
-- **Reviewing from the code alone.** A label that reads well in the locale can clip at the minimum size or
-  under a wider skin font. The picture-free checks are a start, never the review.
-- **One skin only.** *Ka0s Default* hides what a skin with a larger or outlined font shows. The second skin
-  pass is the one that finds overflow.
+- **Asking the owner for pictures.** The review never does (owner ruling of 2026-12-25). How the panel
+  looks in the client is the owner's to notice in ordinary play and in the smoke rows.
+- **Findings about how a row might look.** A guess at clipping or overlap from the code is not a finding.
+  The label budget is the one layout proxy, because it is counted, not guessed.
 - **Patching a composed row in the host.** A host that rewrites a library row's words drifts from every
   other addon on the next re-vendor. File it on `LibKa0s`.
 - **A move folded into a wording fix.** Renaming a section and moving its rows look like one change, and the
@@ -399,5 +350,5 @@ Runs only from a bundle at `Status: ruled`. A finding with no recorded ruling is
   made without one is a finding against options-ui-§35.
 - **A taste note fixed as a finding.** "Reads better" is not a rule. It waits in `## Taste notes` for the
   owner.
-- **A capture with personal data.** The *Profiles* page shows the active profile's name, and a chat frame
-  left open shows names. Ask for a new capture; never crop the owner's file.
+- **Trusting `docs/settings-panel.md`.** It can lag the code; the inventory is built from the schema and
+  the locale.

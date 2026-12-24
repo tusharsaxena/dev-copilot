@@ -455,14 +455,15 @@ class SettingsCoverageSpec(unittest.TestCase):
         self.assertIn("| `/dev-copilot:wow-settings-coverage [", read("README.md"))
 
 class SettingsReviewSpec(unittest.TestCase):
-    """wow-settings-review (DC-REV, LibKa0s#165): its argument hint, its `all` roster read over the
-    fixture, the living standard fetched by its entry point only, its three capture-driven steps and
-    the bundle they write, and the neighbor tables naming it both ways."""
+    """wow-settings-review (DC-REV, LibKa0s#165; read from code, 2.34.0, owner ruling of 2026-12-25):
+    its argument hint, its `all` roster read over the fixture, the living standard fetched by its entry
+    point only, its two code-only steps and the one-file bundle they write, that it never asks for a
+    screenshot, and the neighbor tables naming it both ways."""
 
     SPEC = "commands/wow-settings-review.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [identify | review | fix] [all | <Addon>... | LibKa0s] [commit]\n",
+        self.assertIn("argument-hint: [review | fix] [all | <Addon>... | LibKa0s] [commit]\n",
                       read(self.SPEC))
 
     def test_scope_roster(self):
@@ -484,21 +485,45 @@ class SettingsReviewSpec(unittest.TestCase):
         self.assertIn("**If the standard cannot be resolved, stop.**", text)
         self.assertNotIn("standards/standards/", text)
 
-    def test_three_steps_and_bundle(self):
+    def test_two_steps_and_bundle(self):
         text = read(self.SPEC)
-        for needed in ("## Step 1 — `identify`", "## Step 2 — `review`", "## Step 3 — `fix` (after the rulings)",
-                       "## LibKa0s mode", "docs/settings-review/<YYYY-MM-DD>/", "`captures/`", "`findings.md`",
-                       "## Capture checklist", "Status: awaiting captures", "Status: awaiting rulings",
-                       "Status: ruled", "Status: fixed", "**Results blank**", "**Then stop.**",
-                       "Commit** only with `commit`", "Commit only with `commit`"):
+        for needed in ("## Step 1 — `review`", "## Step 2 — `fix` (after the rulings)",
+                       "## LibKa0s mode", "docs/settings-review/<YYYY-MM-DD>/findings.md", "`findings.md`",
+                       "Status: awaiting rulings", "Status: fixing", "Status: fixed", "**Results blank**",
+                       "**Then stop.**", "Commit** only with `commit`", "Commit only with `commit`",
+                       "The bundle is the one file", "the proposed fix list"):
             self.assertIn(needed, text)
+        for gone in ("## Step 1 — `identify`", "## Step 3", "Status: ruled"):
+            self.assertNotIn(gone, text)
 
-    def test_checklist_covers_the_minimum_captures(self):
+    def test_identify_is_a_deprecated_alias(self):
         text = read(self.SPEC)
-        for needed in ("**Every tab of every page under *Ka0s Default*", "**Every tab again under one other skin",
-                       "on each other client the Clients value names", "**Each state that shows hidden or dependent rows:**",
-                       "**The panel at its minimum size,**", "**No personal data.**"):
-            self.assertIn(needed, text)
+        self.assertIn("**`identify`** is a deprecated alias for `review`", text)
+        self.assertIn("says once, at the start, that `identify` is\n  deprecated", text)
+
+    def test_code_checks_cite_the_v2_139_parts(self):
+        text = read(self.SPEC)
+        self.assertIn("as numbered in standard v2.139.0", text)
+        for check in ("| **Tooltip** |", "| **Units and range** |", "| **Default sentence** |",
+                      "| **Defaults agree** |", "| **Tail order** |", "| **Dependent rows** |",
+                      "| **Glossary** |", "| **Names** |", "| **Orphans and order** |", "| **Density** |",
+                      "| **Label length** |", "| **Words** |", "| **Complete** |", "| **Live and safe** |"):
+            self.assertIn(check, text)
+        self.assertIn("| options-ui-§35, §6 |", text)
+
+    def test_never_asks_for_screenshots(self):
+        """Owner ruling of 2026-12-25: no screenshots, no capture checklist, no captures folder. Outside
+        the one paragraph that retires an open v2.138.0 bundle, every line naming a picture says never/no."""
+        text = read(self.SPEC)
+        self.assertIn("**The review is read from the code, and never from screenshots**", text)
+        legacy = text.index("### An open v2.138.0 bundle")
+        rest = text[:legacy] + text[text.index("\n## ", legacy):]
+        for forbidden in ("Status: awaiting captures", "## Capture checklist", "`captures/`", "screenshotFormat",
+                          "capture checklist for", "takes the\n   screenshots", "Look at every capture"):
+            self.assertNotIn(forbidden, rest)
+        for line in rest.splitlines():
+            if re.search(r"\b(screenshots?|captures?|pictures?)\b", line, re.I):
+                self.assertRegex(line, r"(?i)\b(never|no)\b", "line asks for a picture: %r" % line)
 
     def test_moves_go_to_the_rework(self):
         text = read(self.SPEC)

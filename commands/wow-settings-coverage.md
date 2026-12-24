@@ -41,7 +41,7 @@ SavedVariables problem.
 | Command | Owns |
 |---|---|
 | `/dev-copilot:wow-settings-rework` | **Where rows sit**: moving rows between pages, tabs and subsections, splitting a tab, renaming one. This command decides **which settings exist**. It places a new row in an existing tab and subsection; a gap whose placement needs a new tab, a moved existing row or a split is marked `rework` in the gap list and handed to that command after Phase 2, never reorganized here. |
-| `/dev-copilot:wow-settings-review` | **How the panel reads in the client** (options-ui's panel review parts): tab and section names, every row's definition, the glossary, density, the owner's screenshots. It runs **after** this command's Phase 2, so it sees the final set of rows. This command writes each new row to those rules, but it does not re-word existing rows; a stale label or tooltip it notices is a side finding for the review. |
+| `/dev-copilot:wow-settings-review` | **How the panel reads to a player** (options-ui's panel review parts), read from the code and never from screenshots: tab and section names, every row's definition, the glossary, density, label length. It runs **after** this command's Phase 2, so it sees the final set of rows. This command writes each new row to those rules, but it does not re-word existing rows; a stale label or tooltip it notices is a side finding for the review. |
 | `/dev-copilot:wow-test-sim-mode-data` | **Whether test mode and the simulator show what the settings can produce.** A new *what shows* row, or a size whose extremes test mode cannot draw, is noted in the gap list as a test-sim follow-up, never built into the test-mode data here. |
 | `/dev-copilot:wow-standards-audit` | **Grading.** From an addon's first ruled coverage bundle, an element neither covered nor registered is an anti-pattern the audit files. This command finds and closes gaps; it does not grade. |
 | `/dev-copilot:review` | **Code defects.** A hard-coded value that is really a bug (a wrong color, a size that clips) is reported, not fixed under a coverage gap. |
@@ -97,8 +97,9 @@ fetched, because numbering can move):
   where coverage stops (§25), defaults keep today (§26), the fixed-by-design register (§27), a complete
   setting (§28), cost bounded on hot paths (§29), *Advanced* and where a setting is stored (§30).
 - **options-ui's panel review parts that bind every new row:** grouping by player intent (options-ui-§31),
-  a complete row definition (options-ui-§32), the glossary (options-ui-§33) and the density limits
-  (options-ui-§34); and the older label conventions (options-ui-§21), control groups (options-ui-§16), the
+  a complete row definition (options-ui-§32), the glossary (options-ui-§33), the density limits
+  (options-ui-§34) and the review's 40-character label budget (options-ui-§35, read from code since
+  v2.139.0); and the older label conventions (options-ui-§21), control groups (options-ui-§16), the
   class-color companion (options-ui-§17), hidden sections (options-ui-§22) and media pickers
   (options-ui-§23).
 - **skinning:** owner tokens (skinning-§1), the shipped skins and the library's tokens (skinning-§4), HUD
