@@ -160,6 +160,63 @@ Text naming a `Result:` line, outside any check.
         self.assertEqual(list(checks), ["ONE-1"])
         self.assertEqual([r["state"] for r in checks["ONE-1"]["results"]], ["cleared"])
 
+    def test_wrapped_result_takes_the_next_line(self):
+        text = """- **WRAP-1. A check whose Result wraps.** Do it. Result:
+pass (owner, 2026-11-24)
+- **WRAP-2. A blank Result with a note under it.** Do it. Result:
+  *Note 2026-12-22:* the header moved.
+- **WRAP-3. A blank Result, then a blank line.** Result:
+
+pass written in a later paragraph
+- **WRAP-4. Two client lines.**
+  Result (Retail):
+  Result (WoW Forever): pass
+"""
+        checks = prerelease.parse_smoke(text)
+        self.assertEqual(checks["WRAP-1"]["results"][0]["value"], "pass (owner, 2026-11-24)")
+        self.assertEqual(prerelease.check_state(checks["WRAP-1"]), "cleared")
+        self.assertEqual(prerelease.check_state(checks["WRAP-2"]), "blank")
+        self.assertEqual(prerelease.check_state(checks["WRAP-3"]), "blank")
+        self.assertEqual([(r["label"], r["state"]) for r in checks["WRAP-4"]["results"]],
+                         [("Retail", "blank"), ("WoW Forever", "cleared")])
+
+    def test_per_client_result_matrix_merges_with_the_bullet(self):
+        text = """- **ANCHOR-1. Free on screen.** Do it.
+- **ANCHOR-2. On a frame.** Do it.
+- **ANCHOR-3. A third.** Do it. Result: pass (owner-marked 2026-12-16)
+
+| Check | Mode | Retail result | WoW Forever result |
+|---|---|---|---|
+| ANCHOR-1 | `screen` | PASS (owner, 2026-11-24) | PASS (owner, 2026-11-24) |
+| ANCHOR-2 | `frame` | PASS (owner, 2026-11-24) | |
+| ANCHOR-3 | `frame`, ElvUI | | |
+
+| ID | Origin | Why it is owed |
+|---|---|---|
+| ANCHOR-1, ANCHOR-2 | a note | so any earlier result is cleared |
+| ANCHOR-2 | a note | so any earlier result is cleared |
+"""
+        checks = prerelease.parse_smoke(text)
+        self.assertEqual([(r["label"], r["state"]) for r in checks["ANCHOR-1"]["results"]],
+                         [("Retail", "cleared"), ("WoW Forever", "cleared")])
+        self.assertEqual(prerelease.check_state(checks["ANCHOR-1"]), "cleared")
+        self.assertEqual(prerelease.check_state(checks["ANCHOR-2"]), "blank")
+        # The bullet's pass and the matrix's blank cells disagree: the blank is kept, never dropped.
+        self.assertEqual(prerelease.check_state(checks["ANCHOR-3"]), "blank")
+        self.assertEqual(len(checks["ANCHOR-2"]["results"]), 2)
+
+    def test_retired_check_with_no_result_line(self):
+        text = """- **SLASH-15 – 24. Retired 2026-10-23: now in [SIM](#sim).** The sim verb's row.
+- **PANEL-8. The tab strips.** *Superseded, not a live step.* It described the old strips.
+- **TREE-5.** Retired in v0.2.0 (the tab is gone).
+- **SLASH-9. Retired reset words answer.** `/kcd reset general` answers.
+- **MACRO-14. Drums.** With only a superseded, capped drum in bags it resolves.
+"""
+        checks = prerelease.parse_smoke(text)
+        states = {cid: prerelease.check_state(c) for cid, c in checks.items()}
+        self.assertEqual(states, {"SLASH-15": "retired", "PANEL-8": "retired", "TREE-5": "retired",
+                                  "SLASH-9": "no-result-line", "MACRO-14": "no-result-line"})
+
     def test_crlf_text(self):
         checks = prerelease.parse_smoke("- **CR-1. A check.** Result: pass\r\n- **CR-2. B.** Result:\r\n")
         self.assertEqual([prerelease.check_state(c) for c in checks.values()], ["cleared", "blank"])
@@ -311,6 +368,63 @@ class EndToEndTest(unittest.TestCase):
         commit(self.repo, "FX-6: rename the slash verb\n\nBREAKING: /fx show is now /fx open")
         d = self.run_script()
         self.assertEqual((d["proposal"]["level"], d["proposal"]["version"]), ("major", "2.0.0"))
+
+    def test_commit_words_trial_subjects(self):
+        write(self.repo, "core/Frame.lua", "-- a\n")
+        commit(self.repo, "PL-R-RangeMaster: MEASURE: open timers on the preset picker, band set "
+                          "dialog and settings pages")
+        write(self.repo, "core/Frame.lua", "-- b\n")
+        commit(self.repo, "PL-R-KickCD: IDLE (X-7 + X-8, S-2): the first-run skin picker, the font "
+                          "preload and the pixel snap leave the login and regen frames")
+        write(self.repo, "core/Frame.lua", "-- c\n")
+        commit(self.repo, "FX-10: tidy the frame\n\nNo new user features, no breaking changes. "
+                          "Corrected, with the breaking change written down.")
+        write(self.repo, "core/Frame.lua", "-- d\n")
+        commit(self.repo, "FX-11: no breaking change to the slash table")
+        p = self.run_script()["proposal"]
+        self.assertEqual((p["level"], p["version"]), ("patch", "1.0.1"))
+        self.assertEqual({c["level"] for c in p["commits"]}, {"patch"})
+        write(self.repo, "core/Frame.lua", "-- e\n")
+        commit(self.repo, "FX-12: rename the verb\n\nBREAKING CHANGE: /fx show is now /fx open")
+        self.assertEqual(self.run_script()["proposal"]["level"], "major")
+
+    def test_vendored_library_changes_are_hot_path_candidates(self):
+        write(self.repo, "libs/LibKa0s/DebugLogTiming.lua",
+              "watch.frame:SetScript(\"OnUpdate\", want and onUpdate or nil)\n")
+        write(self.repo, "tests/test_x.lua", "-- OnUpdate\n")
+        commit(self.repo, "RV-1: re-vendor LibKa0s")
+        files = {f["path"]: f for f in self.run_script()["hot_paths"]["files"]}
+        self.assertEqual(set(files), {"libs/LibKa0s/DebugLogTiming.lua"})
+        self.assertIs(files["libs/LibKa0s/DebugLogTiming.lua"]["vendored"], True)
+        self.assertEqual(files["libs/LibKa0s/DebugLogTiming.lua"]["markers_in_diff"], ["OnUpdate"])
+
+    def test_schema_derived_from_steps(self):
+        steps = ("local SCHEMA_STEPS = {\n    { to = 1, apply = a },\n    { to = 2, apply = b },\n%s}\n"
+                 "NS.SCHEMA_VERSION = SCHEMA_STEPS[#SCHEMA_STEPS] and SCHEMA_STEPS[#SCHEMA_STEPS].to or 0\n")
+        write(self.repo, "core/Store.lua", steps % "")
+        write(self.repo, "core/Database.lua", "-- the store lives in Store.lua\n")
+        commit(self.repo, "DB-1: move the store")
+        g(self.repo, "tag", "1.1.0-release")
+        write(self.repo, "core/Store.lua", steps % "    { to = 3, apply = c },\n")
+        commit(self.repo, "DB-2: fix the stored scale")
+        s = self.run_script()["schema"]
+        self.assertIs(s["changed"], True)
+        self.assertEqual((s["at_tag"]["steps_max"], s["head"]["steps_max"]), (2, 3))
+        self.assertIn("core/Store.lua", s["files_changed"])
+        self.assertTrue(any("to = 3" in e for e in s["evidence"]))
+
+    def test_retired_since_the_tag_does_not_block(self):
+        smoke = SMOKE_V1.replace("- **OLD-1. An old check.** Do a thing. Result:",
+                                 "- **OLD-1. Retired 2026-12-20: now NEW-3.** Do a thing.")
+        write(self.repo, "docs/smoke-tests.md", smoke + "- **GONE-1.** Retired in round 2.\n")
+        commit(self.repo, "SM-2: retire OLD-1")
+        sm = self.run_script()["smoke"]
+        since = {r["id"]: r for r in sm["since_tag"]}
+        self.assertEqual(since["OLD-1"]["why"], "id line changed since tag")
+        self.assertEqual(since["OLD-1"]["state"], "retired")
+        self.assertEqual(since["GONE-1"]["state"], "retired")
+        self.assertEqual(sm["blocking"], [])
+        self.assertEqual(sm["older_open"], ["TAB-2"])
 
     def test_docs_only_is_nothing_for_players(self):
         write(self.repo, "docs/notes.md", "notes\n")

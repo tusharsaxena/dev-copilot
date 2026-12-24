@@ -5,7 +5,7 @@ addon's constants, rolls the release history into the README's `## Version Histo
 addon (or `CHANGELOG.md` in a Ka0s-owned library repo, the only place `documentation-§1` permits
 one), and is gated on the full four-suite battery with zero functions above CCN 15, no file
 `lizard` was blind in (`blindFiles` 0) and no file `lizard` raised on (`crashedFiles` 0, kit 41+).
-In an addon, the first gate of all is the pre-release check (`releasing-§2`, `releasing-§4` step 3;
+In an addon, the first gate of all is the pre-release check (`releasing-§2`, `releasing-§4` step 4;
 Step 0b, under `extra`): any blocker refuses the bump before a version is even asked for, its warnings
 are shown, and its proposed version is the default when the owner names none (`current-version`).
 Before the battery it also asks whether the addon's test-mode data and simulator scenarios are still
@@ -341,8 +341,9 @@ release bundle's `ANALYSIS.md`.
 
 *Runs after Step 0, before Step 1. Addons only (`kind=addon`).*
 
-The standard's release order puts the check before the bump (`releasing-§4`, step 3), and every
-blocker it lists means no version bump (`releasing-§2`). So this is the bump's **first gate**: it runs
+The standard's release order puts the check before the bump (`releasing-§4`, steps 2 and 4: the check
+precedes the bump, and the bump runs it first), and every blocker it lists means no version bump
+(`releasing-§2`). So this is the bump's **first gate**: it runs
 before the version is asked for, before Step 1b's question and before the Step 2 battery, and a
 blocked check leaves the repo exactly as it was found.
 

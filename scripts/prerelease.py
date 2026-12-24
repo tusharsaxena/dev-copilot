@@ -43,6 +43,20 @@ CHECK_START = re.compile(r"^\s*(?:[-*]\s+)?\*\*(%s)\b" % ID)
 TABLE_ROW = re.compile(r"^\|\s*(%s)(?:\s*\([^|]*\))?\s*\|" % ID)
 RESULT = re.compile(r"(?<!`)\bResult(?:\s*\(([^)]*)\))?\**:\**[ \t]*(.*)$")
 HEADING = re.compile(r"^#{1,6}\s")
+RESULT_HEADER = re.compile(r"\bresults?\b", re.I)
+TABLE_SEPARATOR = re.compile(r"^\s*\|[\s:|-]*-[\s:|-]*\|?\s*$")
+# A Result value wrapped onto the next line starts the way a recorded result does (releasing-§2.B8's
+# two forms, a failure, a retirement, an owed mark or a date); any other line under an empty Result
+# (a note, a history line, an amendment) leaves the Result blank.
+RESULT_VALUE_START = re.compile(r"^\s*[*_]*\s*(?:pass(?:ed|es)?|ruled passed|fail(?:ed|s|ure)?|ok|"
+                                r"retired|superseded|pending|owed|not (?:yet )?run|\d{4}-\d{2}-\d{2})\b",
+                                re.I)
+# A check's id line marking it retired or superseded: the word capitalized, at the start of the line's
+# text or after an opening mark (`(`, `*`, `;`, a full stop), and followed by what a retirement note
+# says next (a date, "by", "in", a bracket or punctuation), so "Retired reset words answer" (a live
+# check's title) and "a superseded, capped drum" (a step's wording) are not marks.
+RETIRED_MARK = re.compile(r"(?:^|[(*;.]\s*)(?:(?:Retired|RETIRED)(?=\s*(?:\d{4}-|by\b|in\b|\(|:|,|\.|$))"
+                          r"|Superseded(?=\s*(?:by\b|\(|:|,|\.|$)))")
 
 HOT_MARKERS = [
     ("OnUpdate", re.compile(r"OnUpdate")),
@@ -57,12 +71,21 @@ HOT_MARKERS = [
 SCHEMA_LITERAL = re.compile(r"NS\.SCHEMA_VERSION\s*=\s*([^\s-][^\n]*?)\s*(?:--.*)?$")
 MIGRATION_STEP = re.compile(r"\b\w*[Mm]igrations?\w*\s*\[\s*\d+\s*\]\s*="
                             r"|\{\s*from\s*=\s*\d+\s*,\s*to\s*=\s*\d+"
+                            r"|\{\s*to\s*=\s*\d+"
                             r"|\b(?:CURRENT_DB_VERSION|SCHEMA_VERSION|SchemaVersion)\s*=\s*\d+")
+STEP_TO = re.compile(r"\{\s*to\s*=\s*(\d+)")
 DEFAULT_KEY = re.compile(r"^\s*\[?[\"']?([A-Za-z_]\w*)[\"']?\]?\s*=")
 
-MAJOR_WORDS = re.compile(r"\bBREAKING\b|breaking change|^\w+(?:\([^)]*\))?!:", re.I)
+# Major: in the subject, the words (unless negated: "no breaking change"); in the body, only a
+# conventional footer at a line's start, since a body describes ("with the breaking change written
+# down", "No new user features, no breaking changes").
+MAJOR_WORDS = re.compile(r"\bBREAKING\b|breaking changes?|^\w+(?:\([^)]*\))?!:", re.I)
+MAJOR_NEGATED = re.compile(r"\b(?:no|not an?|non|without)[\s-]+$", re.I)
+MAJOR_FOOTER = re.compile(r"^BREAKING(?:[ -]CHANGE)?:", re.M)
+# Minor: the verbs that name something new. Nouns alone (setting, option, picker, toggle) are not
+# enough: "open timers on the preset picker" and "the first-run skin picker ... leave the login" are
+# a debug timer and a perf change, and an added setting shows as an added defaults key anyway.
 MINOR_WORDS = re.compile(r"\b(?:add|adds|added|adding|new|feature|introduc\w*|support(?:s|ed)? for|"
-                         r"setting|settings|option|options|verb|toggle|slider|picker|skin token|"
                          r"port(?:ed)? to)\b", re.I)
 PATCH_WORDS = re.compile(r"\b(?:fix|fixes|fixed|hotfix|bug|re-?vendor\w*|interface bump|wording|typo|"
                          r"revert\w*)\b", re.I)
@@ -174,48 +197,80 @@ def classify_result(value):
     return "open"
 
 
+def result_columns(cells):
+    """[(index, label)] for each header cell naming a result: `Result` (label None), `Retail result`
+    (label `Retail`)."""
+    cols = []
+    for i, c in enumerate(cells):
+        if RESULT_HEADER.search(c):
+            label = RESULT_HEADER.sub("", c).strip(" *_:-") or None
+            cols.append((i, label))
+    return cols
+
+
 def parse_smoke(text):
-    """{id: {"line": n, "results": [{"label", "value", "state"}]}} in file order."""
+    """{id: {"line": n, "retired_mark": bool, "results": [{"label", "value", "state"}]}} in file
+    order. A bullet's `Result:` whose value wraps to the next line takes that line as its value."""
     checks = {}
     order = []
     current = None
-    result_col = None
-    for n, raw in enumerate((text or "").splitlines(), 1):
+    result_cols = None
+    pending = None  # a Result with an empty value, waiting for a continuation line
+
+    def start(cid, n, line):
+        if cid not in checks:
+            order.append(cid)
+            checks[cid] = {"line": n, "retired_mark": bool(RETIRED_MARK.search(line)), "results": []}
+
+    lines = (text or "").splitlines()
+    for n, raw in enumerate(lines, 1):
         line = raw.rstrip()
         if line.startswith("|"):
+            pending = None
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if any(c.lower() in ("result", "results") for c in cells) and not TABLE_ROW.match(line):
-                result_col = [c.lower() for c in cells].index(
-                    "result" if "result" in [c.lower() for c in cells] else "results")
+            # A header is the row above the |---| separator; a body row naming a result in its text
+            # is not one.
+            header = n < len(lines) and TABLE_SEPARATOR.match(lines[n]) and not TABLE_ROW.match(line)
+            cols = result_columns(cells) if header else []
+            if header:
+                result_cols = cols or None
                 current = None
                 continue
             m = TABLE_ROW.match(line)
-            if m and result_col is not None:
+            if m and result_cols is not None:
                 cid = m.group(1)
-                value = cells[result_col] if result_col < len(cells) else ""
-                if cid not in checks:
-                    order.append(cid)
-                    checks[cid] = {"line": n, "results": []}
-                checks[cid]["results"].append({"label": None, "value": value,
-                                               "state": classify_result(value)})
+                start(cid, n, line)
+                for i, label in result_cols:
+                    value = cells[i] if i < len(cells) else ""
+                    checks[cid]["results"].append({"label": label, "value": value,
+                                                   "state": classify_result(value)})
                 current = None
             continue
-        result_col = None
-        if HEADING.match(line):
-            current = None
+        result_cols = None
+        if not line.strip() or HEADING.match(line):
+            pending = None
+            if HEADING.match(line):
+                current = None
             continue
         m = CHECK_START.match(line)
         if m:
+            pending = None
             current = m.group(1)
-            if current not in checks:
-                order.append(current)
-                checks[current] = {"line": n, "results": []}
+            start(current, n, line)
         if current is None:
             continue
-        for rm in RESULT.finditer(line):
+        hits = list(RESULT.finditer(line))
+        if pending is not None and not m and not hits and RESULT_VALUE_START.match(line):
+            value = line.strip()
+            pending["value"], pending["state"] = value, classify_result(value)
+            pending = None
+            continue
+        pending = None
+        for rm in hits:
             value = rm.group(2)
-            checks[current]["results"].append({"label": rm.group(1), "value": value.strip(),
-                                               "state": classify_result(value)})
+            row = {"label": rm.group(1), "value": value.strip(), "state": classify_result(value)}
+            checks[current]["results"].append(row)
+            pending = row if not row["value"] else None
     return {cid: checks[cid] for cid in order}
 
 
@@ -232,7 +287,7 @@ def added_lines(repo, base, path):
 def check_state(check):
     states = [r["state"] for r in check["results"]]
     if not states:
-        return "no-result-line"
+        return "retired" if check.get("retired_mark") else "no-result-line"
     if all(s in ("cleared", "retired") for s in states):
         return "retired" if all(s == "retired" for s in states) else "cleared"
     for s in ("failed", "blank", "open"):
@@ -274,7 +329,8 @@ def smoke_section(repo, tag):
         "blocking": [r["id"] for r in since if r["state"] not in ("cleared", "retired")],
         "older_open": [r["id"] for r in older],
         "note": "B8 blocks on blocking (each Result must read pass or ruled passed); W1 lists "
-                "older_open. A check with no Result line is listed with state no-result-line.",
+                "older_open. A check with no Result line is listed with state no-result-line, "
+                "unless its id line marks it retired or superseded.",
     }
 
 
@@ -447,13 +503,20 @@ def defaults_keys(patch, sign):
     return keys
 
 
+def major_in_subject(subject):
+    for m in MAJOR_WORDS.finditer(subject):
+        if not MAJOR_NEGATED.search(subject[:m.start()]):
+            return True
+    return False
+
+
 def classify_commit(repo, sha, subject, body, ignores):
     files = commit_files(repo, sha)
     player = [f for f in files if not ignored(f, ignores)]
     if not player:
         return "none", "touches only paths .pkgmeta ignores", files
     text = ID_PREFIX.sub("", subject)
-    if MAJOR_WORDS.search(subject) or MAJOR_WORDS.search(body or ""):
+    if major_in_subject(subject) or MAJOR_FOOTER.search(body or ""):
         return "major", "names a breaking change", files
     defaults = [f for f in player if f.startswith("defaults/") and f.endswith(".lua")]
     if defaults:
@@ -527,17 +590,19 @@ def hot_path_section(repo, tag):
         out["note"] = "no release tag and no perf bundle: nothing to measure from"
         return out
     for path in changed_files(repo, base["ref"]):
-        if not path.endswith(".lua") or path.startswith(("libs/", "tests/", "tools/")):
+        if not path.endswith(".lua") or path.startswith(("tests/", "tools/")):
             continue
         patch = diff_text(repo, base["ref"], "HEAD", [path])
         body = "\n".join(l for l in patch.splitlines() if l[:1] in "+-" and l[:3] not in ("+++", "---"))
         head = show(repo, "HEAD", path) or ""
         out["files"].append({
             "path": path,
+            "vendored": path.startswith("libs/"),
             "markers_in_diff": [n for n, rx in HOT_MARKERS if rx.search(body)],
             "markers_in_file": [n for n, rx in HOT_MARKERS if rx.search(head)],
         })
-    out["note"] = ("files changed since base; whether a change touches a hot path is judged from the "
+    out["note"] = ("files changed since base, vendored libraries (libs/, shipped in the package) "
+                   "flagged vendored; whether a change touches a hot path is judged from the "
                    "diff (releasing-§2.B11)")
     return out
 
@@ -551,7 +616,14 @@ def schema_literal(repo, ref):
         if len(parts) == 4:
             m = SCHEMA_LITERAL.search(parts[3])
             if m:
-                return {"value": m.group(1).strip(), "at": "%s:%s" % (parts[1], parts[2])}
+                value = m.group(1).strip()
+                out = {"value": value, "at": "%s:%s" % (parts[1], parts[2]), "file": parts[1]}
+                if not value.isdigit():
+                    # Derived from the steps table (`SCHEMA_STEPS[#SCHEMA_STEPS].to`): the highest
+                    # `{ to = N` step in the same file stands in for the literal.
+                    tos = [int(x) for x in STEP_TO.findall(show(repo, ref, parts[1]) or "")]
+                    out["steps_max"] = max(tos) if tos else None
+                return out
     return None
 
 
@@ -559,13 +631,19 @@ def schema_section(repo, tag):
     if not tag:
         return {"changed": None, "note": "no release tag: B10 does not apply"}
     head, old = schema_literal(repo, "HEAD"), schema_literal(repo, tag["name"])
+    literal_file = head["file"] if head else None
     files = [f for f in changed_files(repo, tag["name"])
              if f.endswith(".lua") and not f.startswith(("libs/", "tests/"))
-             and (re.search(r"migrat", f, re.I) or re.search(r"(^|/)Database\w*\.lua$", f))]
+             and (re.search(r"migrat", f, re.I) or re.search(r"(^|/)Database\w*\.lua$", f)
+                  or f == literal_file)]
     evidence = []
     if head and old and head["value"] != old["value"]:
         evidence.append("NS.SCHEMA_VERSION %s at %s -> %s at HEAD (%s)"
                         % (old["value"], tag["name"], head["value"], head["at"]))
+    elif head and old and head.get("steps_max") is not None and old.get("steps_max") is not None \
+            and head["steps_max"] != old["steps_max"]:
+        evidence.append("NS.SCHEMA_VERSION's highest step (to = N) %s at %s -> %s at HEAD (%s)"
+                        % (old["steps_max"], tag["name"], head["steps_max"], head["at"]))
     for f in files:
         for line in diff_text(repo, tag["name"], "HEAD", [f]).splitlines():
             if line.startswith("+") and not line.startswith("+++") and MIGRATION_STEP.search(line):

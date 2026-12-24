@@ -105,7 +105,9 @@ the session scratchpad (never the repo), and `Read` the saved file.
 text. An id this command describes below that the fetched list no longer carries is retired: skip it and
 say so once. An id the fetched list carries that this command does not describe is evaluated from its own
 *Evidence* text, exactly as written: a check added to the standard is a check this command runs on its next
-invocation. Record the version the fetched `STANDARDS.md` names; every citation in the report must exist in
+invocation. Where the fetched *Evidence*, *Fix* or *Evaluated by* text of an id differs from this command's
+description of it below, the fetched text wins: evaluate by it, and say once in the report which id's
+description here is stale. Record the version the fetched `STANDARDS.md` names; every citation in the report must exist in
 the fetched files.
 
 ## Step 1 — The mechanical facts
@@ -129,10 +131,10 @@ JSON with these keys; read the file and take each fact from it rather than recom
 | `libka0s` | the provenance line's version and `file:line`, the newest tag at the remote, `current` | B2 |
 | `standard` | the three places present, each quirks file (present, expected for the roster's Clients, its stamp), the current standard version, `stamps_current` | B3, B6 |
 | `interface` | each TOC's `## Interface:` numbers per client, the README Interface badges, `badges_match` | B5 |
-| `smoke` | every check in `docs/smoke-tests.md` at HEAD; `since_tag` (each with `why`: new since the tag, its id line changed since the tag, or no tag at all), `blocking` (those not cleared) and `older_open` | B7, B8, W1 |
+| `smoke` | every check in `docs/smoke-tests.md` at HEAD; `since_tag` (each with `why`: new since the tag, its id line changed since the tag, or no tag at all), `blocking` (those not cleared or retired; a check whose id line marks it retired or superseded counts as retired even with no Result line) and `older_open`; a Result wrapped onto the next line and each per-client result column of a matrix table are read | B7, B8, W1 |
 | `roster` | the roster's Clients value and the repo slug | B5, B6, B7, B9 |
 | `schema` | `NS.SCHEMA_VERSION` at the tag and at HEAD, the migration and database files changed, the added migration steps; `changed` is `true`, `false` or `null` (files changed, no clear step: read the diff) | B10 |
-| `hot_paths` | the newest `docs/perf-analysis/<stamp>/` bundle and its commit, the base (the tag or that bundle, whichever is later), each Lua file changed since the base with the hot-path markers in its diff and in the file | B11 |
+| `hot_paths` | the newest `docs/perf-analysis/<stamp>/` bundle and its commit, the base (the tag or that bundle, whichever is later), each Lua file changed since the base (vendored `libs/` files included, flagged `vendored`; `tests/` and `tools/` left out) with the hot-path markers in its diff and in the file | B11 |
 | `version` | the TOC `## Version:` at HEAD and at the tag, the README Version History's top row and date | B12, releasing-§3 |
 | `proposal` | the base version, the level and version proposed, the commits that set it, each commit's level and reason, and `flags` (default keys removed over the range) | releasing-§3 |
 | `screenshots` | the newest commit date under `media/screenshots/`, and the player-file commits since the tag newer than it | W3 |
@@ -148,6 +150,11 @@ Walk the run's checklist in order. For each id, give one state and its evidence:
 it printed, or the `file:line` read. The states are releasing-§2's: `pass`, `block`, `warn`, `owed`,
 `n/a` (with the reason) and `not evaluated` (with what failed). **A blocker that is `not evaluated` is
 reported as blocking.**
+
+**Which side of the bump.** The bump has run when the helper's `version.toc` differs from `version.at_tag`
+(with no tag, when the owner says it has). Before it, B4's bump half, B12 and B15 are `owed`. After it,
+they evaluate: B12 checks `version.toc` against `version.readme_top` (and every other place below), and
+B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle committed after the tag.
 
 ### The blockers
 
@@ -197,7 +204,9 @@ reported as blocking.**
   entry from `hot_paths.base` (`git diff <base>..HEAD -- <file>`) and judge whether it changes hot-path code:
   an `OnUpdate` handler, a combat event handler or a tooltip fill. The markers are hints, not the verdict: a
   marker in an untouched part of the file is not a change to it, and a hot handler can change with no marker
-  on the changed lines. Name the files and the handlers. `n/a` when none changed (say so) or the addon holds
+  on the changed lines. Entries with `vendored: true` (a re-vendored library under `libs/`) ship in the
+  package and run on the addon's frames, and releasing-§2.B11 has no exclusion for them: judge them the same
+  way (for example a new `OnUpdate` in `libs/LibKa0s/`). Name the files and the handlers. `n/a` when none changed (say so) or the addon holds
   the performance-§12 exemption; `pass` when `hot_paths.base` is a perf bundle committed after the last such
   change; otherwise `block`, with the fix: an in-game capture by performance-§7, recorded with
   `/dev-copilot:wow-perf-analysis`.
