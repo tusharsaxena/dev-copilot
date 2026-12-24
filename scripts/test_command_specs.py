@@ -403,6 +403,57 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("6. **Commit** the step's files (Step 9).\n7. **Show the capture checklist", text)
 
 
+
+class SettingsCoverageSpec(unittest.TestCase):
+    """wow-settings-coverage (DC-COV, LibKa0s#164): its argument hint, its `all` roster read over the
+    fixture, the living standard fetched by its entry point only, the bundle and register it writes,
+    and the neighbor tables naming it both ways."""
+
+    SPEC = "commands/wow-settings-coverage.md"
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [all | <Addon>... | LibKa0s] [focus area] [execute] [commit]\n",
+                      read(self.SPEC))
+
+    def test_scope_roster(self):
+        block = sh_block_after(read(self.SPEC), "## Scope")
+        lines = block.splitlines()
+        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = os.path.join(tmp, "ADDONS.md")
+            with open(fixture, "w", encoding="utf-8") as f:
+                f.write(ROSTER_FIXTURE)
+            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
+        self.assertEqual(got, EXPECTED)
+
+    def test_fetches_the_living_standard(self):
+        text = read(self.SPEC)
+        self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
+                      "standards/STANDARDS.md", text)
+        self.assertIn("**following the Sections list**", text)
+        self.assertIn("**If the standard cannot be resolved, stop.**", text)
+        self.assertNotIn("standards/standards/", text)
+
+    def test_two_phases_and_outputs(self):
+        text = read(self.SPEC)
+        for needed in ("## Phase 1 — Research", "## Phase 2a — Propose", "## Phase 2b — Execute",
+                       "## LibKa0s mode", "docs/settings-coverage/<YYYY-MM-DD>/",
+                       "03_GAP_LIST.md", "04_FIXED_BY_DESIGN.md", "06_PLAN.md",
+                       "`## Fixed by design`", "docs/fixed-by-design.md", "**Results blank**",
+                       "**Then stop.**", "Commit only with `commit`"):
+            self.assertIn(needed, text)
+
+    def test_neighbors_name_each_other(self):
+        text = read(self.SPEC)
+        self.assertIn("## Keep it apart from its neighbors", text)
+        for neighbor in ("wow-settings-rework", "wow-test-sim-mode-data"):
+            self.assertIn("| `/dev-copilot:%s` |" % neighbor, text)
+            self.assertIn("| `/dev-copilot:wow-settings-coverage` |",
+                          read("commands/%s.md" % neighbor))
+
+    def test_readme_lists_it(self):
+        self.assertIn("| `/dev-copilot:wow-settings-coverage [", read("README.md"))
+
 if __name__ == "__main__":
     if not shutil.which("sh"):
         sys.exit("sh not found")
