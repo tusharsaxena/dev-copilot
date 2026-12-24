@@ -405,7 +405,8 @@ Do not edit addon code in Phase 1 or 2a.
    - A hot-path read cached as the plan says, refreshed by every route (options-ui-§29).
    - Stored in the profile unless the ruling says otherwise, with the scope opening when it does
      (options-ui-§30).
-   - Placed where the ruling says; *Advanced* last among the schema-drawn tabs (options-ui-§30).
+   - Placed where the ruling says; *Advanced* last among the addon's own schema-drawn tabs; on the General page directly before
+     *Window*, then *Skin* and *Keybindings* (options-ui-§30, §24).
 4. **Tokens.** Read an existing token where one describes the element; declare an owner token per
    skinning-§1 with today's value as its default where none does. A library token is an upstream item in
    addon mode, built only in LibKa0s mode (skinning-§4, every shipped skin given today's value).
@@ -454,6 +455,8 @@ Do not edit addon code in Phase 1 or 2a.
     - Commit only with `commit`: one commit per approved item, each updating the ledger, or one commit
       per surface when the items are small and touch the same files. Never push or merge without the
       owner's word.
+    - The bundle is frozen once the last `06_PLAN.md` ledger row is done or handed off; a later
+      coverage pass is a new bundle (options-ui-§25).
 
 ## Pitfalls seen in practice
 

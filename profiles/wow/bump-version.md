@@ -609,7 +609,8 @@ Print:
 - **Which repo kind this run treated the repo as** — addon (root `.toc` found, named) or Ka0s-owned library — and, therefore, where this release's history was written: the README's `## Version History` for an addon, `CHANGELOG.md` for a library. One line. It is the premise every history edit above rests on, and getting it wrong is silent.
 - **When a root (or `docs/`) `CHANGELOG.md` was found in an addon repo**: state that it was left **untouched**, that it is a `documentation-§1` violation — an addon root ships `README.md`, the `CLAUDE.md` stub, `DEPENDENCIES.md` and `LICENSE`, and the history lives in the README's `## Version History` — and that the fix is to fold anything user-facing into `## Version History` and delete the file. Say it once, plainly, with the path. This command deliberately no longer maintains that file: filling it every release is what let one addon carry a second history for years without anything reading as broken.
 - That the de-AI pass ran over the README text this command authored (see `update`)
-- Reminder: tag the commit with `vX.Y.Z` if using the BigWigsMods packager (the packager picks the version up from the latest git tag)
+- **In an addon:** commit the version edits, the release bundle `docs/automated-tests/<run>/` and its `RESULTS.md` row as **one** bump-and-record commit, then re-run `/dev-copilot:wow-pre-release-check` so the bump half of B4, and B12 and B15, evaluate (releasing-§4 step 4)
+- Reminder, tag only on the owner's ask: in an addon, `<X.Y.Z>-release` on the bump commit, or on the `--no-ff` merge that brings it onto the default branch (releasing-§4 step 5); in a library, `vX.Y.Z` per its own `docs/releasing.md` (releasing-§7). The packager picks the version up from the tag
 
 ## no-commit — replaces
 
