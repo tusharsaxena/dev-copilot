@@ -33,6 +33,8 @@ every call into a revert.
 | `/dev-copilot:review` | Code defects. A rework does not fix unrelated bugs it notices; it reports them. |
 | `/dev-copilot:wow-revendor-libka0s` | Changing what a library drop-in section draws or says. Words a library owns change upstream, never here. |
 | `/dev-copilot:wow-new-addon` | A new addon's first panel. |
+| `/dev-copilot:wow-settings-coverage` | **Which settings exist**: the gap list of what a player cannot change yet, the settings built from the owner's rulings, and the fixed-by-design register. A rework moves rows and never adds a setting. A coverage run places new rows in existing tabs only; a gap it marks `rework` (a new tab, a moved existing row, a split) comes here. |
+| `/dev-copilot:wow-settings-review` | **How the panel reads in the client**: the owner's screenshots, each finding citing a rule, and the wording and definition fixes the owner rules in. A review finding whose fix is a move (an orphan row, a tab past the density ceilings, a tab below the two-line floor) is handed here with its finding id; this command makes the move and never re-words rows the review did not rule on. |
 
 ## Before anything — confirm this is a WoW repo
 

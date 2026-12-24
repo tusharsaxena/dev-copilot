@@ -5,7 +5,10 @@ addon's constants, rolls the release history into the README's `## Version Histo
 addon (or `CHANGELOG.md` in a Ka0s-owned library repo, the only place `documentation-§1` permits
 one), and is gated on the full four-suite battery with zero functions above CCN 15, no file
 `lizard` was blind in (`blindFiles` 0) and no file `lizard` raised on (`crashedFiles` 0, kit 41+).
-Before that gate it also asks whether the addon's test-mode data and simulator scenarios are still
+In an addon, the first gate of all is the pre-release check (`releasing-§2`, `releasing-§4` step 4;
+Step 0b, under `extra`): any blocker refuses the bump before a version is even asked for, its warnings
+are shown, and its proposed version is the default when the owner names none (`current-version`).
+Before the battery it also asks whether the addon's test-mode data and simulator scenarios are still
 current (`preview-mode`, *Kept current at every release*) and records the answer (Step 1b, under
 `extra`), then prints how many UI commits landed since the showcase captures (Step 1c,
 informational). Each section below attaches to the `<!-- overlay: <id> -->`
@@ -18,15 +21,23 @@ says "addon" or "library", that is the switch. **`kind=standards` / `kind=toolin
 with no TOC and no vendored runner: this overlay does not apply to them — follow the generic spec.
 
 Step numbers below are the base spec's: 1 version, 2 gate, 3 references, 3b summary, 4 update,
-5 report. Step 6 (commit/tag/push) does not run in a WoW repo (see `no-commit`).
+5 report. The overlay adds 0b (the pre-release check, between Step 0 and Step 1), 1b and 1c. Step 6 (commit/tag/push) does not run in a WoW repo (see `no-commit`).
 
 ## current-version — replaces
 
-Replaces only item 1 (where to find the current version); items 2–4 stand as written.
+Replaces items 1 and 2 (where to find the current version, and where the proposal comes from);
+items 3–4 stand as written, so the owner still confirms or names another version.
 
 1. Find the current version. Check, in this order: the `.toc` file's `## Version:` line, then any
    `local VERSION = "..."` / `MAJOR_VERSION` constant in the code, then the README's "Version"
    mention.
+2. **The proposal is the pre-release check's** (`releasing-§3`). In an addon, take Step 0b's
+   `Proposed version` line as it stands: the version, its level and the commits that set it, and put
+   those in item 3's `[reason]`. Never derive a second proposal from the commits here; two proposals
+   for one release is one too many. When the check proposed nothing (the addon has no
+   `<X.Y.Z>-release` tag yet, so the first version is the owner's), say so and ask the owner to name
+   the version, with no default. In a library (`kind=library`, where Step 0b does not run), the base
+   spec's item 2 stands as written.
 
 ## gate — replaces
 
@@ -36,6 +47,13 @@ A release is gated on **all four** suites plus **zero functions above CCN 15**, 
 (`blindFiles` at 0) and no file `lizard` raised on (`crashedFiles` 0, kit 41+) (`automated-tests-§3`,
 *The release gate*). This runs **before any file is
 edited**, so a failed gate leaves the repo exactly as it was found.
+
+In an addon this battery is the second gate, not the first: Step 0b's pre-release check has already
+passed by the time it runs. It is also where `releasing-§2.B4` is decided, **both halves**. Step 0b
+leaves B4 to this step rather than running the addon's commit gate itself, because this battery is a
+superset of that gate (the same `luacheck` and the same headless suite under each client profile,
+plus perf and complexity). That is how lint and the tests run **once** per release, not twice. A
+failure here is a B4 block, and it is reported in the table below.
 
 This is **not** the commit gate and **MUST NOT** become one. Commits stay gated on lint + the harness
 only (`testing-§4`), the runner's own exit code is unchanged, and `perf`/`complexity` still never fail
@@ -72,6 +90,10 @@ and corrosive at the other one.
    when the roster resolve exits non-zero, behaviour is unchanged: one run, no Forever row (say which
    when the resolve failed). On `forever` the one run above carries `KA0S_KIT_CLIENT=forever` and is
    the release bundle; no Retail run is made and the gate table has no separate Forever row.
+
+   **The Interface line was already checked**, in an addon, by Step 0b's `releasing-§2.B5`, which
+   refused the bump if a slot was stale or could not be determined. Carry its evidence forward and **do not resolve the Live
+   numbers a second time**. The rule it applied, kept here for a library and as the reference:
 
    **Check the Interface line against the Live numbers** for a `retail+forever` addon: the TOC must read
    `## Interface: <retail>, <forever>`, Retail first, and each slot must equal the current Live value
@@ -315,6 +337,81 @@ release bundle's `ANALYSIS.md`.
 
 ## extra — adds
 
+### The pre-release check (Step 0b)
+
+*Runs after Step 0, before Step 1. Addons only (`kind=addon`).*
+
+The standard's release order puts the check before the bump (`releasing-§4`, steps 2 and 4: the check
+precedes the bump, and the bump runs it first), and every blocker it lists means no version bump
+(`releasing-§2`). So this is the bump's **first gate**: it runs
+before the version is asked for, before Step 1b's question and before the Step 2 battery, and a
+blocked check leaves the repo exactly as it was found.
+
+**In a library (`kind=library`)**, skip this step and say so in one line: LibKa0s releases by its own
+`docs/releasing.md` (`releasing-§7`), and the check refuses a library.
+
+**The `interface=<retail>` argument.** In an addon, Step 1's argument parse also accepts one token
+`interface=<retail>` (e.g. `interface=120107`; matched case-insensitively, the value a 6-digit number,
+anything else is the error Step 1 names) and does not take it for a version. It is the owner's confirmed
+Live Retail interface number for `releasing-§2.B5`: the check reports B5 `not evaluated` (which blocks)
+and names the number to confirm when it cannot determine the Live number itself, and the confirmed
+number passed here is then B5's evidence. Pass it on to the check unchanged. In a library the token is
+refused as Step 1 refuses any unknown word.
+
+**Run it.** Read `<root>/commands/wow-pre-release-check.md` and follow its Step 0 to Step 3 and its
+report for the repo at the cwd only (no other scope applies here), with `interface=<retail>` as its
+argument when this run was given one. Its rules hold unchanged: it is
+read-only, the checklist is the fetched `releasing-§2`, every `pass` carries evidence, and a blocker
+that is `not evaluated` blocks. Three ids are owed to later steps of this command rather than
+evaluated now, and the report says which step owns each:
+
+- **`releasing-§2.B4` (the four-suite battery):** `owed — Step 2`. Do **not** run the addon's commit
+  gate here. Step 2's battery runs the same `luacheck` and the same headless suite, under each client
+  profile, plus perf and complexity, so running the commit gate here as well would run lint and the
+  tests twice for one release. Step 2 decides both halves of B4.
+- **`releasing-§2.B12` (the version named everywhere):** `owed — Step 4`, as the check reports it before
+  any bump.
+- **`releasing-§2.B15` (the test and sim re-look):** `owed — Step 1b`, which asks it and records the
+  answer in the release bundle's `ANALYSIS.md`.
+
+**Reuse a report from this conversation** only when all of these hold: `/dev-copilot:wow-pre-release-check`
+ran earlier in this conversation against this addon, `git rev-parse HEAD` is the commit that report
+names, `git status --porcelain` is empty, and the standard version it names is still the current one.
+Then print that report again, say it was reused and from which HEAD, and skip the re-run. Anything
+else re-runs the check. A report the check ran with B4's commit gate included is still reusable; B4
+is decided in Step 2 either way.
+
+**Blocked: refuse the bump.** When the verdict is *blocked*, print the check's report, then:
+
+```
+PRE-RELEASE CHECK BLOCKED — version NOT bumped (still X.Y.Z)
+
+Blocking: releasing-§2.B<n> <check> — <fix>
+          ...
+Next: <the check's Next line>
+
+Nothing was modified. Clear the blockers and re-run /dev-copilot:bump-version.
+```
+
+and stop. Name **every** blocking id with its fix, not the first. Do not ask for a version, do not
+ask Step 1b's question, and do not run the battery: nothing is written, not even a bundle. There is no
+*bump anyway*: a blocker is cleared by its fix, and smoke rows (B7, B8) only by the owner running or
+ruling them.
+
+**Ready: show the warnings and go on.** When the verdict is *ready*, print every `releasing-§2.W<n>`
+row with its state and evidence, under the heading `Warnings (the owner decides; the bump goes on)`.
+Warnings never stop the bump and are never answered for the owner. Then carry three things forward:
+
+- the **proposed version** line, which is Step 1's default when `$ARGUMENTS` named no version
+  (`current-version`, item 2);
+- the **B5 evidence** (the owner's `interface=<retail>` when it was the evidence), which answers Step 2's
+  Interface check;
+- the **verdict line and the warnings**, which the Step 5 report repeats.
+
+**When `$ARGUMENTS` named a version**, the check still runs in full. The owner's number stands; when it
+differs from the proposal, print both in one line (`Named A.B.C; the check proposed D.E.F (<level>,
+<commit>)`) and go on. The proposal is advice and the owner decides (`releasing-§3`).
+
 ### The preview and simulation re-look (Step 1b)
 
 *Runs after Step 1, before the Step 2 gate.*
@@ -500,6 +597,7 @@ bundles for one version is a trend line with a fork in it.
 ## report — replaces
 
 Print:
+- **The pre-release check (Step 0b)**, in an addon: its verdict line, the standard version it read, whether the report was fresh or reused (and from which HEAD), every warning with its state, and the proposed version beside the one this run wrote; in a library, the one line saying the check does not apply
 - **`RELEASE GATE PASSED`** with the Step 2 table — lint, tests, perf, complexity, CCN ≤ 15, sighted (`blindFiles`, `crashedFiles`) — and, where the perf gate passed because the addon ships no `tests/perf.lua`, say so plainly rather than letting it read as measured
 - The Step 1b answer (preview and simulation re-look), the files reviewed (count and paths), and where it was written: the `## Preview and simulation data` section of `docs/automated-tests/<stamp>/ANALYSIS.md` in an addon, or the `Preview and simulation re-look:` line of the `CHANGELOG.md` entry in a library (including an unasked *Not applicable* there). On a Stale stop this report is the only output: the answer, the files to refresh, and that nothing was modified
 - The Step 1c showcase line (`Showcase: captured at <commit> (<date>), N UI commits since`, with the nudge when N > 0, or `staleness unknown` with its reason), when the addon has a `media/screenshots/showcase.json`; nothing when it has none
@@ -511,7 +609,8 @@ Print:
 - **Which repo kind this run treated the repo as** — addon (root `.toc` found, named) or Ka0s-owned library — and, therefore, where this release's history was written: the README's `## Version History` for an addon, `CHANGELOG.md` for a library. One line. It is the premise every history edit above rests on, and getting it wrong is silent.
 - **When a root (or `docs/`) `CHANGELOG.md` was found in an addon repo**: state that it was left **untouched**, that it is a `documentation-§1` violation — an addon root ships `README.md`, the `CLAUDE.md` stub, `DEPENDENCIES.md` and `LICENSE`, and the history lives in the README's `## Version History` — and that the fix is to fold anything user-facing into `## Version History` and delete the file. Say it once, plainly, with the path. This command deliberately no longer maintains that file: filling it every release is what let one addon carry a second history for years without anything reading as broken.
 - That the de-AI pass ran over the README text this command authored (see `update`)
-- Reminder: tag the commit with `vX.Y.Z` if using the BigWigsMods packager (the packager picks the version up from the latest git tag)
+- **In an addon:** commit the version edits, the release bundle `docs/automated-tests/<run>/` and its `RESULTS.md` row as **one** bump-and-record commit, then re-run `/dev-copilot:wow-pre-release-check` so the bump half of B4, and B12 and B15, evaluate (releasing-§4 step 4)
+- Reminder, tag only on the owner's ask: in an addon, `<X.Y.Z>-release` on the bump commit, or on the `--no-ff` merge that brings it onto the default branch (releasing-§4 step 5); in a library, `vX.Y.Z` per its own `docs/releasing.md` (releasing-§7). The packager picks the version up from the tag
 
 ## no-commit — replaces
 
@@ -531,6 +630,8 @@ tag** — tagging is a deliberate user action. Don't push. If `$ARGUMENTS` carri
 - **Don't skip or pre-answer the preview and simulation re-look (Step 1b)**, and never write Not applicable for an addon whose discovery list was empty without the owner's confirmation. A Stale answer stops before Step 2, with nothing modified.
 - **Don't bump the Interface version.** That's `/dev-copilot:wow-bump-interface`.
 - **Don't hand-edit an automated-test record.** Produce it with the vendored runner. Never write a number into a bundle and never edit a bundle once written — the bundle is the evidence the gate was decided on, including when it refused.
+- **Don't bump past a pre-release blocker.** In an addon, Step 0b's check runs first and a *blocked* verdict stops the run before Step 1: no version asked, no Step 1b question, no battery, no bundle, nothing written. A blocker that is `not evaluated` blocks. Warnings are shown and never stop the bump.
+- **Don't run the battery twice.** Step 0b leaves `releasing-§2.B4` to Step 2 and never runs the commit gate itself; Step 2's four-suite battery is the one run that decides it.
 - **Don't bump anything when the Step 2 gate fails.** No version string, no README, no CHANGELOG, no tag, no commit, no push. Report every failed gate with its detail and stop. Never "bump anyway and note it" — a release the gate refused is not a release with a caveat.
 - **Don't move the gate to commit time, and don't edit the vendored runner to implement it.** The runner is shared with the commit gate; a threshold inside it would fire on every commit, which is the `--no-verify` failure the standard refuses (`automated-tests-§3`). Read the manifest here instead.
 - **Don't re-run the battery in the release write-up.** Step 2's bundle is the release bundle. A second run for one version forks the trend line.

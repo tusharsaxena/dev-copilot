@@ -42,6 +42,7 @@ call into a revert.
 | `/dev-copilot:wow-standards-audit` | Grading the addon against the standard. This command reads a fresh audit's preview-mode findings if there is one, and checks only the preview and sim surfaces itself. |
 | `/dev-copilot:review` | Code defects. A gap found here that is really a render bug is reported, not fixed under this command. |
 | `/dev-copilot:wow-settings-rework` | Where the *Test mode* and *Sim mode* rows sit in the settings panel. This command checks that they exist and drive the one handler; it does not move them. |
+| `/dev-copilot:wow-settings-coverage` | Whether an element or knob is a setting at all. A coverage run notes a new *what shows* row, or a size whose extremes test mode cannot draw, as a follow-up here; this command adds the data and scenarios that show those states, and never adds a setting. |
 | `/dev-copilot:wow-revendor-libka0s` | What the library draws or answers: the step panel, the strip, the sample people. A gap there is an upstream issue to file, never a local patch. |
 | `/dev-copilot:validate-seeds` | Seed id lists. When sample data names game content the addon also seeds, currency is checked against the seed contract, not re-derived. |
 
