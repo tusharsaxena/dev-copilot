@@ -270,7 +270,7 @@ tree of executable specs, or a single row for a frozen store.
 | `DEPENDENCIES.md` | The toolchain contract (`documentation-§7`, read per `documentation-§8`) |
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
-| `commands/*.md` (29 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `commands/*.md` (32 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (14 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
 | `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file. It includes the 2026-12-10 `screenshot-showcase` and `update-curseforge-project` designs, their plan, and the `2026-12-10-screenshot-showcase-mockup/` folder (`slides.html`, `skins.html`, `mkgif.py`), the approved mockup `scripts/showcase/slides.py` and `gif.py` port |
