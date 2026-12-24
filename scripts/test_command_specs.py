@@ -454,6 +454,69 @@ class SettingsCoverageSpec(unittest.TestCase):
     def test_readme_lists_it(self):
         self.assertIn("| `/dev-copilot:wow-settings-coverage [", read("README.md"))
 
+class SettingsReviewSpec(unittest.TestCase):
+    """wow-settings-review (DC-REV, LibKa0s#165): its argument hint, its `all` roster read over the
+    fixture, the living standard fetched by its entry point only, its three capture-driven steps and
+    the bundle they write, and the neighbor tables naming it both ways."""
+
+    SPEC = "commands/wow-settings-review.md"
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [identify | review | fix] [all | <Addon>... | LibKa0s] [commit]\n",
+                      read(self.SPEC))
+
+    def test_scope_roster(self):
+        block = sh_block_after(read(self.SPEC), "## Scope")
+        lines = block.splitlines()
+        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = os.path.join(tmp, "ADDONS.md")
+            with open(fixture, "w", encoding="utf-8") as f:
+                f.write(ROSTER_FIXTURE)
+            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
+        self.assertEqual(got, EXPECTED)
+
+    def test_fetches_the_living_standard(self):
+        text = read(self.SPEC)
+        self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
+                      "standards/STANDARDS.md", text)
+        self.assertIn("**following the Sections list**", text)
+        self.assertIn("**If the standard cannot be resolved, stop.**", text)
+        self.assertNotIn("standards/standards/", text)
+
+    def test_three_steps_and_bundle(self):
+        text = read(self.SPEC)
+        for needed in ("## Step 1 — `identify`", "## Step 2 — `review`", "## Step 3 — `fix` (after the rulings)",
+                       "## LibKa0s mode", "docs/settings-review/<YYYY-MM-DD>/", "`captures/`", "`findings.md`",
+                       "## Capture checklist", "Status: awaiting captures", "Status: awaiting rulings",
+                       "Status: ruled", "Status: fixed", "**Results blank**", "**Then stop.**",
+                       "Commit** only with `commit`", "Commit only with `commit`"):
+            self.assertIn(needed, text)
+
+    def test_checklist_covers_the_minimum_captures(self):
+        text = read(self.SPEC)
+        for needed in ("**Every tab of every page under *Ka0s Default*", "**Every tab again under one other skin",
+                       "on each other client the Clients value names", "**Each state that shows hidden or dependent rows:**",
+                       "**The panel at its minimum size,**", "**No personal data.**"):
+            self.assertIn(needed, text)
+
+    def test_moves_go_to_the_rework(self):
+        text = read(self.SPEC)
+        self.assertIn("**Moves go to the rework.**", text)
+        self.assertIn("A finding with no recorded ruling is never fixed", text)
+
+    def test_neighbors_name_each_other(self):
+        text = read(self.SPEC)
+        self.assertIn("## Keep it apart from its neighbors", text)
+        for neighbor in ("wow-settings-coverage", "wow-settings-rework"):
+            self.assertIn("| `/dev-copilot:%s` |" % neighbor, text)
+            self.assertIn("| `/dev-copilot:wow-settings-review` |",
+                          read("commands/%s.md" % neighbor))
+
+    def test_readme_lists_it(self):
+        self.assertIn("| `/dev-copilot:wow-settings-review [", read("README.md"))
+
+
 if __name__ == "__main__":
     if not shutil.which("sh"):
         sys.exit("sh not found")
