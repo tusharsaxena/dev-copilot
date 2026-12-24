@@ -493,8 +493,15 @@ class SettingsReviewSpec(unittest.TestCase):
                        "**Then stop.**", "Commit** only with `commit`", "Commit only with `commit`",
                        "The bundle is the one file", "the proposed fix list"):
             self.assertIn(needed, text)
-        for gone in ("## Step 1 — `identify`", "## Step 3", "Status: ruled"):
+        for gone in ("## Step 1 — `identify`", "## Step 3"):
             self.assertNotIn(gone, text)
+        # A 2.33.0 bundle's `Status: ruled` is named only where the legacy paragraph maps it to `fixing`.
+        legacy = text.index("### An open v2.138.0 bundle")
+        rest = text[:legacy] + text[text.index("\n## ", legacy):]
+        self.assertNotIn("Status: ruled", rest)
+        self.assertIn("`Status: ruled` has every ruling recorded: it is read as `Status: fixing`",
+                      " ".join(text[legacy:].split()))
+        self.assertIn("`Status: awaiting captures` therefore picks `review`", " ".join(text[legacy:].split()))
 
     def test_identify_is_a_deprecated_alias(self):
         text = read(self.SPEC)

@@ -1,5 +1,5 @@
 ---
-description: Review a Ka0s addon's settings panel as a player will read it, from the addon's code only and never from screenshots, against the fetched standard (options-ui's panel review parts and their neighbors, cited, never copied). review (the default; identify is a deprecated alias for it) reads the schema, the locale strings and the library's composed rows, runs every check (missing tooltips, units, the default sentence, tail order, dependent rows with no parent or no Needs tail, glossary drift, code-named and catch-all tabs, orphans and order, density, label length, completeness, defaults agreement, live and safe) and writes findings per tab, each citing a rule, with a proposed fix list to docs/settings-review/<YYYY-MM-DD>/findings.md, then stops for rulings; fix applies the wording and definition fixes the owner ruled in, with tests, docs and smoke rows with blank Results, and hands page and tab moves to wow-settings-rework. No capture checklist and no captures folder, never: the visual layout is left to the owner's ordinary in-game use and to smoke rows. A LibKa0s mode covers the library's own tabs and composed rows. Scope is the repo at the cwd, named addons, or all. Commits only when passed `commit`.
+description: Review a Ka0s addon's settings panel as a player will read it, from the addon's code only and never from screenshots, against the fetched standard (options-ui's panel review parts and their neighbors, cited, never copied). review (identify is a deprecated alias for it; with no step, the step the newest bundle is waiting for) reads the schema, the locale strings and the library's composed rows, runs every check (missing tooltips, units, the default sentence, tail order, dependent rows with no parent or no Needs tail, glossary drift, code-named and catch-all tabs, orphans and order, density, label length, completeness, defaults agreement, live and safe) and writes findings per tab, each citing a rule, with a proposed fix list to docs/settings-review/<YYYY-MM-DD>/findings.md, then stops for rulings; fix applies the wording and definition fixes the owner ruled in, with tests, docs and smoke rows with blank Results, and hands page and tab moves to wow-settings-rework. No capture checklist and no captures folder, never: the visual layout is left to the owner's ordinary in-game use and to smoke rows. A LibKa0s mode covers the library's own tabs and composed rows. Scope is the repo at the cwd, named addons, or all. Commits only when passed `commit`.
 argument-hint: [review | fix] [all | <Addon>... | LibKa0s] [commit]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch, AskUserQuestion]
 ---
@@ -35,7 +35,9 @@ revert.
   plugin 2.34.0: it behaves exactly the same, and the command says once, at the start, that `identify` is
   deprecated and now means `review`. No step means the next one the newest bundle is waiting for:
   `review` when there is no open bundle or the newest one reads `Status: awaiting rulings` (the rulings
-  interview resumes), `fix` once it reads `Status: fixing`. Say which step you chose and why.
+  interview resumes), `fix` once it reads `Status: fixing`. A bundle left by plugin 2.33.0 carries an older
+  status line, mapped to one of these under *An open v2.138.0 bundle* below. Say which step you chose and
+  why.
 - **Scope.** Nothing means the repo at the cwd. **Addon folder names** (as the roster writes them, e.g.
   `KickCD`) mean those sibling checkouts. **`all`** means every addon in the roster's *In-scope addons*
   table. **`LibKa0s`** means the library's own tabs and composed rows, in LibKa0s mode (below); `all`
@@ -161,7 +163,10 @@ folder of the owner's files. It is not redone (options-ui-§35). `review` takes 
 re-runs the checks below against today's code into that bundle's `findings.md`, keeping each draft
 finding's `PF-` id beside its new `SR-` id, marks the old checklist section *dropped under v2.139.0, owner
 ruling of 2026-12-25* without deleting it, leaves the owner's files untouched as history, and moves the
-status to `Status: awaiting rulings`. It never asks for the pictures that checklist listed.
+status to `Status: awaiting rulings`. It never asks for the pictures that checklist listed. With no step
+given, `Status: awaiting captures` therefore picks `review`. A bundle plugin 2.33.0 left at
+`Status: ruled` has every ruling recorded: it is read as `Status: fixing` (no step picks `fix`, and `fix`
+runs from it), and `fix` sets `Status: fixing` on it when it starts.
 
 ## LibKa0s mode
 
@@ -284,13 +289,13 @@ the label budget: no finding rests on how a row might look.
 
 ## Step 2 — `fix` (after the rulings)
 
-Runs only from a bundle at `Status: fixing`. A finding with no recorded ruling is never fixed
-(options-ui-§35).
+Runs only from a bundle at `Status: fixing`, or a 2.33.0 bundle read as one (*An open v2.138.0 bundle*).
+A finding with no recorded ruling is never fixed (options-ui-§35).
 
 1. **Branch.** Create `feat/<date>-settings-review` (an existing branch the run was started on for this
    work takes precedence, and so does a repo-local plan convention). Fill `## Fix ledger`: one row per
-   finding ruled *fix* (ID, kind, files, test, smoke row, Status, Commit). From here only the ledger moves;
-   the findings and rulings are frozen.
+   finding ruled *fix* (ID, kind, files, test, smoke row, Status, Commit) and one per finding ruled *file*
+   (its issue number, step 6). From here only the ledger moves; the findings and rulings are frozen.
 2. **Test first, per wording or definition fix.** Before the change, write the case that pins it: the label
    or tooltip as the locale resolves it (the default sentence, the unit, the tail order, the label's
    length), the `disabledIf` or `shownWhen` that grays or hides the row in the parent's state, the
@@ -309,8 +314,8 @@ Runs only from a bundle at `Status: fixing`. A finding with no recorded ruling i
 6. **Findings ruled *file*:** file each as a GitHub issue on the addon's repo with
    `gh issue create --repo <slug>` (the slug from the roster row's repository URL), labelled
    `state:untriaged` and the severity it deserves, its body naming the bundle and the finding ID, and
-   record the issue number under `## Rulings`. Space the calls out. Without `gh`, list them for the owner
-   to file.
+   record the issue number in `## Fix ledger`, one row per finding ruled *file* (the rulings stay
+   frozen). Space the calls out. Without `gh`, list them for the owner to file.
 7. **Gate after each fix.** `luacheck` and `lua tests/run.lua` through
    `~/.claude/dev-copilot/bin/ka0s-bounded`, under both client profiles for a `retail+forever` addon
    (`KA0S_KIT_CLIENT=forever` for the second) and Forever only for a `forever` addon. It must reach
