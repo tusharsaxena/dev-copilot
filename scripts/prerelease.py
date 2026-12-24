@@ -360,15 +360,22 @@ def check_state(check):
     return combine_states(states)
 
 
+def id_in_text(cid, text):
+    """True when the smoke id appears in text as a whole id (not inside a longer one)."""
+    return re.search(r"(?<![A-Za-z0-9-])%s(?![A-Za-z0-9])" % re.escape(cid), text) is not None
+
+
 def smoke_section(repo, tag):
     text = show(repo, "HEAD", SMOKE)
     if text is None:
         return {"file": SMOKE, "error": "no %s at HEAD" % SMOKE}
     checks = parse_smoke(text)
     old = {}
+    old_text = ""
     added = set()
     if tag:
-        old = parse_smoke(show(repo, tag["name"], SMOKE) or "")
+        old_text = show(repo, tag["name"], SMOKE) or ""
+        old = parse_smoke(old_text)
         added = added_lines(repo, tag["name"], SMOKE)
     since, older = [], []
     for cid, c in checks.items():
@@ -376,9 +383,12 @@ def smoke_section(repo, tag):
         reason = None
         if not tag:
             reason = "no release tag"
-        elif cid not in old:
+        elif cid not in old and not id_in_text(cid, old_text):
+            # releasing-§2: new means the id is absent from the tag's file. An id the tag's
+            # file carries in a shape the parser does not read (a table with no Result
+            # column) is not new.
             reason = "new since tag"
-        elif c["line"] in added and c["opening"] != old[cid]["opening"]:
+        elif cid in old and c["line"] in added and c["opening"] != old[cid]["opening"]:
             # An opening line whose only change is its Result text is not new (releasing-§2).
             reason = "id line changed since tag"
         row = {"id": cid, "line": c["line"], "state": state, "results": c["results"]}

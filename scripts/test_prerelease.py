@@ -503,6 +503,22 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(sm["blocking"], ["GONE-1"])
         self.assertEqual(sm["older_open"], ["TAB-2"])
 
+    def test_an_id_the_tag_carries_unparsed_is_not_new(self):
+        # At the tag the table had no Result column, so the parser read no checks there;
+        # the id was still in the file, so it is not new (releasing-§2).
+        write(self.repo, "docs/smoke-tests.md",
+              "| ID | Check |\n|---|---|\n| SM-CT-L12 | Open the console. |\n")
+        commit(self.repo, "SM-3: an old-format table")
+        g(self.repo, "tag", "1.1.0-release")
+        write(self.repo, "docs/smoke-tests.md",
+              "| ID | Check | Result |\n|---|---|---|\n| SM-CT-L12 | Open the console. | |\n"
+              "| SM-CT-PL1 | A new check. | |\n")
+        commit(self.repo, "SM-4: a Result column")
+        sm = self.run_script()["smoke"]
+        self.assertEqual([r["id"] for r in sm["since_tag"]], ["SM-CT-PL1"])
+        self.assertEqual(sm["blocking"], ["SM-CT-PL1"])
+        self.assertEqual(sm["older_open"], ["SM-CT-L12"])
+
     def test_docs_only_is_nothing_for_players(self):
         write(self.repo, "docs/notes.md", "notes\n")
         write(self.repo, "CLAUDE.md", CLAUDE + "\nMore.\n")
