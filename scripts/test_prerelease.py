@@ -564,6 +564,14 @@ class EndToEndTest(unittest.TestCase):
         self.assertNotIn("DIRTY-1", d["smoke"]["older_open"] + d["smoke"]["blocking"])
         self.assertEqual([l[3:] for l in d["branch"]["dirty"]], ["docs/smoke-tests.md"])
 
+    def test_the_record_bundle_is_not_dirt(self):
+        write(self.repo, "docs/pre-release-checklist/2026-12-25/00_SUMMARY.md", "Verdict: ready\n")
+        d = self.run_script()
+        self.assertEqual(d["branch"]["dirty"], [])
+        self.assertEqual([l[3:] for l in d["branch"]["record"]], ["docs/pre-release-checklist/"])
+        write(self.repo, "core/Other.lua", "local x = 1\n")
+        self.assertEqual([l[3:] for l in self.run_script()["branch"]["dirty"]], ["core/Other.lua"])
+
     def test_no_release_tag(self):
         for t in ("1.0.0-release", "0.9.0-release"):
             g(self.repo, "tag", "-d", t)

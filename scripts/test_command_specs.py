@@ -558,7 +558,7 @@ class PreReleaseCheckSpec(unittest.TestCase):
     SPEC = "commands/wow-pre-release-check.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [all | <Addon>...] [interface=<retail>]\n", read(self.SPEC))
+        self.assertIn("argument-hint: [all | <Addon>...] [interface=<retail>] [commit]\n", read(self.SPEC))
 
     def test_b5_never_asks_and_takes_the_confirmed_number(self):
         # releasing-§2.B5 (standard 1bcaece): an undetermined Live Retail number is `not evaluated`,
@@ -595,13 +595,31 @@ class PreReleaseCheckSpec(unittest.TestCase):
         self.assertIn("**The fetched list is the list.**", text)
         self.assertNotIn("standards/standards/", text)
 
-    def test_read_only(self):
+    def test_read_only_apart_from_its_record(self):
+        # Standard v2.140.0 (owner ruling 2026-12-25): the one write is the dated record bundle; the
+        # check never files a GitHub issue and edits no other file.
         text = read(self.SPEC)
-        self.assertIn("**Read-only, always**", text)
+        tools = text.split("---")[1].split("allowed-tools:")[1].split("\n")[0]
+        self.assertIn("**Read-only apart from its record**", text)
         self.assertIn("**Never** run `tests/_kit/run-automated-tests.sh`", text)
         self.assertIn("do not seed it, because seeding writes into the tree", text)
-        self.assertNotIn("Write", text.split("---")[1].split("allowed-tools:")[1].split("\n")[0])
-        self.assertNotIn("Edit", text.split("---")[1].split("allowed-tools:")[1].split("\n")[0])
+        self.assertIn("Write", tools)
+        self.assertNotIn("Edit", tools)
+        self.assertIn("**It never files a GitHub issue**", text)
+        self.assertIn("- **No GitHub issues, ever.**", text)
+        self.assertNotIn("gh issue create", text)
+
+    def test_writes_the_dated_record(self):
+        text = read(self.SPEC)
+        self.assertIn("## The record", text)
+        self.assertIn("`<addon>/docs/pre-release-checklist/<YYYY-MM-DD>/`", text)
+        for f in ("`00_SUMMARY.md`", "`01_CHECKLIST.md`", "`02_OWED.md`", "`03_VERSION.md`", "`facts.json`"):
+            self.assertIn("| %s |" % f, text)
+        self.assertIn("**A same-day re-run rewrites the day's folder whole**", text)
+        self.assertIn("- **`commit`**:", text)
+        self.assertIn("| `branch` | current and default branch, `dirty` (porcelain lines, without the record folder)", text)
+        overlay = read("profiles/wow/bump-version.md")
+        self.assertIn("the pre-release record `docs/pre-release-checklist/<YYYY-MM-DD>/`", overlay)
 
     def test_calls_the_helper_with_every_key(self):
         text = read(self.SPEC)

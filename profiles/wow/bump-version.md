@@ -345,7 +345,7 @@ The standard's release order puts the check before the bump (`releasing-§4`, st
 precedes the bump, and the bump runs it first), and every blocker it lists means no version bump
 (`releasing-§2`). So this is the bump's **first gate**: it runs
 before the version is asked for, before Step 1b's question and before the Step 2 battery, and a
-blocked check leaves the repo exactly as it was found.
+blocked check leaves the repo exactly as it was found, apart from the check's own record.
 
 **In a library (`kind=library`)**, skip this step and say so in one line: LibKa0s releases by its own
 `docs/releasing.md` (`releasing-§7`), and the check refuses a library.
@@ -358,10 +358,11 @@ and names the number to confirm when it cannot determine the Live number itself,
 number passed here is then B5's evidence. Pass it on to the check unchanged. In a library the token is
 refused as Step 1 refuses any unknown word.
 
-**Run it.** Read `<root>/commands/wow-pre-release-check.md` and follow its Step 0 to Step 3 and its
-report for the repo at the cwd only (no other scope applies here), with `interface=<retail>` as its
-argument when this run was given one. Its rules hold unchanged: it is
-read-only, the checklist is the fetched `releasing-§2`, every `pass` carries evidence, and a blocker
+**Run it.** Read `<root>/commands/wow-pre-release-check.md` and follow its Step 0 to Step 3, its
+report and its *The record* for the repo at the cwd only (no other scope applies here), with
+`interface=<retail>` as its argument when this run was given one, and never `commit`. Its rules hold
+unchanged: it is read-only apart from the day's `docs/pre-release-checklist/<YYYY-MM-DD>/` record, it
+files no GitHub issue, the checklist is the fetched `releasing-§2`, every `pass` carries evidence, and a blocker
 that is `not evaluated` blocks. Three ids are owed to later steps of this command rather than
 evaluated now, and the report says which step owns each:
 
@@ -376,7 +377,8 @@ evaluated now, and the report says which step owns each:
 
 **Reuse a report from this conversation** only when all of these hold: `/dev-copilot:wow-pre-release-check`
 ran earlier in this conversation against this addon, `git rev-parse HEAD` is the commit that report
-names, `git status --porcelain` is empty, and the standard version it names is still the current one.
+names, `git status --porcelain -- . ':!docs/pre-release-checklist/'` is empty, today's record folder
+exists, and the standard version it names is still the current one.
 Then print that report again, say it was reused and from which HEAD, and skip the re-run. Anything
 else re-runs the check. A report the check ran with B4's commit gate included is still reusable; B4
 is decided in Step 2 either way.
@@ -390,11 +392,12 @@ Blocking: releasing-§2.B<n> <check> — <fix>
           ...
 Next: <the check's Next line>
 
-Nothing was modified. Clear the blockers and re-run /dev-copilot:bump-version.
+Nothing was modified but the check's record, docs/pre-release-checklist/<YYYY-MM-DD>/ (02_OWED.md lists
+what blocks). Clear the blockers and re-run /dev-copilot:bump-version.
 ```
 
 and stop. Name **every** blocking id with its fix, not the first. Do not ask for a version, do not
-ask Step 1b's question, and do not run the battery: nothing is written, not even a bundle. There is no
+ask Step 1b's question, and do not run the battery: nothing is written but the check's record, not even a bundle. There is no
 *bump anyway*: a blocker is cleared by its fix, and smoke rows (B7, B8) only by the owner running or
 ruling them.
 
@@ -597,7 +600,7 @@ bundles for one version is a trend line with a fork in it.
 ## report — replaces
 
 Print:
-- **The pre-release check (Step 0b)**, in an addon: its verdict line, the standard version it read, whether the report was fresh or reused (and from which HEAD), every warning with its state, and the proposed version beside the one this run wrote; in a library, the one line saying the check does not apply
+- **The pre-release check (Step 0b)**, in an addon: its verdict line, the standard version it read, whether the report was fresh or reused (and from which HEAD), every warning with its state, the proposed version beside the one this run wrote, and its record's path (`docs/pre-release-checklist/<YYYY-MM-DD>/`); in a library, the one line saying the check does not apply
 - **`RELEASE GATE PASSED`** with the Step 2 table — lint, tests, perf, complexity, CCN ≤ 15, sighted (`blindFiles`, `crashedFiles`) — and, where the perf gate passed because the addon ships no `tests/perf.lua`, say so plainly rather than letting it read as measured
 - The Step 1b answer (preview and simulation re-look), the files reviewed (count and paths), and where it was written: the `## Preview and simulation data` section of `docs/automated-tests/<stamp>/ANALYSIS.md` in an addon, or the `Preview and simulation re-look:` line of the `CHANGELOG.md` entry in a library (including an unasked *Not applicable* there). On a Stale stop this report is the only output: the answer, the files to refresh, and that nothing was modified
 - The Step 1c showcase line (`Showcase: captured at <commit> (<date>), N UI commits since`, with the nudge when N > 0, or `staleness unknown` with its reason), when the addon has a `media/screenshots/showcase.json`; nothing when it has none
@@ -609,7 +612,7 @@ Print:
 - **Which repo kind this run treated the repo as** — addon (root `.toc` found, named) or Ka0s-owned library — and, therefore, where this release's history was written: the README's `## Version History` for an addon, `CHANGELOG.md` for a library. One line. It is the premise every history edit above rests on, and getting it wrong is silent.
 - **When a root (or `docs/`) `CHANGELOG.md` was found in an addon repo**: state that it was left **untouched**, that it is a `documentation-§1` violation — an addon root ships `README.md`, the `CLAUDE.md` stub, `DEPENDENCIES.md` and `LICENSE`, and the history lives in the README's `## Version History` — and that the fix is to fold anything user-facing into `## Version History` and delete the file. Say it once, plainly, with the path. This command deliberately no longer maintains that file: filling it every release is what let one addon carry a second history for years without anything reading as broken.
 - That the de-AI pass ran over the README text this command authored (see `update`)
-- **In an addon:** commit the version edits, the release bundle `docs/automated-tests/<run>/` and its `RESULTS.md` row as **one** bump-and-record commit, then re-run `/dev-copilot:wow-pre-release-check` so the bump half of B4, and B12 and B15, evaluate (releasing-§4 step 4)
+- **In an addon:** commit the version edits, the release bundle `docs/automated-tests/<run>/` and its `RESULTS.md` row, and the pre-release record `docs/pre-release-checklist/<YYYY-MM-DD>/` of the run that cleared the bump, as **one** bump-and-record commit, then re-run `/dev-copilot:wow-pre-release-check commit` so the bump half of B4, and B12 and B15, evaluate and the day's record is rewritten and committed with them (releasing-§4 step 4, releasing-§2 *The record*)
 - Reminder, tag only on the owner's ask: in an addon, `<X.Y.Z>-release` on the bump commit, or on the `--no-ff` merge that brings it onto the default branch (releasing-§4 step 5); in a library, `vX.Y.Z` per its own `docs/releasing.md` (releasing-§7). The packager picks the version up from the tag
 
 ## no-commit — replaces
@@ -630,7 +633,7 @@ tag** — tagging is a deliberate user action. Don't push. If `$ARGUMENTS` carri
 - **Don't skip or pre-answer the preview and simulation re-look (Step 1b)**, and never write Not applicable for an addon whose discovery list was empty without the owner's confirmation. A Stale answer stops before Step 2, with nothing modified.
 - **Don't bump the Interface version.** That's `/dev-copilot:wow-bump-interface`.
 - **Don't hand-edit an automated-test record.** Produce it with the vendored runner. Never write a number into a bundle and never edit a bundle once written — the bundle is the evidence the gate was decided on, including when it refused.
-- **Don't bump past a pre-release blocker.** In an addon, Step 0b's check runs first and a *blocked* verdict stops the run before Step 1: no version asked, no Step 1b question, no battery, no bundle, nothing written. A blocker that is `not evaluated` blocks. Warnings are shown and never stop the bump.
+- **Don't bump past a pre-release blocker.** In an addon, Step 0b's check runs first and a *blocked* verdict stops the run before Step 1: no version asked, no Step 1b question, no battery, no bundle, nothing written but the check's own record, whose `02_OWED.md` lists what blocks. A blocker that is `not evaluated` blocks. Warnings are shown and never stop the bump.
 - **Don't run the battery twice.** Step 0b leaves `releasing-§2.B4` to Step 2 and never runs the commit gate itself; Step 2's four-suite battery is the one run that decides it.
 - **Don't bump anything when the Step 2 gate fails.** No version string, no README, no CHANGELOG, no tag, no commit, no push. Report every failed gate with its detail and stop. Never "bump anyway and note it" — a release the gate refused is not a release with a caveat.
 - **Don't move the gate to commit time, and don't edit the vendored runner to implement it.** The runner is shared with the commit gate; a threshold inside it would fire on every commit, which is the `--no-verify` failure the standard refuses (`automated-tests-§3`). Read the manifest here instead.

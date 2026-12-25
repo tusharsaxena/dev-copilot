@@ -11,7 +11,7 @@ the checks a script can answer the same way every time; the judgment calls (doc 
 page, the upgrade test, the bugs, whether a diff touches a hot path) stay in the command.
 
 Every section is computed from HEAD, not the working tree (the release is cut from HEAD; a dirty tree
-is releasing-§2.B1's business). A section that cannot be computed carries "error" instead of guessing.
+is releasing-§2.B1's business, read without the check's own docs/pre-release-checklist/ record). A section that cannot be computed carries "error" instead of guessing.
 Exit 0 with the JSON on stdout; exit 2 when --repo is not a git checkout with a root TOC.
 """
 
@@ -149,6 +149,11 @@ def bump(version, level):
 
 # ---------------------------------------------------------------------------------- sections
 
+# The check's own record (releasing-§2, *The record*, standard v2.140.0): written by the command into
+# the tree it checks, so B1's clean-tree read leaves it out and lists it apart.
+RECORD_DIR = "docs/pre-release-checklist/"
+
+
 def branch_state(repo):
     default = (git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD") or "").strip()
     default = default.split("/", 1)[1] if "/" in default else (default or "master")
@@ -156,7 +161,8 @@ def branch_state(repo):
     out = {
         "current": (git(repo, "branch", "--show-current") or "").strip(),
         "default": default,
-        "dirty": [l for l in (git(repo, "status", "--porcelain") or "").splitlines() if l.strip()],
+        "dirty": git_lines(repo, "status", "--porcelain", "--", ".", ":!" + RECORD_DIR),
+        "record": git_lines(repo, "status", "--porcelain", "--", RECORD_DIR),
         "upstream": upstream or None,
         "ahead": None,
         "behind": None,
