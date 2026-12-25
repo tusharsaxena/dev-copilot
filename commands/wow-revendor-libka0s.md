@@ -428,7 +428,7 @@ Read which icon sets ship after the prune: unprefixed names are Open Iconic, `ph
 - Credit goes to **sets**, never to `LibKa0s` as a library (anti-pattern #58).
 - `## Credits` stays the **last** section, after `## Version History`.
 
-Announce the edit, and run the de-AI pass over the README lines it touched (`documentation-§1`). This is the one README edit this command makes beyond removing a superseded provenance line.
+Announce the edit, and run the de-AI pass over the README lines it touched (`documentation-§1`). This is the one README edit this command makes beyond removing a superseded provenance line. The rest of the README's shape, and the Credits check between re-vendors, are `/dev-copilot:wow-readme`'s (`commands/wow-readme.md`), the one home for the README rules.
 
 **Dead stub mirrors.** A library-absent stub in the addon that mirrors a `__` member the tag removed is dead code (`library-stack-§7`, the narrowed `__` clause). At v1.75.0 that member is `__releaseChrome`, which the addons mirror in `settings/OptionsSetup.lua`:
 

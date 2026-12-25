@@ -42,6 +42,7 @@ Any other word: say which one and stop.
 | `/dev-copilot:wow-revendor-libka0s`, `/dev-copilot:wow-revendor-standards` | **The re-vendors** that clear B2, B3 and B6 (releasing-§4, step 1). This command names the fix and never runs it. |
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
 | `/dev-copilot:sync-docs` | **Doc drift.** B13 runs its analysis in report-only form; any change it would make blocks until the owner runs the real command and commits. |
+| `/dev-copilot:wow-readme` | **The README's shape.** B13's README part is its `check`; the fix is its `apply` (or `sync-docs`, which runs it). |
 | `/dev-copilot:wow-update-curseforge-project` | **The CurseForge page.** B14 runs its `check`, which writes nothing to CurseForge; the fix is its `apply`. |
 | `/dev-copilot:wow-screenshot-showcase` | **The gallery.** W3 names it when the screenshots are older than the look. |
 | `/dev-copilot:wow-curseforge-releases` | **After the tag** (releasing-§5): confirming CurseForge built the file. Out of this command's reach, because it runs before the tag. |
@@ -246,10 +247,13 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
 - **releasing-§2.B13 — no doc drift.** Read the plugin's own `sync-docs` spec and its WoW
   overlay (both under `<root>`, the overlay named after its command) and run their analysis over the addon **in report-only form**:
   every finding it would act on (a stale count, a slash table out of parity, a dead export, a broken
-  comment citation, a doc that misdescribes the code, a README `## Usage` out of documentation-§1 item 5's
-  shape: one long block, an over-budget sub-section, a catch-all or task-phrase heading, a table) is listed
-  with its `file:line` and nothing is edited.
-  Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit.
+  comment citation, a doc that misdescribes the code) is listed with its `file:line` and nothing is edited.
+  The README part of that analysis is `/dev-copilot:wow-readme`'s check (`<root>/commands/wow-readme.md`,
+  `check` mode, Steps 0 to 2): every rule it runs, against the fetched documentation-§1, with the Usage
+  shapes that fail named in full by item 5 and anti-pattern #148, not by a list kept here. Each of its
+  findings is a B13 finding.
+  Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` (or, when every finding is the
+  README's, `/dev-copilot:wow-readme apply`) and commit.
 - **releasing-§2.B14 — the CurseForge page matches the repo.** `n/a` when the addon is not published on
   CurseForge: `curseforge.published` is `false`, because no TOC carries the `## X-Curse-Project-ID:` field
   (toc-file-§1: published means the project exists, and the field goes in when it is created). Cite the TOC

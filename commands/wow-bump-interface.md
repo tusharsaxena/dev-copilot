@@ -47,6 +47,6 @@ If the standard requires the README to carry a supported-clients line for this C
 
 Print a summary table: `TOC | Old value | New value | Status (updated / unchanged / skipped)`, plus the addon's Clients value. State which numbers were used and how each was resolved (passed as argument / determined as current Live / confirmed by user).
 
-List the README badge lines you changed under the table.
+List the README badge lines you changed under the table. The badges are the only README part this command edits; the rest of the README's shape is `/dev-copilot:wow-readme`'s.
 
 Do **not** commit or stage anything — the user reviews the diff themselves.

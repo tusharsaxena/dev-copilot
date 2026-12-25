@@ -371,7 +371,9 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    `## Screenshots` on the addon's current branch: `**_<caption>_**` above `![<alt>](<url>)` for each
    slide; the section's old image and caption pairs are replaced and every other line (AuraMaster's
    *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
-   one before its first `## ` heading.
+   one before its first `## ` heading. These two are the only README parts this command writes; the rest
+   of the README's shape is `/dev-copilot:wow-readme`'s, which checks that the GIF line and
+   `## Screenshots` sit where the standard puts them.
    Show the diff (`git -C <path> diff README.md`).
 6. **Social preview.** Set the repo's GitHub social preview from
    `media/screenshots/showcase/social-preview.png` in the browser, since GitHub has no API for it:
