@@ -41,6 +41,7 @@ RELEASE_TAG = re.compile(r"^(\d+\.\d+\.\d+)-release$")
 ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[A-Z]*\d+[a-z]?"
 CHECK_START = re.compile(r"^\s*(?:[-*]\s+)?\*\*(%s)\b" % ID)
 TABLE_ROW = re.compile(r"^\|\s*(%s)(?:\s*\([^|]*\))?\s*\|" % ID)
+ARTICLE_BEFORE = re.compile(r"\b(?:the|a|an|its|each|this|that)\s+(?:\*\*)?$", re.I)
 RESULT = re.compile(r"(?<!`)\bResult(?:\s*\(([^)]*)\))?\**:\**[ \t]*(.*)$")
 HEADING = re.compile(r"^#{1,6}\s")
 RESULT_HEADER = re.compile(r"\bresults?\b", re.I)
@@ -293,7 +294,8 @@ def parse_smoke(text):
         line = raw.rstrip()
         if line.startswith("|"):
             pending = None
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            # split on unescaped pipes only: a `\|` inside a cell is text (KickCD SREV-1)
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
             # A header is the row above the |---| separator; a body row naming a result in its text
             # is not one.
             header = n < len(lines) and TABLE_SEPARATOR.match(lines[n]) and not TABLE_ROW.match(line)
@@ -319,7 +321,8 @@ def parse_smoke(text):
                 current = None
             continue
         m = CHECK_START.match(line)
-        hits = list(RESULT.finditer(line))
+        # step text naming "the Result:" (write the figures in the Result: ...) is not a Result line
+        hits = [h for h in RESULT.finditer(line) if not ARTICLE_BEFORE.search(line[:h.start()])]
         if m:
             pending = None
             current = m.group(1)

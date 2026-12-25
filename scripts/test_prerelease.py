@@ -175,6 +175,22 @@ Text naming a `Result:` line, outside any check.
         self.assertEqual(prerelease.check_state(checks["DUAL-1"]), "blank")
         self.assertEqual(checks["BARE-3"]["results"][0]["state"], "blank")
 
+    def test_escaped_pipe_in_a_cell_and_the_word_result_in_step_text(self):
+        # KickCD SREV-1 (an escaped \| inside a step cell) and PrettyChat PANEL-32 (step text saying
+        # "in the Result:"), 2026-12-25: neither may read as a blank Result.
+        text = """| Id | Steps | Expected | Result |
+|---|---|---|---|
+| ESC-1 | The strip reads **A \\| B \\| C**. | It does. | owner reported pass (2026-12-25) |
+- **WORD-1. Timings.** Note the figures. Write them in the Result: the first under 50 ms.
+  Result: owner reported pass (2026-12-25)
+- **INLINE-1. A bullet whose Result sits at its end.** Do it. Result: pass 2026-12-25
+"""
+        checks = prerelease.parse_smoke(text)
+        self.assertEqual([(r["value"], r["state"]) for r in checks["ESC-1"]["results"]],
+                         [("owner reported pass (2026-12-25)", "cleared")])
+        self.assertEqual([r["state"] for r in checks["WORD-1"]["results"]], ["cleared"])
+        self.assertEqual([r["state"] for r in checks["INLINE-1"]["results"]], ["cleared"])
+
     def test_id_forms(self):
         text = """| ID | Check | Result |
 |---|---|---|
