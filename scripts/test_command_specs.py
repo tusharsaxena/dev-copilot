@@ -661,6 +661,30 @@ class PreReleaseCheckSpec(unittest.TestCase):
         self.assertIn("- **Don't bump past a pre-release blocker.**", overlay)
         self.assertIn("Run from `bump-version`, B4 is `owed —", read(self.SPEC))
 
+    def test_b14_is_owed_until_after_the_bump(self):
+        # Owner ruling of 2026-12-26 (standard v2.142.0): the CurseForge description is a copy of the
+        # merged README and the bump adds its Version History row, so B14 is `after bump`: owed (never
+        # blocking) before the bump is merged and pushed, cleared by the CurseForge apply, then re-checked.
+        text = read(self.SPEC)
+        b14 = text[text.index("- **releasing-§2.B14"):text.index("- **releasing-§2.B15")]
+        self.assertIn("Evaluated `after bump`", b14)
+        self.assertIn("`owed — after the bump\n  (/dev-copilot:wow-update-curseforge-project apply)`", b14)
+        self.assertIn("never blocks the bump", b14)
+        self.assertIn("Before it, B4's bump half, B12, B14 and B15 are `owed`.", text)
+        self.assertIn("before the bump the verdict is *ready* with B4's battery, B12, B14 and B15\nowed.", text)
+        self.assertIn("B14 is `after bump`", text[text.index("## Keep it apart"):text.index("## Before anything")])
+        self.assertIn("**After the bump is merged and pushed:** B14", text)
+        overlay = read("profiles/wow/bump-version.md")
+        self.assertIn("**`releasing-§2.B14` (the CurseForge page matches the repo):** `owed — after the bump\n"
+                      "  (wow-update-curseforge-project apply)`", overlay)
+        order = ["bump-and-record commit", "merge the bump", "`/dev-copilot:wow-update-curseforge-project apply`",
+                 "re-run `/dev-copilot:wow-pre-release-check commit`", "tag only on the owner's ask (step 8)"]
+        report = overlay[overlay.index("**Next steps, in an addon"):]
+        positions = [report.index(step) for step in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("is the step that\nclears `releasing-§2.B14`",
+                      read("commands/wow-update-curseforge-project.md"))
+
 
 class ReadmeSpec(unittest.TestCase):
     """wow-readme (RU-02, the owner's ruling of 2026-12-25): the one home for the Ka0s addon README rules.

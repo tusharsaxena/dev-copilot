@@ -9,7 +9,11 @@ categories, license, source, relations and the rest, for one addon, several, or 
 
 **The repo's default branch, as merged, is the source of truth.** Every repo value is read with
 `git show <default branch>:<path>`, never from the working tree or a feature branch. Run this as the
-last step of release prep, after everything else is merged. Design:
+last step of release prep, after everything else is merged. In a release, its `apply` is the step that
+clears `releasing-§2.B14`: it runs after `/dev-copilot:bump-version`, once the bump commit is merged to
+the default branch and pushed, so the description it writes is the release README with the bump's
+Version History row (`releasing-§4`, owner ruling of 2026-12-26). The pre-release check reports B14
+`owed` until then, and is re-run after this command to clear it. Design:
 `docs/superpowers/specs/2026-12-10-update-curseforge-project-design.md` in this plugin.
 
 No author API exists for these fields (the Core API key is read-only and the packager's upload token
