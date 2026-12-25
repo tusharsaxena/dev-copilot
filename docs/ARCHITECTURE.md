@@ -126,8 +126,8 @@ which are **addressed by name or path** and therefore breaking to rename.
   and every releasing-§2 id, with `bump-version`'s WoW overlay running it as Step 0b, and `wow-readme`'s
   argument hint, roster read, standard fetch and every README rule named, its Usage counter run over
   fixture READMEs (the configuration line on its own row and out of the last sub-section's count, CRLF)
-  and its placeholder grep, `sync-docs`' overlay running it and carrying no README rule, B13 inheriting
-  it and the one-part README editors pointing at it.
+  and its placeholder grep, `sync-docs`' overlay running it and carrying no README rule, the pre-release
+  check running it as B16 (B13 left to doc drift outside the README) and the one-part README editors pointing at it.
 - `commands/*.md` — **33** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
   of the same name:
   - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
