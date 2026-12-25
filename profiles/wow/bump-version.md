@@ -366,8 +366,8 @@ report and its *The record* for the repo at the cwd only (no other scope applies
 `interface=<retail>` as its argument when this run was given one, and never `commit`. Its rules hold
 unchanged: it is read-only apart from the day's `docs/pre-release-checklist/<YYYY-MM-DD>/` record, it
 files no GitHub issue, the checklist is the fetched `releasing-§2`, every `pass` carries evidence, and a blocker
-that is `not evaluated` blocks. Three ids are owed to later steps of this command rather than
-evaluated now, and the report says which step owns each:
+that is `not evaluated` blocks. Three ids are owed to later steps of this command, and one to a step
+after it, rather than evaluated now; the report says which step owns each, and none of them blocks the bump:
 
 - **`releasing-§2.B4` (the four-suite battery):** `owed — Step 2`. Do **not** run the addon's commit
   gate here. Step 2's battery runs the same `luacheck` and the same headless suite, under each client
@@ -377,6 +377,11 @@ evaluated now, and the report says which step owns each:
   any bump.
 - **`releasing-§2.B15` (the test and sim re-look):** `owed — Step 1b`, which asks it and records the
   answer in the release bundle's `ANALYSIS.md`.
+- **`releasing-§2.B14` (the CurseForge page matches the repo):** `owed — after the bump
+  (wow-update-curseforge-project apply)`. The description is a copy of the merged README and Step 4
+  adds its Version History row, so B14 can only pass once the bump commit is on the default branch and
+  pushed and `/dev-copilot:wow-update-curseforge-project apply` has synced it (`releasing-§4`, owner
+  ruling of 2026-12-26). An addon not published on CurseForge keeps the check's `n/a`.
 
 **Reuse a report from this conversation** only when all of these hold: `/dev-copilot:wow-pre-release-check`
 ran earlier in this conversation against this addon, `git rev-parse HEAD` is the commit that report
@@ -615,8 +620,8 @@ Print:
 - **Which repo kind this run treated the repo as** — addon (root `.toc` found, named) or Ka0s-owned library — and, therefore, where this release's history was written: the README's `## Version History` for an addon, `CHANGELOG.md` for a library. One line. It is the premise every history edit above rests on, and getting it wrong is silent.
 - **When a root (or `docs/`) `CHANGELOG.md` was found in an addon repo**: state that it was left **untouched**, that it is a `documentation-§1` violation — an addon root ships `README.md`, the `CLAUDE.md` stub, `DEPENDENCIES.md` and `LICENSE`, and the history lives in the README's `## Version History` — and that the fix is to fold anything user-facing into `## Version History` and delete the file. Say it once, plainly, with the path. This command deliberately no longer maintains that file: filling it every release is what let one addon carry a second history for years without anything reading as broken.
 - That the de-AI pass ran over the README text this command authored (see `update`)
-- **In an addon:** commit the version edits, the release bundle `docs/automated-tests/<run>/` and its `RESULTS.md` row, and the pre-release record `docs/pre-release-checklist/<YYYY-MM-DD>/` of the run that cleared the bump, as **one** bump-and-record commit, then re-run `/dev-copilot:wow-pre-release-check commit` so the bump half of B4, and B12 and B15, evaluate and the day's record is rewritten and committed with them (releasing-§4 step 4, releasing-§2 *The record*)
-- Reminder, tag only on the owner's ask: in an addon, `<X.Y.Z>-release` on the bump commit, or on the `--no-ff` merge that brings it onto the default branch (releasing-§4 step 5); in a library, `vX.Y.Z` per its own `docs/releasing.md` (releasing-§7). The packager picks the version up from the tag
+- **Next steps, in an addon, in `releasing-§4`'s order:** (1) commit the version edits, the release bundle `docs/automated-tests/<run>/` and its `RESULTS.md` row, and the pre-release record `docs/pre-release-checklist/<YYYY-MM-DD>/` of the run that cleared the bump, as **one** bump-and-record commit (releasing-§4 step 4, releasing-§2 *The record*); (2) on the owner's ask, merge the bump (`--no-ff` from a feature branch) and push the default branch, without a tag (step 5); (3) run `/dev-copilot:wow-update-curseforge-project apply` for the addon, so the description is the merged README with this release's Version History row, which clears B14 (step 6); (4) re-run `/dev-copilot:wow-pre-release-check commit` so the bump half of B4, B12, B14 and B15 evaluate and the day's record is rewritten and committed (step 7); (5) tag only on the owner's ask (step 8)
+- Reminder, tag only on the owner's ask: in an addon, `<X.Y.Z>-release` on the default branch's head once the re-run check is clean (the bump commit, its `--no-ff` merge or the record commit that follows; releasing-§4 step 8); in a library, `vX.Y.Z` per its own `docs/releasing.md` (releasing-§7). The packager picks the version up from the tag
 
 ## no-commit — replaces
 

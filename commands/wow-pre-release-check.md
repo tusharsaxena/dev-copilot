@@ -43,7 +43,7 @@ Any other word: say which one and stop.
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
 | `/dev-copilot:sync-docs` | **Doc drift outside the README.** B13 runs its analysis in report-only form, its README step left to B16; any change it would make blocks until the owner runs the real command and commits. |
 | `/dev-copilot:wow-readme` | **The README.** B16 runs its `check` (Steps 0 to 2, read-only); the fix is its `apply` (or `sync-docs`, which runs it). |
-| `/dev-copilot:wow-update-curseforge-project` | **The CurseForge page.** B14 runs its `check`, which writes nothing to CurseForge; the fix is its `apply`. |
+| `/dev-copilot:wow-update-curseforge-project` | **The CurseForge page.** B14 is `after bump`: before the bump commit is on the default branch and pushed it is `owed`, because the description is a copy of the merged README and the bump adds its Version History row. Once it is, B14 runs its `check`, which writes nothing to CurseForge; its `apply` is the release step that clears B14 (releasing-§4, after the merge and push). |
 | `/dev-copilot:wow-screenshot-showcase` | **The gallery.** W3 names it when the screenshots are older than the look. |
 | `/dev-copilot:wow-curseforge-releases` | **After the tag** (releasing-§5): confirming CurseForge built the file. Out of this command's reach, because it runs before the tag. |
 | `/dev-copilot:wow-settings-coverage`, `/dev-copilot:wow-settings-review`, `/dev-copilot:wow-test-sim-mode-data` | **The work whose smoke rows this check counts.** Each adds rows with blank Results; B8 blocks on them until they are passed or ruled. |
@@ -167,9 +167,12 @@ it printed, or the `file:line` read. The states are releasing-§2's: `pass`, `bl
 reported as blocking.**
 
 **Which side of the bump.** The bump has run when the helper's `version.toc` differs from `version.at_tag`
-(with no tag, when the owner says it has). Before it, B4's bump half, B12 and B15 are `owed`. After it,
+(with no tag, when the owner says it has). Before it, B4's bump half, B12, B14 and B15 are `owed`. After it,
 they evaluate: B12 checks `version.toc` against `version.readme_top` (and every other place below), and
-B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle committed after the tag.
+B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle committed after the tag. B14
+has a later moment still: it stays `owed` until the bump commit is on the default branch and pushed
+(`branch.current` is `branch.default`, the bump is in it, `branch.ahead` and `branch.behind` are `0`),
+and only then runs its check.
 
 ### The blockers
 
@@ -251,13 +254,17 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
   The overlay's README step (`/dev-copilot:wow-readme`) is not part of B13; B16 runs it, so a README
   finding is named there and never counted twice.
   Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit.
-- **releasing-§2.B14 — the CurseForge page matches the repo.** `n/a` when the addon is not published on
+- **releasing-§2.B14 — the CurseForge page matches the repo.** Evaluated `after bump` (owner ruling of
+  2026-12-26): the description is a copy of the merged README and the bump adds its Version History row,
+  so before the bump commit is on the default branch and pushed the row is `owed — after the bump
+  (/dev-copilot:wow-update-curseforge-project apply)`, even when the page matches today's README, and an
+  `owed` B14 never blocks the bump. Its `n/a` case still applies at any moment. `n/a` when the addon is not published on
   CurseForge: `curseforge.published` is `false`, because no TOC carries the `## X-Curse-Project-ID:` field
   (toc-file-§1: published means the project exists, and the field goes in when it is created). Cite the TOC
   and its `# X-Curse-Project-ID:` comment (Ka0s Skin Tester's says "never published on CurseForge"); a TOC
   with no field and no comment is still `n/a`. Otherwise `docs/curseforge.json` must exist at HEAD
   (when it is missing, `block`; do not seed it, because seeding writes into the tree). Then run the `check`
-  of `/dev-copilot:wow-update-curseforge-project` for the addon, reading its spec from `<root>/commands/`:
+  of `/dev-copilot:wow-update-curseforge-project` for the addon (once the bump is merged and pushed), reading its spec from `<root>/commands/`:
   it reads the live project through the browser and writes nothing to CurseForge. Any difference in the
   description or the settings: `block`, with the fix: that command's `apply`. No browser, or the owner not
   logged in: `not evaluated`, which blocks.
@@ -319,7 +326,12 @@ Next: <the first step of releasing-§4 still open, with the command that clears 
 Keep each Evidence cell to the command and what it printed, or the `file:line` read, cut to what proves
 the state; put long lists (smoke ids, files, commits) in a short block under the table instead. The verdict
 is *ready* only when every blocker is `pass`, `n/a` or `owed`; a `bump` or `after bump` row is `owed`, not a
-blocker, until its moment. End each report with `Record: docs/pre-release-checklist/<YYYY-MM-DD>/` and
+blocker, until its moment, so before the bump the verdict is *ready* with B4's battery, B12, B14 and B15
+owed. The *Next* line follows releasing-§4's order: this check (B14 owed), `/dev-copilot:bump-version`,
+the merge and push of the bump to the default branch on the owner's ask,
+`/dev-copilot:wow-update-curseforge-project apply` (clears B14), a re-run of this check, then the tag on
+the owner's ask. After the bump but before the push, *Next* names the merge and push; after the push with
+B14 still open, it names the CurseForge `apply`. End each report with `Record: docs/pre-release-checklist/<YYYY-MM-DD>/` and
 whether it is committed. Then stop: the next step is the owner's.
 
 ## The record
@@ -331,7 +343,7 @@ named for today's local date (`date +%F`), with the Write tool. One folder per a
 |---|---|
 | `00_SUMMARY.md` | `# <Addon>: pre-release check, <YYYY-MM-DD>`, then the standard version, HEAD (short sha) and its branch, the last tag with its date and the commits since, `Verdict:`, `Proposed version:` (with "the owner confirms it"), `Next:` (the first open step of releasing-§4 and its command), and a count line: blockers passed / blocking / owed / n/a / not evaluated, warnings raised. |
 | `01_CHECKLIST.md` | The report's table, every id in the fetched order with its state and evidence, and under it the long lists (smoke ids with `file:line` and `why`, hot-path files and handlers, commits). Ids and a few words naming each check; never the standard's text. |
-| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** the version to confirm, each warning (W1 to W4) to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (a re-vendor, `/dev-copilot:sync-docs`, each B16 README finding with its `file:line` and `/dev-copilot:wow-readme apply`, the CurseForge `apply`, `/dev-copilot:wow-screenshot-showcase`). **The bump:** the `owed` rows (B4's bump half, B12, B15) and the command, `/dev-copilot:bump-version <X.Y.Z>`. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
+| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** the version to confirm, each warning (W1 to W4) to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (a re-vendor, `/dev-copilot:sync-docs`, each B16 README finding with its `file:line` and `/dev-copilot:wow-readme apply`, `/dev-copilot:wow-screenshot-showcase`). **The bump:** the `owed` rows (B4's bump half, B12, B15) and the command, `/dev-copilot:bump-version <X.Y.Z>`. **After the bump is merged and pushed:** B14, owed with its command, `/dev-copilot:wow-update-curseforge-project apply`, run once the bump commit is on the default branch and pushed (releasing-§4), then a re-run of this check. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
 | `03_VERSION.md` | The releasing-§3 proposal: the base version, the level and the version, each commit from `proposal` with its level and reason, each `proposal.flags` entry and what the diff showed, and any level raised or lowered from the commit words, naming the commit. With no tag: "The first version is the owner's." When W4 holds, say a release would ship the same package under a new number. |
 | `facts.json` | The helper's JSON for this addon, copied verbatim from the scratchpad file. |
 

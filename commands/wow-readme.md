@@ -285,7 +285,12 @@ Then the checks, each a finding when it fails:
 - **README-side slash parity** (slash-commands-§4): every slash verb the README names is a row of
   `NS.COMMANDS` (or the addon's dispatcher table) or a word its handler takes, with the addon's real slash;
   every player-facing `NS.COMMANDS` row is named somewhere in the README. Flag both directions, each with
-  the code's `file:line`. `/<slash> diagnostics` in Reporting a bug is the real slash.
+  the code's `file:line`. `/<slash> diagnostics` in Reporting a bug is the real slash. **Not parity
+  findings** (owner rulings of 2026-12-26): the settings CLI (`list`, `get`, `set`, `reset`, `resetall`),
+  `perf`, `version` and a support verb that reports the client's API for the author (`probe`), all left
+  to `/<slash> help`. `config` is named, in the configuration line beside the bare slash
+  (`` `/<slash>` (or `/<slash> config`) ``); `profile`, `preset` and the window and addon on/off verbs
+  are player-facing and named in their feature's sub-section.
 - **Links resolve**: every relative link and image path names a file git tracks
   (`git ls-files --error-unmatch <path>`), and every `#anchor` matches a heading of this README by GitHub's
   slug rule. Absolute URLs are not fetched; a `github.com/<owner>/<repo>` link to a repo other than the

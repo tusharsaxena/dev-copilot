@@ -127,7 +127,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   argument hint, roster read, standard fetch and every README rule named, its Usage counter run over
   fixture READMEs (the configuration line on its own row and out of the last sub-section's count, CRLF)
   and its placeholder grep, `sync-docs`' overlay running it and carrying no README rule, the pre-release
-  check running it as B16 (B13 left to doc drift outside the README) and the one-part README editors pointing at it.
+  check running it as B16 (B13 left to doc drift outside the README) and the one-part README editors pointing at it, and `releasing-§2.B14` owed until the bump is merged and pushed (`after bump`, standard v2.142.0), with `bump-version`'s next steps in the release order (bump, merge and push, CurseForge `apply`, re-run the check, tag).
 - `commands/*.md` — **33** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
   of the same name:
   - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
