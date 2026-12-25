@@ -1,7 +1,7 @@
 ---
-description: Check whether a Ka0s addon is ready to release, against the fetched standard's releasing checklist (releasing-§2, read at runtime, never copied). Read-only. For each addon it answers every blocker and warning id with pass, block, warn, owed, n/a or not evaluated, each with its evidence: a clean current default branch, the vendored LibKa0s at the newest tag, the standard reference and quirks catalogs current, the commit gate green, Interface numbers current, each client loaded clean, no blank smoke rows since the last release tag, no open critical or high bug, an upgrade test for a changed SavedVariables schema, a fresh in-game perf capture when hot paths changed, no doc drift, the CurseForge page matching the repo; then older smoke debt, lesser bugs, stale screenshots and a release with nothing for players as warnings. Ends with the verdict and a proposed version from the commits since the last tag (releasing-§3). A tested helper (scripts/prerelease.py) computes the mechanical facts as JSON. Scope is the repo at the cwd, named addons, or all. Prints its report and writes nothing; bump-version runs it as its first gate.
-argument-hint: [all | <Addon>...] [interface=<retail>]
-allowed-tools: [Bash, Read, Glob, Grep, WebFetch, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_tabs]
+description: Check whether a Ka0s addon is ready to release, against the fetched standard's releasing checklist (releasing-§2, read at runtime, never copied). Read-only apart from its record. For each addon it answers every blocker and warning id with pass, block, warn, owed, n/a or not evaluated, each with its evidence: a clean current default branch, the vendored LibKa0s at the newest tag, the standard reference and quirks catalogs current, the commit gate green, Interface numbers current, each client loaded clean, no blank smoke rows since the last release tag, no open critical or high bug, an upgrade test for a changed SavedVariables schema, a fresh in-game perf capture when hot paths changed, no doc drift, the CurseForge page matching the repo; then older smoke debt, lesser bugs, stale screenshots and a release with nothing for players as warnings. Ends with the verdict and a proposed version from the commits since the last tag (releasing-§3). A tested helper (scripts/prerelease.py) computes the mechanical facts as JSON. Scope is the repo at the cwd, named addons, or all. Prints its report and records it, with everything still owed, in a dated bundle in the addon, docs/pre-release-checklist/<YYYY-MM-DD>/ (00_SUMMARY, 01_CHECKLIST, 02_OWED, 03_VERSION, facts.json); never files a GitHub issue, and commits only with commit. bump-version runs it as its first gate.
+argument-hint: [all | <Addon>...] [interface=<retail>] [commit]
+allowed-tools: [Bash, Read, Write, Glob, Grep, WebFetch, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_tabs]
 ---
 
 Say whether the addon at the cwd can be released today, and what stands in the way if it cannot. The
@@ -9,12 +9,17 @@ checklist is the standard's, read fresh on every run: releasing-§2 lists each *
 one unmet gets no version bump and no tag) and each **warning** (reported; the owner decides). This command
 answers every id on that list with its evidence, then proposes the next version (releasing-§3).
 
-**Read-only, always** (releasing-§2, *The report*; owner ruling 9 of 2026-12-24). It writes nothing into the
-addon's tree, changes nothing on GitHub or CurseForge, and never bumps, commits, tags or pushes. The report
-is printed, not saved: the check is re-run until it is clean (releasing-§4), so a saved report would be
-stale at the next commit, and a file it wrote would itself dirty the tree that releasing-§2.B1 requires
-clean. The only things it may change are git's remote-tracking refs (`git fetch`, for B1) and files in the
-session scratchpad.
+**Read-only apart from its record** (releasing-§2, *The report* and *The record*; owner ruling 9 of
+2026-12-24, amended by the owner's ruling of 2026-12-25). The one thing it writes into an addon's tree is
+that addon's record, the dated bundle `docs/pre-release-checklist/<YYYY-MM-DD>/` (see *The record*, below).
+It changes nothing on GitHub or CurseForge, and never bumps, stashes, tags or pushes, nor commits unless
+passed `commit`. **It never files a GitHub issue**: not for a blocker, not for an item the owner owes, not
+for anything deferred to later, even when the invocation asks for one. What is owed goes in the record's
+`02_OWED.md` and nowhere else; when an invocation asks for issues, say that the record holds them instead.
+(The 2026-12-24 run filed one "Owed before the next release" issue per addon; the owner closed all
+twenty-one and ruled that the record replaces them.) Besides the record it may change only git's
+remote-tracking refs (`git fetch`, for B1) and files in the session scratchpad. The record is not dirt:
+releasing-§2.B1 reads the tree without it.
 
 `$ARGUMENTS` (free text, every part optional, in any order; matching ignores case):
 - **Scope.** Nothing means the repo at the cwd. **Addon folder names** (as the roster writes them, e.g.
@@ -24,6 +29,8 @@ session scratchpad.
   confirmed it, after a run whose releasing-§2.B5 was `not evaluated` named the number to confirm. It is
   then B5's evidence for the Retail slot, for every target of this run, and the report says it came from the
   owner. A value that is not a 6-digit number is refused by name.
+- **`commit`**: after writing each addon's record, commit that record alone (*The record*, below). Without
+  it the record is left uncommitted and listed.
 
 Any other word: say which one and stop.
 
@@ -63,7 +70,8 @@ sed -n '/^## In-scope addons/,/^## Ka0s-owned/p' "$roster" |
 A named folder that is not in the roster is refused by name; the rest still run. Run the profile check
 above against each target, and skip a target that is not an addon checkout. **More than one target:** check
 each in roster order and print one report per addon, each under its own heading, then a one-line-per-addon
-summary table (addon, verdict, blockers left, proposed version).
+summary table (addon, verdict, blockers left, proposed version, record path). Each addon gets its own record
+in its own repo.
 
 ## Step 0 — Fetch the standard
 
@@ -131,7 +139,7 @@ JSON with these keys; read the file and take each fact from it rather than recom
 
 | Key | What it holds | Feeds |
 |---|---|---|
-| `branch` | current and default branch, `dirty` (porcelain lines), `ahead`/`behind` against the upstream | B1 |
+| `branch` | current and default branch, `dirty` (porcelain lines, without the record folder), `record` (porcelain lines under `docs/pre-release-checklist/`, listed apart and never dirt), `ahead`/`behind` against the upstream | B1 |
 | `tag` | the newest `<X.Y.Z>-release` tag by version order, its commit and date; `null` when there is none | every `<tag>` term |
 | `libka0s` | the provenance line's version and `file:line`, the newest tag at the remote, `current` | B2 |
 | `standard` | the three places present, each quirks file (present, expected for the roster's Clients, its stamp), the current standard version, `stamps_current` | B3, B6 |
@@ -165,7 +173,9 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
 ### The blockers
 
 - **releasing-§2.B1 — clean, current default branch.** `branch.current` equals `branch.default`,
-  `branch.dirty` is empty and `branch.behind` is `0`. Name each dirty path; never stash or clean it.
+  `branch.dirty` is empty and `branch.behind` is `0`. Name each dirty path; never stash or clean it. An
+  uncommitted record from an earlier run (`branch.record`) is not dirt and does not block: this run
+  rewrites it if it is today's.
 - **releasing-§2.B2 — vendored LibKa0s is the newest tag.** `libka0s.current` is `true`. The byte-identity
   half is proved by B4's commit gate. *Fix:* `/dev-copilot:wow-revendor-libka0s`.
 - **releasing-§2.B3 — the standard reference is current.** All three `standard.places` are `true` and
@@ -287,7 +297,7 @@ Last release: <tag> (<date>), <n> commits since. HEAD <short sha> on <branch>.
 
 | Id | Check | State | Evidence |
 |---|---|---|---|
-| releasing-§2.B1 | Clean, current default branch | pass | `git status --porcelain` empty; 0 behind origin/master |
+| releasing-§2.B1 | Clean, current default branch | pass | `git status --porcelain` empty (record left out); 0 behind origin/master |
 | ... every blocker, then every warning, in the fetched order ... |
 
 Verdict: ready | blocked by B<n>, B<n>, ...
@@ -298,12 +308,47 @@ Next: <the first step of releasing-§4 still open, with the command that clears 
 Keep each Evidence cell to the command and what it printed, or the `file:line` read, cut to what proves
 the state; put long lists (smoke ids, files, commits) in a short block under the table instead. The verdict
 is *ready* only when every blocker is `pass`, `n/a` or `owed`; a `bump` or `after bump` row is `owed`, not a
-blocker, until its moment. Then stop: the next step is the owner's.
+blocker, until its moment. End each report with `Record: docs/pre-release-checklist/<YYYY-MM-DD>/` and
+whether it is committed. Then stop: the next step is the owner's.
+
+## The record
+
+After the report is settled, write it to the addon's own repo, `<addon>/docs/pre-release-checklist/<YYYY-MM-DD>/`,
+named for today's local date (`date +%F`), with the Write tool. One folder per addon per day:
+
+| File | What it holds |
+|---|---|
+| `00_SUMMARY.md` | `# <Addon>: pre-release check, <YYYY-MM-DD>`, then the standard version, HEAD (short sha) and its branch, the last tag with its date and the commits since, `Verdict:`, `Proposed version:` (with "the owner confirms it"), `Next:` (the first open step of releasing-§4 and its command), and a count line: blockers passed / blocking / owed / n/a / not evaluated, warnings raised. |
+| `01_CHECKLIST.md` | The report's table, every id in the fetched order with its state and evidence, and under it the long lists (smoke ids with `file:line` and `why`, hot-path files and handlers, commits). Ids and a few words naming each check; never the standard's text. |
+| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** the version to confirm, each warning (W1 to W4) to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (a re-vendor, `/dev-copilot:sync-docs`, the CurseForge `apply`, `/dev-copilot:wow-screenshot-showcase`). **The bump:** the `owed` rows (B4's bump half, B12, B15) and the command, `/dev-copilot:bump-version <X.Y.Z>`. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
+| `03_VERSION.md` | The releasing-§3 proposal: the base version, the level and the version, each commit from `proposal` with its level and reason, each `proposal.flags` entry and what the diff showed, and any level raised or lowered from the commit words, naming the commit. With no tag: "The first version is the owner's." When W4 holds, say a release would ship the same package under a new number. |
+| `facts.json` | The helper's JSON for this addon, copied verbatim from the scratchpad file. |
+
+- **A same-day re-run rewrites the day's folder whole**, committed or not: write all five files again, so
+  nothing from the earlier run survives beside the new one. The record is of the tree as it stands now.
+- **A later day writes a new folder** and never touches an older one. A folder is frozen once a release tag
+  sits on a commit that carries it (`git tag --contains $(git log -1 --format=%H -- <folder>)` lists a
+  `*-release` tag): never rewrite a frozen folder; if today's would be one (a re-run on the day of a
+  release, after the tag), write `<YYYY-MM-DD>-2/` instead.
+- **Files the record writes are LF**, as the plugin writes them; in a CRLF addon working copy, after a
+  commit, `rm` each file and `git checkout -- <file>` so the working copy matches the attributes
+  (the addon's eol test reads the working tree).
+- **`commit`:** stage the record's files by name (`git add docs/pre-release-checklist/<date>/<file>`, all
+  five) and commit them alone, on the current branch, subject `Record pre-release check <YYYY-MM-DD>`, with
+  the session's attribution trailers. Never stage anything else, never push. Without `commit`, list the
+  five paths as uncommitted. `/dev-copilot:bump-version` carries the record of the run that cleared the
+  release in its bump commit (releasing-§4, step 4).
+- The record is dev-only: `docs/` is in every addon's `.pkgmeta` ignore list, and documentation-§3's
+  *Documentation map* names the store once as a directory, never bundle by bundle.
 
 ## Rules
 
-- **Read-only.** No write into any addon's tree, no commit, no stash, no tag, no push, no GitHub or
-  CurseForge write, no version bump. The only writes are the scratchpad files and `git fetch`'s refs.
+- **Read-only apart from the record.** The only write into an addon's tree is its
+  `docs/pre-release-checklist/<YYYY-MM-DD>/` record; no other file, no stash, no tag, no push, no
+  CurseForge write, no version bump, and no commit except the record's own with `commit`. The other writes
+  are the scratchpad files and `git fetch`'s refs.
+- **No GitHub issues, ever.** Findings, owed items and deferrals go in the record's `02_OWED.md`. Reading
+  issues (B9, W2) is fine; creating, editing or closing one is not this command's job.
 - **Evidence or it did not pass.** Every `pass` cites the command and its output, or the `file:line` read.
   A check you could not run is `not evaluated`, and for a blocker that blocks.
 - **The standard's list, the standard's words.** The checklist comes from the fetched releasing-§2 each

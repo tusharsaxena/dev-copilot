@@ -122,7 +122,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   fixture, its argument hint, its standard fetch, its bundle and register, and its neighbor tables, and
   `wow-settings-review`'s the same, with its two code-only steps, its one-file `findings.md` bundle,
   the deprecated `identify` alias and a check that it never asks for a screenshot or a capture,
-  and `wow-pre-release-check`'s argument hint, roster read, standard fetch, read-only rule, helper call
+  and `wow-pre-release-check`'s argument hint, roster read, standard fetch, read-only-apart-from-its-record rule (no GitHub issues), its dated `docs/pre-release-checklist/<YYYY-MM-DD>/` record, helper call
   and every releasing-§2 id, with `bump-version`'s WoW overlay running it as Step 0b.
 - `commands/*.md` — **32** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
   of the same name:
