@@ -154,6 +154,9 @@ included, with each relative link made absolute
 absolute URLs untouched. This section is the one procedure for it; the showcase's `upload` runs it as
 written, except that it does not ask in step 4 (the owner's standing approval, 2026-12-11).
 
+The README's shape is `/dev-copilot:wow-readme`'s, the one home for the README rules; this command
+publishes the README as merged and never edits it.
+
 1. Run `ka0s-showcase describe <path>`. Exit 4 means `README.md` or the TOC has uncommitted changes:
    print the `dirty` list and stop for this addon. Otherwise it prints `branch`, `repo` and
    `description`, the text to publish, already transformed. Never edit the text by hand.

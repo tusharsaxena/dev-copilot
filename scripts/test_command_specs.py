@@ -662,6 +662,141 @@ class PreReleaseCheckSpec(unittest.TestCase):
         self.assertIn("Run from `bump-version`, B4 is `owed —", read(self.SPEC))
 
 
+class ReadmeSpec(unittest.TestCase):
+    """wow-readme (RU-02, the owner's ruling of 2026-12-25): the one home for the Ka0s addon README rules.
+    Its argument hint, its `all` roster read, the living standard fetched by its entry point only, every
+    README rule named, the Usage counter (the configuration line on its own row, out of the last
+    sub-section's count), the placeholder grep, sync-docs running it and carrying no README rule itself,
+    the pre-release check running it as B16 (B13 left to doc drift outside the README), the one-part editors pointing at it, and its registration."""
+
+    SPEC = "commands/wow-readme.md"
+
+    def counter(self, readme):
+        block = sh_block_after(read(self.SPEC), "### Usage (item 5")
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8", newline="") as f:
+                f.write(readme)
+            out = subprocess.run(["sh", "-c", block], cwd=tmp, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return [" ".join(line.split()) for line in out.stdout.splitlines()]
+
+    def test_argument_hint(self):
+        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [commit]\n", read(self.SPEC))
+
+    def test_scope_roster(self):
+        block = sh_block_after(read(self.SPEC), "## Scope")
+        lines = block.splitlines()
+        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = os.path.join(tmp, "ADDONS.md")
+            with open(fixture, "w", encoding="utf-8") as f:
+                f.write(ROSTER_FIXTURE)
+            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
+        self.assertEqual(got, EXPECTED)
+
+    def test_fetches_the_living_standard(self):
+        text = read(self.SPEC)
+        self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
+                      "standards/STANDARDS.md", text)
+        self.assertIn("**following the Sections list**", text)
+        self.assertIn("**If the standard cannot be resolved, stop.**", text)
+        self.assertIn("**Cite, never copy.**", text)
+        self.assertNotIn("standards/standards/", text)
+
+    def test_every_readme_rule_is_named(self):
+        text = read(self.SPEC)
+        for rule in ("- **Section order**", "- **No logo image**", "- **H1**", "- **Badge row**",
+                     "- **Keep-in-sync**", "- **Description**", "### Usage (item 5, anti-pattern #148)",
+                     "- **Split**", "- **Budgets**", "- **No lead**", "- **First-run path first**",
+                     "- **Headings**", "- **Prose and short lists**", "- **The skin sentence**",
+                     "- **The configuration line**", "- **How it works**", "- **FAQ and Troubleshooting**",
+                     "- **Reporting a bug**", "- **Issues and feature requests**", "- **Version History**",
+                     "- **Credits**", "- **No bundled-library inventory**", "- **Screenshots**",
+                     "- **No numbered lists**", "- **No angle-bracket placeholders**",
+                     "- **README-side slash parity**", "- **Links resolve**", "- **The de-AI pass**",
+                     "### Restructuring a Usage into feature sub-sections", "### Usage outline"):
+            self.assertIn(rule, text)
+
+    def test_counter_rows(self):
+        readme = ("# X (Retail)\r\n\r\n## Usage\r\n\r\nA lead line.\r\n\r\n### Getting started\r\n\r\n"
+                  "one two three\r\n\r\nfour five\r\n\r\n### Looks\r\n\r\n| a | b |\r\n\r\nskin text six\r\n\r\n"
+                  "Everything else is under Settings, and help lists commands.\r\n\r\n## How it works\r\n\r\nz\r\n")
+        self.assertEqual(self.counter(readme), [
+            "3 (lead, before the first ###)", "5 Getting started", "8 Looks",
+            "9 (configuration line, README.md:19)", "25 total", "TABLE: 1 table line(s)"])
+
+    def test_counter_short_last_sub_section_is_not_the_configuration_line(self):
+        readme = ("## Usage\n\n### Start\n\nOpen it with /x and search.\n\nMore words here please.\n\n"
+                  "### Looks\n\nPick a skin in Settings any time.\n\n## How it works\n\nz\n")
+        self.assertEqual(self.counter(readme), [
+            "0 (lead, before the first ###)", "10 Start", "7 Looks", "- (configuration line: none found)",
+            "17 total"])
+        only = "## Usage\n\n### Start\n\nwords\n\n### Looks\n\nOpen Settings \u2192 AddOns to change it.\n"
+        self.assertIn("- (configuration line: none found)", self.counter(only))
+
+    def test_counter_skips_fenced_code(self):
+        readme = ("## Usage\n\n### Start\n\nwords\n\n```\n### not a heading\n| not | a table |\n\n"
+                  "## not the end\nSettings \u2192 AddOns help\n```\n\n## How\n")
+        self.assertEqual(self.counter(readme), [
+            "0 (lead, before the first ###)", "21 Start", "- (configuration line: none found)", "21 total"])
+        lead = "## Usage\n\nfirst words\n\nThe rest is under Settings \u2192 AddOns.\n\n## How\n"
+        self.assertEqual(self.counter(lead), [
+            "2 (lead, before the first ###)", "7 (configuration line, README.md:5)", "9 total"])
+
+    def test_counter_without_a_configuration_line(self):
+        long_tail = " ".join(["Settings"] + ["word"] * 70)
+        self.assertEqual(self.counter("## Usage\n\n### A\n\nx y\n\n%s\n" % long_tail), [
+            "0 (lead, before the first ###)", "73 A", "- (configuration line: none found)", "73 total"])
+        self.assertEqual(self.counter("# a\n"), ["NO USAGE: README.md has no ## Usage heading"])
+
+    def test_placeholder_grep(self):
+        text = read(self.SPEC)
+        block = sh_block_after(text, "- **No angle-bracket placeholders**")
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "README.md"), "w", encoding="utf-8") as f:
+                f.write("`/x set <setting> <value>` a<br>b <code>c</code> <https://a.b> <!-- n -->\n")
+            out = subprocess.run(["sh", "-c", block], cwd=tmp, capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.stdout.split(), ["1:<setting>", "1:<value>"])
+
+    def test_sync_docs_runs_it_and_carries_no_readme_rule(self):
+        overlay = read("profiles/wow/sync-docs.md")
+        self.assertIn("<root>/commands/wow-readme.md", overlay)
+        self.assertIn("**The README part of the sync runs `/dev-copilot:wow-readme`'s procedure**", overlay)
+        self.assertIn("with **no commit of its own**", overlay)
+        for gone in ("awk '", "Six exceptions", "Five exceptions", "**The README carries no numbered list**",
+                     "**`## Reporting a bug` is a MUST with fixed text**",
+                     "**The README MUST NOT carry a bundled-library inventory**",
+                     "**The standard badge is not a link**", "uniform paragraph and sentence length",
+                     "Every entry in the table should appear in the README"):
+            self.assertNotIn(gone, overlay)
+
+    def test_pre_release_check_runs_it_as_b16(self):
+        text = read("commands/wow-pre-release-check.md")
+        self.assertIn("- **releasing-§2.B16 — the README passes `/dev-copilot:wow-readme check`.**", text)
+        self.assertIn("`<root>/commands/wow-readme.md` and run its `check` mode for the addon, Steps 0 to 2, **read-only**", text)
+        self.assertIn("fix: `/dev-copilot:wow-readme apply`", text)
+        self.assertIn("each B16 README finding with its `file:line`", text)
+        self.assertIn("Blockers releasing-§2.B1 to B16", text)
+        self.assertIn("anti-pattern #148", text)
+        self.assertNotIn("an over-budget sub-section, a catch-all or task-phrase heading", text)
+        b13 = text[text.index("- **releasing-§2.B13"):text.index("- **releasing-§2.B14")]
+        self.assertIn("no doc drift outside the README", b13)
+        self.assertNotIn("wow-readme apply", b13)
+        self.assertIn("releasing-§2.B16 (the README passes this check)", read(self.SPEC))
+
+    def test_one_part_editors_point_at_it(self):
+        for path in ("profiles/wow/bump-version.md", "commands/wow-screenshot-showcase.md",
+                     "commands/wow-revendor-libka0s.md", "commands/wow-new-addon.md",
+                     "commands/wow-update-curseforge-project.md"):
+            self.assertIn("`/dev-copilot:wow-readme`", read(path), path)
+
+    def test_registered(self):
+        self.assertIn("| `/dev-copilot:wow-readme [", read("README.md"))
+        self.assertIn("`wow-readme`", read("docs/ARCHITECTURE.md"))
+        for manifest in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
+            self.assertIn("README rules", read(manifest))
+
+
 if __name__ == "__main__":
     if not shutil.which("sh"):
         sys.exit("sh not found")

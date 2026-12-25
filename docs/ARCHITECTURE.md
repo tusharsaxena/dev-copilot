@@ -33,9 +33,9 @@ command Reads at run time from the detector's `root`.
 **One plugin, two profiles.** Every command first runs `dev-copilot-profile` to classify the repo it is
 in. In a `generic` repo it follows its base spec and never reads WoW text; in a `wow` repo (a Ka0s
 addon, `LibKa0s`, `WowAddonStandards`, or a tooling repo such as this one, which opts in through its
-`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Sixteen of the seventeen
+`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Seventeen of the eighteen
 `wow-*` commands refuse in a generic repo; `wow-new-addon` never refuses, because the addon it
-scaffolds does not exist yet. Ten of the WoW commands and the WoW review fetch the living
+scaffolds does not exist yet. Eleven of the WoW commands and the WoW review fetch the living
 Ka0s WoW Addon Standard over HTTPS at run time, so the standard can change without a plugin release.
 
 ## Module Map
@@ -123,19 +123,24 @@ which are **addressed by name or path** and therefore breaking to rename.
   `wow-settings-review`'s the same, with its two code-only steps, its one-file `findings.md` bundle,
   the deprecated `identify` alias and a check that it never asks for a screenshot or a capture,
   and `wow-pre-release-check`'s argument hint, roster read, standard fetch, read-only-apart-from-its-record rule (no GitHub issues), its dated `docs/pre-release-checklist/<YYYY-MM-DD>/` record, helper call
-  and every releasing-§2 id, with `bump-version`'s WoW overlay running it as Step 0b.
-- `commands/*.md` — **32** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
+  and every releasing-§2 id, with `bump-version`'s WoW overlay running it as Step 0b, and `wow-readme`'s
+  argument hint, roster read, standard fetch and every README rule named, its Usage counter run over
+  fixture READMEs (the configuration line on its own row and out of the last sub-section's count, CRLF)
+  and its placeholder grep, `sync-docs`' overlay running it and carrying no README rule, the pre-release
+  check running it as B16 (B13 left to doc drift outside the README) and the one-part README editors pointing at it.
+- `commands/*.md` — **33** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
   of the same name:
   - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
     `execution-status`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
     `issue-fetch-all`, `issue-summary`, `validate-seeds`. Generic core; WoW behavior in an overlay.
-  - **17 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
-    `wow-perf-analysis`, `wow-settings-rework`, `wow-settings-coverage`, `wow-settings-review`, `wow-pre-release-check`, `wow-test-sim-mode-data`, `wow-revendor-libka0s`, `wow-revendor-standards`, `wow-harvest-standards`,
+  - **18 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
+    `wow-perf-analysis`, `wow-settings-rework`, `wow-settings-coverage`, `wow-settings-review`, `wow-pre-release-check`, `wow-test-sim-mode-data`, `wow-readme`, `wow-revendor-libka0s`, `wow-revendor-standards`, `wow-harvest-standards`,
     `wow-standards-audit`, `wow-curseforge-releases`, `wow-curseforge-comments`, `wow-screenshot-showcase`,
     `wow-update-curseforge-project`. Each opens with a guard step (a refusal, or for
     `wow-new-addon` a nesting check); no overlay.
   - Two are thin **wrappers that dispatch to a subagent**: `review` → `dev-copilot:review`,
-    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other thirty act directly.
+    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other thirty-one act directly. `wow-readme` is the one home for the addon README rules, and
+    `sync-docs`' WoW overlay runs its procedure for the README part instead of carrying them.
 - `agents/*.md` — **2** subagent specs: `review` (generic principal-level review → `reviews/<date>/`;
   in a WoW repo, via its overlay, the WoW review → `docs/reviews/<date>/` with `03_SMOKE_TESTS.md`;
   fetches the standard only to keep its own remediation compliant, and does **not** audit) and
@@ -244,7 +249,7 @@ a breaking change (a major version bump), not a refactor:
   verifies markers, sections and the Step 0 block, not that every WoW instruction survived; that walk
   is a human or agent reading `4914203^2:commands/<x>.md` section by section.
 - **The runtime-fetch commands need network and a reachable standard.** `wow-standards-audit`,
-  `wow-new-addon`, `wow-revendor-standards`, `wow-settings-rework`, `wow-settings-coverage`, `wow-settings-review`, `wow-pre-release-check` and `wow-test-sim-mode-data` hard-stop without it; `review` degrades and says so.
+  `wow-new-addon`, `wow-revendor-standards`, `wow-settings-rework`, `wow-settings-coverage`, `wow-settings-review`, `wow-pre-release-check`, `wow-test-sim-mode-data` and `wow-readme` hard-stop without it; `review` degrades and says so.
   The `issue-*` family stops without an authenticated `gh`.
 - **The CurseForge comments come from an undocumented endpoint.** It is the site's own call, not part
   of the Core API, so it can change without notice. The fetcher reports a shape change per addon and
@@ -271,7 +276,7 @@ tree of executable specs, or a single row for a frozen store.
 | `DEPENDENCIES.md` | The toolchain contract (`documentation-§7`, read per `documentation-§8`) |
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
-| `commands/*.md` (32 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `commands/*.md` (33 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (14 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
 | `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file. It includes the 2026-12-10 `screenshot-showcase` and `update-curseforge-project` designs, their plan, and the `2026-12-10-screenshot-showcase-mockup/` folder (`slides.html`, `skins.html`, `mkgif.py`), the approved mockup `scripts/showcase/slides.py` and `gif.py` port |
