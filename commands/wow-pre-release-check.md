@@ -1,5 +1,5 @@
 ---
-description: Check whether a Ka0s addon is ready to release, against the fetched standard's releasing checklist (releasing-§2, read at runtime, never copied). Read-only apart from its record. For each addon it answers every blocker and warning id with pass, block, warn, owed, n/a or not evaluated, each with its evidence: a clean current default branch, the vendored LibKa0s at the newest tag, the standard reference and quirks catalogs current, the commit gate green, Interface numbers current, each client loaded clean, no blank smoke rows since the last release tag, no open critical or high bug, an upgrade test for a changed SavedVariables schema, a fresh in-game perf capture when hot paths changed, no doc drift, the CurseForge page matching the repo; then older smoke debt, lesser bugs, stale screenshots and a release with nothing for players as warnings. Ends with the verdict and a proposed version from the commits since the last tag (releasing-§3). A tested helper (scripts/prerelease.py) computes the mechanical facts as JSON. Scope is the repo at the cwd, named addons, or all. Prints its report and records it, with everything still owed, in a dated bundle in the addon, docs/pre-release-checklist/<YYYY-MM-DD>/ (00_SUMMARY, 01_CHECKLIST, 02_OWED, 03_VERSION, facts.json); never files a GitHub issue, and commits only with commit. bump-version runs it as its first gate.
+description: Check whether a Ka0s addon is ready to release, against the fetched standard's releasing checklist (releasing-§2, read at runtime, never copied). Read-only apart from its record. For each addon it answers every blocker and warning id with pass, block, warn, owed, n/a or not evaluated, each with its evidence: a clean current default branch, the vendored LibKa0s at the newest tag, the standard reference and quirks catalogs current, the commit gate green, Interface numbers current, each client loaded clean, no blank smoke rows since the last release tag, no open critical or high bug, an upgrade test for a changed SavedVariables schema, a fresh in-game perf capture when hot paths changed, no doc drift outside the README, the CurseForge page matching the repo, the README passing the wow-readme check; then older smoke debt, lesser bugs, stale screenshots and a release with nothing for players as warnings. Ends with the verdict and a proposed version from the commits since the last tag (releasing-§3). A tested helper (scripts/prerelease.py) computes the mechanical facts as JSON. Scope is the repo at the cwd, named addons, or all. Prints its report and records it, with everything still owed, in a dated bundle in the addon, docs/pre-release-checklist/<YYYY-MM-DD>/ (00_SUMMARY, 01_CHECKLIST, 02_OWED, 03_VERSION, facts.json); never files a GitHub issue, and commits only with commit. bump-version runs it as its first gate.
 argument-hint: [all | <Addon>...] [interface=<retail>] [commit]
 allowed-tools: [Bash, Read, Write, Glob, Grep, WebFetch, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_tabs]
 ---
@@ -41,8 +41,8 @@ Any other word: say which one and stop.
 | `/dev-copilot:bump-version` | **The bump.** It runs this check first (its WoW Step 0b, passing on its `interface=<retail>` argument), refuses on any blocker, shows the warnings and takes the proposed version as its default, then runs the test and sim re-look (B15), the four-suite battery (both halves of releasing-§2.B4, so it skips B4's `check` half here) and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
 | `/dev-copilot:wow-revendor-libka0s`, `/dev-copilot:wow-revendor-standards` | **The re-vendors** that clear B2, B3 and B6 (releasing-§4, step 1). This command names the fix and never runs it. |
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
-| `/dev-copilot:sync-docs` | **Doc drift.** B13 runs its analysis in report-only form; any change it would make blocks until the owner runs the real command and commits. |
-| `/dev-copilot:wow-readme` | **The README's shape.** B13's README part is its `check`; the fix is its `apply` (or `sync-docs`, which runs it). |
+| `/dev-copilot:sync-docs` | **Doc drift outside the README.** B13 runs its analysis in report-only form, its README step left to B16; any change it would make blocks until the owner runs the real command and commits. |
+| `/dev-copilot:wow-readme` | **The README.** B16 runs its `check` (Steps 0 to 2, read-only); the fix is its `apply` (or `sync-docs`, which runs it). |
 | `/dev-copilot:wow-update-curseforge-project` | **The CurseForge page.** B14 runs its `check`, which writes nothing to CurseForge; the fix is its `apply`. |
 | `/dev-copilot:wow-screenshot-showcase` | **The gallery.** W3 names it when the screenshots are older than the look. |
 | `/dev-copilot:wow-curseforge-releases` | **After the tag** (releasing-§5): confirming CurseForge built the file. Out of this command's reach, because it runs before the tag. |
@@ -94,7 +94,7 @@ fetched, because numbering can move):
 - **releasing-§2:** the checklist, its terms (`<tag>`, the newest LibKa0s tag, the current standard version,
   the repo slug, *A smoke check, and new since `<tag>`* and *A `Result:` line's state*), the *Evaluated by*
   moments (`check`, `bump`, `after bump`), the report's six states and the rule that a blocker that is
-  `not evaluated` blocks. Blockers releasing-§2.B1 to B15, warnings releasing-§2.W1 to W4.
+  `not evaluated` blocks. Blockers releasing-§2.B1 to B16 (B16, the README check, from v2.141.0), warnings releasing-§2.W1 to W4.
 - **releasing-§3:** the version proposal. **releasing-§4:** the order of operations this report's *Next*
   line follows. **releasing-§1:** one addon, its own version, the `<X.Y.Z>-release` tag.
 - **The rules the evidence cites:** the release gate (automated-tests-§3), the payload byte-identity test
@@ -244,16 +244,13 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
 - **releasing-§2.B12 — the version is named everywhere.** `owed` before the bump. After it, the TOC
   `## Version:`, the README Version History's top row (`version.readme_top`, with its date) and any code
   constant or README badge carrying the version all name the new one.
-- **releasing-§2.B13 — no doc drift.** Read the plugin's own `sync-docs` spec and its WoW
+- **releasing-§2.B13 — no doc drift outside the README.** Read the plugin's own `sync-docs` spec and its WoW
   overlay (both under `<root>`, the overlay named after its command) and run their analysis over the addon **in report-only form**:
   every finding it would act on (a stale count, a slash table out of parity, a dead export, a broken
   comment citation, a doc that misdescribes the code) is listed with its `file:line` and nothing is edited.
-  The README part of that analysis is `/dev-copilot:wow-readme`'s check (`<root>/commands/wow-readme.md`,
-  `check` mode, Steps 0 to 2): every rule it runs, against the fetched documentation-§1, with the Usage
-  shapes that fail named in full by item 5 and anti-pattern #148, not by a list kept here. Each of its
-  findings is a B13 finding.
-  Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` (or, when every finding is the
-  README's, `/dev-copilot:wow-readme apply`) and commit.
+  The overlay's README step (`/dev-copilot:wow-readme`) is not part of B13; B16 runs it, so a README
+  finding is named there and never counted twice.
+  Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit.
 - **releasing-§2.B14 — the CurseForge page matches the repo.** `n/a` when the addon is not published on
   CurseForge: `curseforge.published` is `false`, because no TOC carries the `## X-Curse-Project-ID:` field
   (toc-file-§1: published means the project exists, and the field goes in when it is created). Cite the TOC
@@ -266,6 +263,14 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
   logged in: `not evaluated`, which blocks.
 - **releasing-§2.B15 — the test and sim data were re-looked at.** `owed` before the bump; after it, the
   release run's `docs/automated-tests/<run>/ANALYSIS.md` records the re-look.
+- **releasing-§2.B16 — the README passes `/dev-copilot:wow-readme check`.** Evaluated at `check`. Read
+  `<root>/commands/wow-readme.md` and run its `check` mode for the addon, Steps 0 to 2, **read-only**,
+  against the documentation-§1 of the standard this run already fetched (never a second fetch): every rule
+  it runs, with the Usage shapes that fail named in full by documentation-§1 item 5 and anti-pattern #148,
+  not by a list kept here. List each finding with its `file:line` (the counter's table rows included). No
+  finding: `pass`, naming the README's line count and the counter's rows. Any finding: `block`, with the
+  fix: `/dev-copilot:wow-readme apply` (or `/dev-copilot:sync-docs`, which runs it), then commit. A missing
+  README.md at HEAD is a finding. When the skill cannot run at all: `not evaluated`, which blocks.
 
 ### The warnings
 
@@ -326,7 +331,7 @@ named for today's local date (`date +%F`), with the Write tool. One folder per a
 |---|---|
 | `00_SUMMARY.md` | `# <Addon>: pre-release check, <YYYY-MM-DD>`, then the standard version, HEAD (short sha) and its branch, the last tag with its date and the commits since, `Verdict:`, `Proposed version:` (with "the owner confirms it"), `Next:` (the first open step of releasing-§4 and its command), and a count line: blockers passed / blocking / owed / n/a / not evaluated, warnings raised. |
 | `01_CHECKLIST.md` | The report's table, every id in the fetched order with its state and evidence, and under it the long lists (smoke ids with `file:line` and `why`, hot-path files and handlers, commits). Ids and a few words naming each check; never the standard's text. |
-| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** the version to confirm, each warning (W1 to W4) to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (a re-vendor, `/dev-copilot:sync-docs`, the CurseForge `apply`, `/dev-copilot:wow-screenshot-showcase`). **The bump:** the `owed` rows (B4's bump half, B12, B15) and the command, `/dev-copilot:bump-version <X.Y.Z>`. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
+| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** the version to confirm, each warning (W1 to W4) to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (a re-vendor, `/dev-copilot:sync-docs`, each B16 README finding with its `file:line` and `/dev-copilot:wow-readme apply`, the CurseForge `apply`, `/dev-copilot:wow-screenshot-showcase`). **The bump:** the `owed` rows (B4's bump half, B12, B15) and the command, `/dev-copilot:bump-version <X.Y.Z>`. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
 | `03_VERSION.md` | The releasing-§3 proposal: the base version, the level and the version, each commit from `proposal` with its level and reason, each `proposal.flags` entry and what the diff showed, and any level raised or lowered from the commit words, naming the commit. With no tag: "The first version is the owner's." When W4 holds, say a release would ship the same package under a new number. |
 | `facts.json` | The helper's JSON for this addon, copied verbatim from the scratchpad file. |
 

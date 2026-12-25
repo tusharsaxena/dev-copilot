@@ -667,7 +667,7 @@ class ReadmeSpec(unittest.TestCase):
     Its argument hint, its `all` roster read, the living standard fetched by its entry point only, every
     README rule named, the Usage counter (the configuration line on its own row, out of the last
     sub-section's count), the placeholder grep, sync-docs running it and carrying no README rule itself,
-    B13 inheriting it, the one-part editors pointing at it, and its registration."""
+    the pre-release check running it as B16 (B13 left to doc drift outside the README), the one-part editors pointing at it, and its registration."""
 
     SPEC = "commands/wow-readme.md"
 
@@ -723,7 +723,25 @@ class ReadmeSpec(unittest.TestCase):
                   "Everything else is under Settings, and help lists commands.\r\n\r\n## How it works\r\n\r\nz\r\n")
         self.assertEqual(self.counter(readme), [
             "3 (lead, before the first ###)", "5 Getting started", "8 Looks",
-            "9 (configuration line)", "25 total", "TABLE: 1 table line(s)"])
+            "9 (configuration line, README.md:19)", "25 total", "TABLE: 1 table line(s)"])
+
+    def test_counter_short_last_sub_section_is_not_the_configuration_line(self):
+        readme = ("## Usage\n\n### Start\n\nOpen it with /x and search.\n\nMore words here please.\n\n"
+                  "### Looks\n\nPick a skin in Settings any time.\n\n## How it works\n\nz\n")
+        self.assertEqual(self.counter(readme), [
+            "0 (lead, before the first ###)", "10 Start", "7 Looks", "- (configuration line: none found)",
+            "17 total"])
+        only = "## Usage\n\n### Start\n\nwords\n\n### Looks\n\nOpen Settings \u2192 AddOns to change it.\n"
+        self.assertIn("- (configuration line: none found)", self.counter(only))
+
+    def test_counter_skips_fenced_code(self):
+        readme = ("## Usage\n\n### Start\n\nwords\n\n```\n### not a heading\n| not | a table |\n\n"
+                  "## not the end\nSettings \u2192 AddOns help\n```\n\n## How\n")
+        self.assertEqual(self.counter(readme), [
+            "0 (lead, before the first ###)", "21 Start", "- (configuration line: none found)", "21 total"])
+        lead = "## Usage\n\nfirst words\n\nThe rest is under Settings \u2192 AddOns.\n\n## How\n"
+        self.assertEqual(self.counter(lead), [
+            "2 (lead, before the first ###)", "7 (configuration line, README.md:5)", "9 total"])
 
     def test_counter_without_a_configuration_line(self):
         long_tail = " ".join(["Settings"] + ["word"] * 70)
@@ -752,11 +770,19 @@ class ReadmeSpec(unittest.TestCase):
                      "Every entry in the table should appear in the README"):
             self.assertNotIn(gone, overlay)
 
-    def test_b13_inherits_it(self):
+    def test_pre_release_check_runs_it_as_b16(self):
         text = read("commands/wow-pre-release-check.md")
-        self.assertIn("`/dev-copilot:wow-readme`'s check (`<root>/commands/wow-readme.md`", text)
+        self.assertIn("- **releasing-§2.B16 — the README passes `/dev-copilot:wow-readme check`.**", text)
+        self.assertIn("`<root>/commands/wow-readme.md` and run its `check` mode for the addon, Steps 0 to 2, **read-only**", text)
+        self.assertIn("fix: `/dev-copilot:wow-readme apply`", text)
+        self.assertIn("each B16 README finding with its `file:line`", text)
+        self.assertIn("Blockers releasing-§2.B1 to B16", text)
         self.assertIn("anti-pattern #148", text)
         self.assertNotIn("an over-budget sub-section, a catch-all or task-phrase heading", text)
+        b13 = text[text.index("- **releasing-§2.B13"):text.index("- **releasing-§2.B14")]
+        self.assertIn("no doc drift outside the README", b13)
+        self.assertNotIn("wow-readme apply", b13)
+        self.assertIn("releasing-§2.B16 (the README passes this check)", read(self.SPEC))
 
     def test_one_part_editors_point_at_it(self):
         for path in ("profiles/wow/bump-version.md", "commands/wow-screenshot-showcase.md",

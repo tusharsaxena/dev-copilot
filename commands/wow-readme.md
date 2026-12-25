@@ -34,8 +34,11 @@ Any other word: say which one and stop.
 **Run from `sync-docs`.** The WoW overlay of `/dev-copilot:sync-docs` runs this procedure for the README
 part of every sync, in `apply` mode, against the repo the sync runs in, with **no commit of its own**: its
 findings join the sync's drift inventory under `README.md`, and its report goes into the sync's Step 6
-report. Arguments are not parsed then; the sync's repo is the scope. `wow-pre-release-check`'s
-releasing-§2.B13 runs it in `check` mode through that sync analysis.
+report. Arguments are not parsed then; the sync's repo is the scope.
+
+**Run from `wow-pre-release-check`.** Its releasing-§2.B16 (the README passes this check) runs `check`
+mode, Steps 0 to 2, read-only, against the documentation-§1 that run already fetched, and lists each
+finding with its `file:line` under B16; its fix is `apply`. B13 (doc drift) leaves the README to B16.
 
 ## Keep it apart from its neighbors
 
@@ -186,30 +189,33 @@ itself is the fetched text.
 
 Measure first, with this counter, run from the addon root. It counts body words with headings left out,
 strips CRLF, and prints one row per part of `## Usage`: the lead (any text between `## Usage` and the first
-`###`), each `###` sub-section, then the **configuration line on its own row**, then the total and any table
-lines. The configuration line is the section's last paragraph when it comes after the last `###`
-sub-section's body, runs 60 words or fewer and names Settings or the help verb; it is taken out of the last
-sub-section's count, because item 5 counts it toward the whole section only. The script finds it by shape,
-so read the line it names and confirm it is the configuration signpost; if it is not, the last sub-section
+`###`), each `###` sub-section, then the **configuration line on its own row** with the README line its
+paragraph starts on, then the total and any table lines. Lines inside a fenced code block (between two
+lines that start with three backticks) count as words but are never read as a `###` heading, a `## `
+heading or a table line. The configuration line is the section's last paragraph when it is not the first
+paragraph of its part (it follows the last sub-section's body, or the lead's), sits outside any code block,
+runs 60 words or fewer and has the configuration line's form: `Settings →`, `AddOns` or the help verb. It
+is taken out of its part's count, because item 5 counts it toward the whole section only. The script finds
+it by shape, so read the line it names and confirm it is the configuration signpost; if it is not, its part
 has its words back and the configuration line is missing.
 
 ```sh
 awk '
-function flush() { if (pl) { lw = pw; ll = pl; lm = pm; ls = s } pw = 0; pl = 0; pm = 0 }
-function finish() { flush(); if (ll && lm && lw <= 60) { cfg = lw; w[ls] -= lw } u = 0 }
-{ sub(/\r$/, "") }
-/^## Usage[[:space:]]*$/ { u = 1; n = 1; s = 1; name[1] = "(lead, before the first ###)"; next }
-u && /^## / { finish(); next }
+function flush() { if (pl) { lw = pw; ll = pl; lm = pm && !pc; ls = s; lf = pf; lk = pk } pw = 0; pl = 0; pm = 0; pc = 0 }
+function finish() { flush(); if (ll && lm && lk > 1 && lw <= 60) { cfg = lw; cl = lf; w[ls] -= lw } u = 0 }
+{ sub(/\r$/, ""); fl = /^[`][`][`]/; if (fl) f = !f; inf = f || fl }
+!inf && /^## Usage[[:space:]]*$/ { u = 1; n = 1; s = 1; k = 0; name[1] = "(lead, before the first ###)"; next }
+u && !inf && /^## / { finish(); next }
 !u { next }
-/^### / { flush(); ll = 0; s = ++n; name[s] = ""; for (i = 2; i <= NF; i++) name[s] = name[s] (i > 2 ? " " : "") $i; next }
+!inf && /^### / { flush(); ll = 0; k = 0; s = ++n; name[s] = ""; for (i = 2; i <= NF; i++) name[s] = name[s] (i > 2 ? " " : "") $i; next }
 NF == 0 { flush(); next }
-/^[[:space:]]*\|/ { t++ }
-{ pw += NF; pl++; if (/Settings|help/) pm = 1; w[s] += NF; total += NF }
+!inf && /^[[:space:]]*\|/ { t++ }
+{ if (!pl) { pf = NR; pk = ++k } if (inf) pc = 1; pw += NF; pl++; if (/Settings →|AddOns|(^|[[:space:]])help/) pm = 1; w[s] += NF; total += NF }
 END {
   if (u) finish()
   if (!n) { print "NO USAGE: README.md has no ## Usage heading"; exit }
-  for (k = 1; k <= n; k++) printf "%5d  %s\n", w[k], name[k]
-  if (cfg) printf "%5d  (configuration line)\n", cfg; else print "    -  (configuration line: none found)"
+  for (j = 1; j <= n; j++) printf "%5d  %s\n", w[j], name[j]
+  if (cfg) printf "%5d  (configuration line, README.md:%d)\n", cfg, cl; else print "    -  (configuration line: none found)"
   printf "%5d  total\n", total
   if (t) printf "TABLE: %d table line(s)\n", t
 }' README.md
@@ -286,7 +292,7 @@ Then the checks, each a finding when it fails:
   roster's is a finding.
 - **The de-AI pass** (anti-pattern #77) runs in `apply` over what this command changed (Step 3). In
   `check`, it is not re-run over the whole file; a passage that plainly reads as generated (the pass's
-  list: uniform paragraph and sentence length, `**Bold lead.**` openers, see-saw pairs, the same move
+  list: uniform paragraph and sentence length, `**Bold lead.**` openers, rhetorical-question openers, see-saw pairs, the same move
   repeated across sections, rule-of-three padding, em-dash overuse, the AI vocabulary set) is listed as a
   finding with its lines.
 
@@ -385,14 +391,15 @@ Print one report per addon, in this shape (and, from `sync-docs`, inside its Ste
 | — | (lead) | 0 |
 | 1 | Getting started | 214 |
 | ... |
-| — | (configuration line) | 19 |
+| — | (configuration line, README.md:141) | 19 |
 |   | **Total** (target about N, cap N) | 1187 |
 ```
 
 The outline is the counter's rows: the sub-section names in order with their word counts, the
-configuration line on its own row, the total with the fetched target and cap beside it. For `apply`, print
+configuration line on its own row with the line it starts on, the total with the fetched target and cap beside it. For `apply`, print
 the outline before and after, name any fact that moved to a sub-section other than the one a reader would
-guess, and add: what changed (per rule), the de-AI pass (that it ran and what it changed, or that the
+guess, and add: what changed (per rule), a removed library inventory (what came out and what was kept as
+Credits), the de-AI pass (that it ran and what it changed, or that the
 README was not touched), the gate result, what is left from the re-check, and the commit (sha and branch)
 or "not committed".
 
