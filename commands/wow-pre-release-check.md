@@ -139,11 +139,12 @@ JSON with these keys; read the file and take each fact from it rather than recom
 | `smoke` | every check in `docs/smoke-tests.md` at HEAD; `since_tag` (each with `why`: new since the tag, its opening line changed since the tag other than in its Result text, or no tag at all), `blocking` (those not cleared or retired) and `older_open`. Each Result has releasing-§2's state (`cleared`, `failed`, `retired` or `blank`, from the line's opening words after optional markdown and a `Retail:`/`Forever:` label), its `date` (the first `YYYY-MM-DD`) and, for one line holding a part per client, `clients` (each part's state and date); a check's state is `cleared` only when every Result is cleared or retired, and `no-result-line` when it has none (`retired_mark` flags one whose id line says retired, which counts only once a `Result: retired` line records it). A Result wrapped onto the next line and each per-client result column of a matrix table are read | B7, B8, W1 |
 | `roster` | the roster's Clients value and the repo slug | B5, B6, B7, B9 |
 | `schema` | `NS.SCHEMA_VERSION` at the tag and at HEAD, the migration and database files changed, the added migration steps; `changed` is `true`, `false` or `null` (files changed, no clear step: read the diff) | B10 |
-| `hot_paths` | the newest `docs/perf-analysis/<stamp>/` bundle and its commit, the base (the tag or that bundle, whichever is later), each Lua file changed since the base (vendored `libs/` files included, flagged `vendored`; `tests/` and `tools/` left out) with the hot-path markers in its diff and in the file | B11 |
+| `hot_paths` | the newest `docs/perf-analysis/<stamp>/` bundle and its commit, the base (the tag or that bundle, whichever is later), each Lua file changed since the base (vendored `libs/` files included, flagged `vendored`; `tests/` and `tools/` left out) with the hot-path markers in its diff and in the file, and `debug_named` when the file's name names a debug or diagnostic mode (a debug log or its timing watch, a probe, a perf run's panel, sampler or verbs), a hint only | B11 |
 | `version` | the TOC `## Version:` at HEAD and at the tag, the README Version History's top row and date | B12, releasing-§3 |
 | `proposal` | the base version, the level and version proposed, the commits that set it, each commit's level and reason, and `flags` (default keys removed over the range) | releasing-§3 |
 | `screenshots` | the newest commit date under `media/screenshots/`, and the player-file commits since the tag newer than it | W3 |
 | `pkgmeta` | `.pkgmeta`'s `ignore:` list, the player files changed since the tag, `nothing_for_players` | W4 |
+| `curseforge` | each TOC's `## X-Curse-Project-ID:` value (`null` when the field is absent), the `# X-Curse-Project-ID:` comment standing where it would go, and `published` (any TOC carries the field) | B14 |
 
 A key that carries `error`, `newest_error` or `current_error` could not be computed: its checks are
 `not evaluated`, never passed. A helper exit of 2 (not a git checkout, no root TOC) skips the addon with the
@@ -220,7 +221,12 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
   marker in an untouched part of the file is not a change to it, and a hot handler can change with no marker
   on the changed lines. Entries with `vendored: true` (a re-vendored library under `libs/`) ship in the
   package and run on the addon's frames, and releasing-§2.B11 has no exclusion for them: judge them the same
-  way (for example a new `OnUpdate` in `libs/LibKa0s/`). Name the files and the handlers. `n/a` when none changed (say so) or the addon holds
+  way (for example a new `OnUpdate` in `libs/LibKa0s/`). A handler that runs only while a debug or diagnostic
+  mode is on (a debug log's long-frame watch, a probe, a perf run's panel or sampler) is not a hot path,
+  vendored or not: read the diff for the gate (the handler set only while the mode is on and cleared when it
+  goes off) and judge that change `n/a`, naming the gate's `file:line`. `debug_named` points at the likely
+  files; it is a hint, not the verdict, and a debug-named file can still change a handler that runs in
+  normal play. Name the files and the handlers. `n/a` when none changed (say so) or the addon holds
   the performance-§12 exemption; `pass` when `hot_paths.base` is a perf bundle committed after the last such
   change; otherwise `block`, with the fix: an in-game capture by performance-§7, recorded with
   `/dev-copilot:wow-perf-analysis`.
@@ -232,7 +238,11 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
   every finding it would act on (a stale count, a slash table out of parity, a dead export, a broken
   comment citation, a doc that misdescribes the code) is listed with its `file:line` and nothing is edited.
   Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit.
-- **releasing-§2.B14 — the CurseForge page matches the repo.** `docs/curseforge.json` must exist at HEAD
+- **releasing-§2.B14 — the CurseForge page matches the repo.** `n/a` when the addon is not published on
+  CurseForge: `curseforge.published` is `false`, because no TOC carries the `## X-Curse-Project-ID:` field
+  (toc-file-§1: published means the project exists, and the field goes in when it is created). Cite the TOC
+  and its `# X-Curse-Project-ID:` comment (Ka0s Skin Tester's says "never published on CurseForge"); a TOC
+  with no field and no comment is still `n/a`. Otherwise `docs/curseforge.json` must exist at HEAD
   (when it is missing, `block`; do not seed it, because seeding writes into the tree). Then run the `check`
   of `/dev-copilot:wow-update-curseforge-project` for the addon, reading its spec from `<root>/commands/`:
   it reads the live project through the browser and writes nothing to CurseForge. Any difference in the

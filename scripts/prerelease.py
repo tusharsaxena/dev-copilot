@@ -36,9 +36,9 @@ PERF_DIR = "docs/perf-analysis"
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 RELEASE_TAG = re.compile(r"^(\d+\.\d+\.\d+)-release$")
 
-# A smoke check id: THEME-<n>, the theme possibly hyphenated (SM-CT-LG-3) and the number possibly
-# suffixed (PANEL-12a).
-ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[a-z]?"
+# A smoke check id: THEME-<n>, the theme possibly hyphenated (SM-CT-LG-3), the number possibly
+# suffixed (PANEL-12a) and possibly run into a capital letter prefix (SM-CT-L12, SM-CT-RM94).
+ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[A-Z]*\d+[a-z]?"
 CHECK_START = re.compile(r"^\s*(?:[-*]\s+)?\*\*(%s)\b" % ID)
 TABLE_ROW = re.compile(r"^\|\s*(%s)(?:\s*\([^|]*\))?\s*\|" % ID)
 RESULT = re.compile(r"(?<!`)\bResult(?:\s*\(([^)]*)\))?\**:\**[ \t]*(.*)$")
@@ -80,6 +80,11 @@ HOT_MARKERS = [
     ("tooltip fill", re.compile(r"OnTooltipSet\w+|TooltipDataProcessor|AddTooltipPostCall|"
                                 r"OnTooltipCleared")),
 ]
+
+# A file named for a debug or diagnostic mode (a debug log and its timing watch, a probe, a perf run's
+# panel, sampler or verbs): a hint for B11's reader, who judges a handler that runs only while such a
+# mode is on as not a hot path (releasing-§2.B11). The judgment stays with the reader.
+DEBUG_NAMED = re.compile(r"debug|diagnos|probe|perf(?:panel|sampler|commands|run)", re.I)
 
 SCHEMA_LITERAL = re.compile(r"NS\.SCHEMA_VERSION\s*=\s*([^\s-][^\n]*?)\s*(?:--.*)?$")
 MIGRATION_STEP = re.compile(r"\b\w*[Mm]igrations?\w*\s*\[\s*\d+\s*\]\s*="
@@ -355,15 +360,22 @@ def check_state(check):
     return combine_states(states)
 
 
+def id_in_text(cid, text):
+    """True when the smoke id appears in text as a whole id (not inside a longer one)."""
+    return re.search(r"(?<![A-Za-z0-9-])%s(?![A-Za-z0-9])" % re.escape(cid), text) is not None
+
+
 def smoke_section(repo, tag):
     text = show(repo, "HEAD", SMOKE)
     if text is None:
         return {"file": SMOKE, "error": "no %s at HEAD" % SMOKE}
     checks = parse_smoke(text)
     old = {}
+    old_text = ""
     added = set()
     if tag:
-        old = parse_smoke(show(repo, tag["name"], SMOKE) or "")
+        old_text = show(repo, tag["name"], SMOKE) or ""
+        old = parse_smoke(old_text)
         added = added_lines(repo, tag["name"], SMOKE)
     since, older = [], []
     for cid, c in checks.items():
@@ -371,9 +383,12 @@ def smoke_section(repo, tag):
         reason = None
         if not tag:
             reason = "no release tag"
-        elif cid not in old:
+        elif cid not in old and not id_in_text(cid, old_text):
+            # releasing-§2: new means the id is absent from the tag's file. An id the tag's
+            # file carries in a shape the parser does not read (a table with no Result
+            # column) is not new.
             reason = "new since tag"
-        elif c["line"] in added and c["opening"] != old[cid]["opening"]:
+        elif cid in old and c["line"] in added and c["opening"] != old[cid]["opening"]:
             # An opening line whose only change is its Result text is not new (releasing-§2).
             reason = "id line changed since tag"
         row = {"id": cid, "line": c["line"], "state": state, "results": c["results"]}
@@ -662,12 +677,15 @@ def hot_path_section(repo, tag):
         out["files"].append({
             "path": path,
             "vendored": path.startswith("libs/"),
+            "debug_named": bool(DEBUG_NAMED.search(os.path.basename(path))),
             "markers_in_diff": [n for n, rx in HOT_MARKERS if rx.search(body)],
             "markers_in_file": [n for n, rx in HOT_MARKERS if rx.search(head)],
         })
     out["note"] = ("files changed since base, vendored libraries (libs/, shipped in the package) "
-                   "flagged vendored; whether a change touches a hot path is judged from the "
-                   "diff (releasing-§2.B11)")
+                   "flagged vendored, files named for a debug or diagnostic mode flagged "
+                   "debug_named; whether a change touches a hot path is judged from the diff, and a "
+                   "handler that runs only while a debug or diagnostic mode is on is not one "
+                   "(releasing-§2.B11)")
     return out
 
 
@@ -746,6 +764,23 @@ def pkgmeta_section(repo, tag, ignores):
     return out
 
 
+def curseforge_section(repo, tocs):
+    """releasing-§2.B14's applicability: an addon is published on CurseForge when a TOC at HEAD
+    carries the `## X-Curse-Project-ID:` field (toc-file-§1: published means the project exists,
+    and the field goes in when it is created). With no field in any TOC, B14 is n/a; the comment
+    standing where the field would go (`# X-Curse-Project-ID: ...`) is reported as the reason."""
+    ids, comments = {}, {}
+    for toc in tocs:
+        text = show(repo, "HEAD", toc) or ""
+        value = toc_field(text, "X-Curse-Project-ID")
+        ids[toc] = value or None
+        m = re.search(r"^#(?!#)\s*X-Curse-Project-ID:\s*(.*?)\s*$", text, re.M)
+        comments[toc] = m.group(1) if m else None
+    return {"project_ids": ids, "comments": comments, "published": any(ids.values()),
+            "note": "published = a TOC carries ## X-Curse-Project-ID (toc-file-§1); not published: "
+                    "releasing-§2.B14 is n/a, citing the TOC's comment"}
+
+
 def roster_row(repo, folder, roster_path):
     path = roster_path or roster_clients.default_roster(repo)
     if not path or not os.path.isfile(path):
@@ -793,6 +828,7 @@ def collect(repo, roster=None, libka0s_remote=LIBKA0S_REMOTE, standard_version=N
         "schema": schema_section(repo, tag),
         "screenshots": screenshots_section(repo, tag, ignores),
         "pkgmeta": pkgmeta_section(repo, tag, ignores),
+        "curseforge": curseforge_section(repo, tocs),
     }
 
 

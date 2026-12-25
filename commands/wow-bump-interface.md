@@ -23,10 +23,10 @@ Resolve the addon's Clients value from the roster with the helper at the plugin 
 
 ## Resolve the target interface numbers
 
-Interface numbers are `(major * 10000) + (minor * 100) + patch`, so Retail patch 12.1.5 is `120105`. The WoW Forever slot is the 5-digit `16xxx` form: client 1.60.1 is `16001`. As of 2026-11-07 Live Retail is `120105` and Live Forever is `16001`.
+Interface numbers are `(major * 10000) + (minor * 100) + patch`, so Retail patch 12.1.7 is `120107`. The WoW Forever slot is the 5-digit `16xxx` form: client 1.60.1 is `16001`. As of 2026-12-25 Live Retail is `120107`, and Live Forever was `16001` as of 2026-11-07.
 
 1. If `$ARGUMENTS` is non-empty, take the first number as the Retail target and, for a `retail+forever` addon, the second as the Forever target. Validate: Retail is 6 digits and Forever is 5 digits starting `16`. Accept a lone Retail number for a `retail+forever` addon and keep the Forever slot as it stands. For a `forever` addon take the one `16xxx` number as the Forever target; a 6-digit number passed to a `forever` addon is a mistake, so stop and ask. If a format looks wrong, stop and ask.
-2. If `$ARGUMENTS` is empty, determine the current Live value of each slot the addon carries (Forever alone for a `forever` addon). **If you are not certain** of one (it changes every patch and your knowledge may be stale), **do not guess**. Ask: *"What are the current Live interface numbers? (Retail, e.g. 120105, and for a ported addon WoW Forever, e.g. 16001)"* and use the answer. A wrong number makes the addon show as out-of-date in-game, so confirming beats guessing.
+2. If `$ARGUMENTS` is empty, determine the current Live value of each slot the addon carries (Forever alone for a `forever` addon). **If you are not certain** of one (it changes every patch and your knowledge may be stale), **do not guess**. Ask: *"What are the current Live interface numbers? (Retail, e.g. 120107, and for a ported addon WoW Forever, e.g. 16001)"* and use the answer. A wrong number makes the addon show as out-of-date in-game, so confirming beats guessing.
 
 ## Find the TOC(s)
 
