@@ -99,6 +99,20 @@ Find every documentation file: `README.md`, `README.*`, `CLAUDE.md`, `CLAUDE.*.m
 - Wrong/missing dependencies, removed-but-still-listed modules
 - **`DEPENDENCIES.md` vs. what the repo actually needs** — a tool the tests or a script now require but the file does not name; a tool named there that nothing in the repo uses any more; an install command that never worked or no longer does (`pip install <tool>` on Ubuntu 24.04; a Lua rock like `luacheck` handed to `pipx`); a stated Lua version that disagrees with what the harness requires. Cite the evidence for each direction.
 - Outdated version number anywhere docs mention it
+- **A README `## Usage` out of shape** (`documentation-§1` item 5, standard v2.141.0; not applicable in a documentation-and-tooling repo, with the other `readme-rewrite` exceptions). It is drift, listed as a `SHAPE:` line, when the section is one block over about 300 words, has a sub-section over 300 words, runs over 1500 words in all, has a catch-all sub-section name, a task-phrase or numbered heading, or carries a table. Item 5 is the rule and this list only names its checks; read the fetched section for the budgets' targets, the catch-all names and what a feature-name heading is. Count body words, headings excluded, with this, run from the addon root (it strips CRLF, so a client-bound README counts right; the closing configuration pointer lands in the last row):
+
+  ```sh
+  awk '{ sub(/\r$/, "") }
+  /^## Usage[[:space:]]*$/ { u = 1; s = "(lead, before the first ###)"; order[++n] = s; next }
+  /^## / { u = 0 }
+  !u { next }
+  /^### / { s = ""; for (i = 2; i <= NF; i++) s = s (i > 2 ? " " : "") $i; order[++n] = s; next }
+  /^[[:space:]]*\|/ { t++ }
+  { w[s] += NF; total += NF }
+  END { for (k = 1; k <= n; k++) printf "%5d  %s\n", w[order[k]], order[k]; printf "%5d  total\n", total; if (t) printf "TABLE: %d table line(s)\n", t }' README.md
+  ```
+
+  One row per sub-section, the lead first, then the total, then any table lines. The headings themselves are judged by reading them against item 5, not by the script.
 
 ## command-parity — replaces
 
@@ -169,6 +183,8 @@ README.md
   STALE: /kcm dispatcher prefix — actual is /cm (core/Slash.lua:18)
   ORPHAN: links to docs/old-spec.md (file deleted in 73a2f1c)
   MISSING: /cm preview subcommand documented nowhere
+  SHAPE: ## Usage is one 1250-word block — restructure into ### feature sub-sections
+         (documentation-§1 item 5)
 
 CLAUDE.md
   STALE: claims schema lives in Settings.lua — moved to Schema.lua
@@ -196,7 +212,16 @@ COMMENT CITATIONS — comment-only, needs your confirmation before anything is w
 
 ## readme-rewrite — adds
 
-Five exceptions, where the README's shape itself is wrong and `documentation-§1` says so:
+Six exceptions, where the README's shape itself is wrong and `documentation-§1` says so:
+
+- **A `## Usage` out of shape is restructured into `###` feature sub-sections** (`documentation-§1` item 5; the checks are under `stale-facts`). Choose the sub-sections for this addon from what it does, not from a fixed list, and order and name them as item 5 says: the first-run path first, then features in the order a new player meets them, each heading a feature name in the addon's own terms. Then move the existing content under them:
+  - **Keep every player-facing fact.** A slash verb, a setting, a default, a client difference or a caveat that was in Usage before is in Usage after. Add nothing the code does not back.
+  - **Move rather than reword.** Most sentences already belong to one feature; carry them across as they are. Rewrite only where a paragraph mixed two features and has to be split, or where a sentence leaned on the paragraph before it.
+  - **Then trim to the budgets** item 5 sets, per sub-section and for the whole section, cutting repetition first (a feature described twice, a sentence restating its heading). A sub-section still over budget with nothing left to cut is split in two, never padded out with a catch-all.
+  - **Keep the fixed pieces where item 5 puts them**: the `/<slash> skin` sentence in the sub-section about the addon's look, the configuration pointer as the section's last line with no heading of its own. A table becomes prose or, where its rows are genuinely parallel, a short bullet list.
+  - **Touch no other section.** The restructure is confined to `## Usage`.
+
+  Then the README's de-AI pass (`extra`) covers the restructured section, as it covers any README edit. This is mechanical with judgement: it changes no fact, so it applies **without confirmation**, and it is one drift item, not one per paragraph, when the base counts items against its confirmation threshold. The judgement it takes is reported instead: the outline goes in the Step 6 report (`report`). `wow-pre-release-check`'s `releasing-§2.B13` runs this same analysis report-only, so a Usage out of shape blocks a release until this command has restructured it.
 
 - **The README MUST NOT carry a bundled-library inventory** (anti-pattern #58). That is `## Libraries`, `## Bundled libraries`, `## Libraries and credits`, `## Credits and libraries`, `## Credits and bundled libraries` — **and** a library roll-call smuggled into the intro paragraph with no heading at all, which is where the rule is most often satisfied in letter and broken in fact. The Ace3 / LibSharedMedia / LibDataBroker / LibDBIcon list, the "everything ships inside the addon, nothing else to install" library prose and the `Bundles [LibKa0s] …` sentence all come out together. Which libraries a build vendors is a **contributor** fact and it already has two homes read by the people it is for — root `DEPENDENCIES.md` (`documentation-§7`) and `docs/ARCHITECTURE.md` (`documentation-§3`) — and a third copy on the player-facing page is the one place no gate has ever looked.
   **What survives is external credit and nothing else.** If the section also carried a third-party artist, a font or a sound pack, keep **only** those lines, as a plain `## Credits` (`documentation-§1` item 12) placed **last**, after `## Version History`. If nothing external remains, delete the section outright — and with it any link, TOC row or cross-reference elsewhere in the README that pointed at the deleted heading, since a live link to a heading you removed is the same failure one step removed. Removing content is the one case where you may drop a section the user wrote; say plainly in the report what came out and what (if anything) was kept. **Icon-set credits are external credit and stay**: a `## Credits` line for a `LibKa0s` icon set (Game-icons, or an MIT set the `LibKa0s icons:` line ships) is kept. Check the credits against the sets the declaration ships, and report a set credited but not shipped, or shipped but uncredited, as drift (`documentation-§1` item 12).
@@ -252,6 +277,7 @@ This command is the single largest rewriter of README prose in the plugin, so th
 
 Add, right after "Files updated":
 - **The README de-AI pass** — that it ran, and what it changed. If `README.md` was not touched this run, say so; skipping the pass because nothing changed is correct, skipping it silently is not
+- **The `## Usage` outline**, when this run restructured it: the sub-section names in order, each with its word count from the `stale-facts` script, the total, and any fact that moved to a different sub-section from the one a reader would guess. If Usage already conformed, say so with the script's total
 
 Also report any `docs/agent-context.md` deletion and what was migrated, and any bundled-library section removed from the README and what (if anything) was kept as `## Credits`.
 

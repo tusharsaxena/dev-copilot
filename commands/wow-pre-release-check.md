@@ -246,7 +246,9 @@ B4's bump half and B15 read the newest `docs/automated-tests/<run>/` bundle comm
 - **releasing-§2.B13 — no doc drift.** Read the plugin's own `sync-docs` spec and its WoW
   overlay (both under `<root>`, the overlay named after its command) and run their analysis over the addon **in report-only form**:
   every finding it would act on (a stale count, a slash table out of parity, a dead export, a broken
-  comment citation, a doc that misdescribes the code) is listed with its `file:line` and nothing is edited.
+  comment citation, a doc that misdescribes the code, a README `## Usage` out of documentation-§1 item 5's
+  shape: one long block, an over-budget sub-section, a catch-all or task-phrase heading, a table) is listed
+  with its `file:line` and nothing is edited.
   Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit.
 - **releasing-§2.B14 — the CurseForge page matches the repo.** `n/a` when the addon is not published on
   CurseForge: `curseforge.published` is `false`, because no TOC carries the `## X-Curse-Project-ID:` field
