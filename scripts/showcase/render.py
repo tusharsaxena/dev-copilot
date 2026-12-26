@@ -35,7 +35,9 @@ the `file://` crops, logo and fonts.
 
 import dataclasses
 import datetime
+import hashlib
 import itertools
+import json
 import multiprocessing
 import os
 import re
@@ -56,6 +58,7 @@ SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
 RAW_DIR = spec.RAW_DIR
 CLEANED_DIR = spec.CLEANED_DIR
+SOURCES = "sources.json"                # in cleaned/: each copy's raw sha256
 OUT_DIR = "media/screenshots/showcase"
 CROPS_DIR = CAPTURES_DIR + "/crops"     # committed with the captures
 LEGACY_CROPS_DIR = OUT_DIR + "/crops"   # where builds before 2.19.0 put them
@@ -128,25 +131,63 @@ def _match(repo_dir: str, data: dict) -> dict:
     return {k: cap / v for k, v in mapping.items()}
 
 
-def _clean(repo_dir: str, data: dict, captures: dict) -> tuple[dict, list]:
+def _clean(repo_dir: str, data: dict, captures: dict) -> tuple[dict, list, list]:
     """Working copies of the matched raw captures in captures/cleaned/, named for their shot (the
     shot's `file` stem, or `skin-<key>`, with the raw file's extension). raw/ is only ever read: a
-    copy is made when it is missing or its raw capture is newer (the owner replaced it), and is
-    otherwise kept, so a fix made in cleaned/ (a rename, a swapped pair) survives a re-crop.
-    Returns shot id -> cleaned path, and the names copied this time."""
+    copy is made when it is missing or its raw capture's content changed since the last copy (the
+    owner replaced it), and is otherwise kept, so a fix made in cleaned/ (a rename, a swapped pair)
+    survives a re-crop. `cleaned/sources.json` records each copy's raw sha256; mtimes prove nothing,
+    since a git checkout sets them in any order. Without a record (an older showcase), a copy that
+    differs from its raw is kept when git has both committed unchanged, and otherwise the newer file
+    wins. Returns shot id -> cleaned path, the names copied this time, and the names kept that way."""
     p = _paths(repo_dir)
     p["cleaned"].mkdir(parents=True, exist_ok=True)
+    record = p["cleaned"] / SOURCES
+    try:
+        old = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    old = old if isinstance(old, dict) else {}
+    sources, kept = {}, []
     stems = {s["id"]: Path(s["file"]).stem for s in data.get("shots", [])
              if isinstance(s, dict) and isinstance(s.get("file"), str) and "id" in s}
     out, copied = {}, []
     for shot_id, src in captures.items():
         stem = ("skin-" + shot_id[len("skin:"):]) if shot_id.startswith("skin:") else stems.get(shot_id, shot_id)
         dst = p["cleaned"] / (stem + src.suffix.lower())
-        if not dst.exists() or src.stat().st_mtime > dst.stat().st_mtime:
+        digest = _sha256(src)
+        if not dst.exists():
+            stale = True
+        elif dst.name in old:
+            stale = old[dst.name] != digest
+        elif _sha256(dst) == digest:
+            stale = False
+        elif _committed(repo_dir, src, dst):
+            stale = False
+            kept.append(dst.name)
+        else:
+            stale = src.stat().st_mtime > dst.stat().st_mtime
+        if stale:
             shutil.copy2(src, dst)
             copied.append(dst.name)
+        sources[dst.name] = digest
         out[shot_id] = dst
-    return out, copied
+    if sources != old:
+        record.write_text(json.dumps(sources, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    return out, copied, kept
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _committed(repo_dir: str, *paths: Path) -> bool:
+    """True when git tracks every path and none differs from HEAD."""
+    names = [str(x.resolve()) for x in paths]
+    for args in (["ls-files", "--error-unmatch", "--"], ["diff", "--quiet", "HEAD", "--"]):
+        if subprocess.run(["git", "-C", str(repo_dir)] + args + names, capture_output=True).returncode:
+            return False
+    return True
 
 
 def _crop_file(key: str) -> str:
@@ -275,7 +316,7 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
         raw = _match(repo_dir, data)
     except RenderError as e:
         return {"ok": False, "errors": [str(e)]}
-    captures, copied = _clean(repo_dir, data, raw)
+    captures, copied, kept = _clean(repo_dir, data, raw)
     p = _paths(repo_dir)
     p["crops"].mkdir(parents=True, exist_ok=True)
     p["qc"].mkdir(parents=True, exist_ok=True)
@@ -307,7 +348,7 @@ def crop_all(repo_dir: str, data: dict | None = None, save: bool = True, stamp: 
                            "date": datetime.date.today().isoformat()}
         if save:
             spec.save(str(p["json"]), data)
-    return {"ok": True, "errors": [], "crops": report, "slideCrops": slide_keys, "qcFlags": qc_flags, "cleanedCopied": copied,
+    return {"ok": True, "errors": [], "crops": report, "slideCrops": slide_keys, "qcFlags": qc_flags, "cleanedCopied": copied, "cleanedKept": kept,
             "legacyCropsRemoved": moved, "capture": data["capture"]}
 
 
