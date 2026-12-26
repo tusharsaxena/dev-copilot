@@ -4,11 +4,11 @@
 with the published gallery, keeping every other line of the section after the new block, and
 inserts the section before the first `## ` heading when the README has none.
 
-`set_hero` puts one image (the showcase GIF) on its own line directly below the README's badge
+`set_hero` puts one image (the showcase WebP) on its own line directly below the README's badge
 block: the first run of image-only lines after the H1, `<br>` lines inside it included (the
 standard's badge row is two lines split by one). A hero already there (an image-only line
-after one blank line, its URL ending `.gif`) is replaced, so a rerun keeps one hero. With no badges
-it goes directly below the H1; with no H1, at the top.
+after one blank line, its URL ending `.webp` or `.gif`) is replaced, so a rerun keeps one hero.
+With no badges it goes directly below the H1; with no H1, at the top.
 
 `absolutize_links` is the README -> CurseForge description transform: every relative link becomes
 `https://github.com/<owner>/<repo>/blob/<branch>/<path>` and every relative image
@@ -106,7 +106,7 @@ def set_hero(readme, url, alt):
     while k < len(lines) and not lines[k].strip():
         k += 1
     if (k < len(lines) and k > end and not mask[k] and _IMAGE_LINE.match(lines[k])
-            and re.search(r"\.gif\)\s*$", lines[k], re.IGNORECASE)):
+            and re.search(r"\.(?:gif|webp)\)\s*$", lines[k], re.IGNORECASE)):
         lines[k] = hero
         return eol.join(lines)
     rest = lines[end:]
