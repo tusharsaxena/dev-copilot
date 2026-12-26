@@ -1,6 +1,6 @@
 """Render the showcase deck of one addon repo (needs Pillow and Playwright: runs in the venv only).
 
-The CLI re-execs `crop|render|gif|social <repo>` under the venv's Python and calls the matching
+The CLI re-execs `crop|render|anim|social <repo>` under the venv's Python and calls the matching
 function here; each returns a JSON-able report (`errors` non-empty means the step failed).
 
 - `crop_all`: match the captures in `media/screenshots/captures/raw/` (read-only: never written) to
@@ -15,35 +15,42 @@ function here; each returns a JSON-able report (`errors` non-empty means the ste
   an older build is removed: the crops are rebuilt in the new place.
 - `render_all`: `crop_all` (keeping an existing capture stamp: only `crop` moves it), then a blurred, darkened backdrop from the hero capture, each slide's HTML
   (`slides.build_slide_html`) rendered by headless Chromium at 1920x1080 to `<NN>-<slug>.png`, a JPEG
-  beside it with the quality stepped down from 92 until it is <= 1.9 MB, then `gif_all` and
-  `social_all`.
-- `gif_all`: `showcase.gif` from the rendered slide PNGs, fitted to 1.9 MB by `gif.choose`.
+  beside it with the quality stepped down from 92 until it is <= 1.9 MB, then `social_all` and
+  `anim_all`.
+- `anim_all` (`anim`, alias `gif`): the animated deck from the rendered slide PNGs, encoded in
+  parallel worker processes: `showcase.webp` and `showcase.gif`, fitted under `anim.LIMIT` by
+  `anim.choose`, and `showcase-hires.webp` and `.gif` (`anim.HIRES`: every slide, no limit). The old
+  regular pair is removed first (by `render_all` too), so a failed build leaves none to upload.
 - `social_all`: `social-preview.png`, 1280x640, the title slide re-laid out at 2:1 and scaled; over
   GitHub's 1 MB social-preview limit it is re-saved with a 256-color palette, and a warning names it
   when even that is over.
 
-Only the uploaded files (the JPEGs and the GIF) are held to the 1.9 MB budget; the slide PNGs are
-the GIF's frames and the archive copy, and carry no budget.
+Only the JPEGs are held to the 1.9 MB budget and only the regular animations to `anim.LIMIT`; the
+slide PNGs are the animations' frames and the archive copy, and carry no budget.
 
 Slide pages are written to a temporary folder and opened with `page.goto(file://...)`, not
 `page.set_content`: a `set_content` page lives at about:blank, which Chromium forbids from loading
 the `file://` crops, logo and fonts.
 """
 
+import dataclasses
 import datetime
+import itertools
+import multiprocessing
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-from showcase import crop, gif, repo, skindefs, slides, spec  # noqa: E402
+from showcase import anim, crop, repo, skindefs, slides, spec  # noqa: E402
 
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = "media/screenshots/captures"
@@ -59,12 +66,15 @@ SKINDEF_FILES = ("libs/LibKa0s/SkinDefs.lua", "libs/LibKa0s/SkinDefsOthers.lua")
 
 SLIDE_W, SLIDE_H = 1920, 1080
 SOCIAL_W, SOCIAL_H = 1280, 640
-BUDGET = gif.BUDGET
+BUDGET = 1_900_000  # each slide JPEG
 SOCIAL_BUDGET = 1_000_000  # GitHub's social preview limit ("less than 1 MB")
 JPEG_QUALITIES = tuple(range(92, 39, -4))
 BACKDROP_W = 960
 BACKDROP_BLUR = 18
 BACKDROP_DIM = 0.7
+ANIM_REGULAR = ("showcase.webp", "showcase.gif")             # fitted under anim.LIMIT
+ANIM_HIRES = ("showcase-hires.webp", "showcase-hires.gif")   # in anim.HIRES order
+MAX_WORKERS = 12
 CAPTURE_EXT = spec.CAPTURE_EXT
 _SLIDE_FILE = re.compile(r"^\d{2}-.+\.(png|jpg)$")
 _LEADING_NN = re.compile(r"^\d+[-_ ]*")
@@ -390,7 +400,8 @@ def _prune_old(out_dir: Path, keep: set) -> list[str]:
 
 
 def render_all(repo_dir: str) -> dict:
-    """Crops, slides (PNG + JPEG), GIF and social preview; returns the files and their sizes."""
+    """Crops, slides (PNG + JPEG), social preview and animations; returns the files and their sizes."""
+    _drop_regular(_paths(repo_dir)["out"])
     try:
         data = _load(repo_dir)
     except RenderError as e:
@@ -441,46 +452,116 @@ def render_all(repo_dir: str) -> dict:
             browser.close()
             pw.stop()
     removed = _prune_old(p["out"], {n for _, s in deck for n in (s + ".png", s + ".jpg")})
-    gif_report = gif_all(repo_dir, data)
-    errors += gif_report.get("errors", [])
+    animated = anim_all(repo_dir, data)
+    errors += animated["errors"]
     return {"ok": not errors, "errors": errors, "warnings": warnings, "capture": cropped["capture"],
-            "crops": cropped["crops"], "qcFlags": cropped.get("qcFlags", []), "slides": files, "gif": gif_report.get("gif"),
+            "crops": cropped["crops"], "qcFlags": cropped.get("qcFlags", []), "slides": files,
+            "animations": animated.get("animations", []), "omitted": animated.get("omitted", []),
             "social": social, "removed": removed}
 
 
-def gif_all(repo_dir: str, data: dict | None = None) -> dict:
-    """showcase.gif from the rendered slide PNGs, fitted to the budget by the ladder."""
+def workers(cpus: int, avail_bytes: int) -> int:
+    """Encoder processes: two cores left free, 1 GiB of free memory each, at most `MAX_WORKERS`."""
+    return max(1, min(MAX_WORKERS, cpus - 2, avail_bytes // 2**30))
+
+
+def _available_memory() -> int:
+    """MemAvailable from /proc/meminfo in bytes; 4 GiB when that cannot be read."""
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return 4 * 2**30
+
+
+def _drop_regular(out_dir: Path) -> None:
+    for name in ANIM_REGULAR:
+        (out_dir / name).unlink(missing_ok=True)
+
+
+def _encode_deck(deck: list, pngs: dict, work: Path) -> tuple[dict, list]:
+    """Encode the animations into `work`; return (file name -> (encoded file, settings), omitted ids).
+
+    A regular file that cannot be fitted is absent from the dict. The hi-res pair is submitted first,
+    so it encodes beside the fitting.
+    """
+    listed = [{"id": s["id"], "layout": s.get("layout")} for s, _ in deck]
+    candidates = {}  # (settings, omitted ids) -> the candidate's file
+    with ProcessPoolExecutor(workers(os.cpu_count() or 1, _available_memory()),
+                             mp_context=multiprocessing.get_context("spawn")) as pool:
+        every = [pngs[s["id"]] for s in listed]
+        files = {name: (work / name, st) for name, st in zip(ANIM_HIRES, anim.HIRES)}
+        hires = [pool.submit(anim.encode, every, out, st) for out, st in files.values()]
+
+        def measure(settings_list, omit):
+            keep = [pngs[s["id"]] for s in listed if s["id"] not in omit]
+            outs = []
+            for st in settings_list:
+                candidates[st, tuple(omit)] = out = work / ("%d.%s" % (len(candidates), st.fmt))
+                outs.append(out)
+            return list(pool.map(anim.encode, itertools.repeat(keep), outs, settings_list))
+
+        webp, gif, omitted = anim.choose(measure, listed)
+        for job in hires:
+            job.result()
+    for name, won in zip(ANIM_REGULAR, (webp, gif)):
+        if won:
+            files[name] = (candidates[won.settings, tuple(omitted)], won.settings)
+    return files, omitted
+
+
+def _install(files: dict, out_dir: Path) -> None:
+    """Move the encoded files into `out_dir`, each through a temporary name there, so none is half-written."""
+    staged = {name: out_dir / ("." + name + ".tmp") for name in files}
+    try:
+        for name, (src, _) in files.items():
+            shutil.copyfile(src, staged[name])
+        for name, tmp in staged.items():
+            os.replace(tmp, out_dir / name)
+    finally:
+        for tmp in staged.values():
+            tmp.unlink(missing_ok=True)
+
+
+def _animation_entry(repo_dir: str, p: Path, st: anim.Settings) -> dict:
+    info = anim.inspect(p)
+    return {"path": _rel(repo_dir, p), "bytes": info["bytes"], "width": info["width"],
+            "height": info["height"], "frames": info["frames"], "settings": dataclasses.asdict(st)}
+
+
+def anim_all(repo_dir: str, data: dict | None = None) -> dict:
+    """The four animations from the rendered slide PNGs (see the module docstring).
+
+    Both regular files are written or neither: after any failure no earlier one is left behind either.
+    """
+    p = _paths(repo_dir)
+    _drop_regular(p["out"])
     try:
         data = data if data is not None else _load(repo_dir)
     except RenderError as e:
         return {"ok": False, "errors": [str(e)]}
-    p = _paths(repo_dir)
     deck = slide_files(data)
     pngs = {s["id"]: p["out"] / (stem + ".png") for s, stem in deck}
     missing = [_rel(repo_dir, f) for f in pngs.values() if not f.is_file()]
     if missing:
         return {"ok": False, "errors": ["render the slides first; missing: %s" % ", ".join(missing)]}
-    out = p["out"] / "showcase.gif"
-    tries = []
-    with tempfile.TemporaryDirectory(prefix="ka0s-showcase-gif-") as td:
-        cand = Path(td) / "cand.gif"
-
-        def size(st):
-            keep = [pngs[s["id"]] for s, _ in deck if s["id"] not in st["omit"]]
-            n = gif.build(keep, cand, st)
-            tries.append({k: st[k] for k in ("frames", "colors", "width", "omit")} | {"bytes": n})
-            return n
-
-        settings, omitted = gif.choose(size, BUDGET, [{"id": s["id"], "layout": s.get("layout")} for s, _ in deck])
-        # choose's last size call was for the settings it returned: keep that candidate.
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(cand, out)
-        n = out.stat().st_size
-    errors = [] if n <= BUDGET else ["showcase.gif is %d bytes even with every feature slide left out" % n]
-    return {"ok": not errors, "errors": errors,
-            "gif": {"path": _rel(repo_dir, out), "bytes": n, "width": settings["width"],
-                    "height": settings["height"], "frames": settings["frames"], "colors": settings["colors"],
-                    "omitted": omitted, "tries": tries}}
+    try:
+        with tempfile.TemporaryDirectory(prefix="ka0s-showcase-anim-") as td:
+            files, omitted = _encode_deck(deck, pngs, Path(td))
+            errors = ["%s does not fit under %d bytes even with every feature slide left out" % (name, anim.LIMIT)
+                      for name in ANIM_REGULAR if name not in files]
+            if errors:
+                files = {name: files[name] for name in ANIM_HIRES}
+            _install(files, p["out"])
+        entries = [_animation_entry(repo_dir, p["out"] / name, files[name][1])
+                   for name in ANIM_REGULAR + ANIM_HIRES if name in files]
+    except Exception as e:  # a worker that raised or was killed: report it, leave nothing to upload
+        _drop_regular(p["out"])
+        return {"ok": False, "errors": ["cannot build the animations: %s: %s" % (type(e).__name__, e)]}
+    return {"ok": not errors, "errors": errors, "animations": entries, "omitted": omitted}
 
 
 def _social(repo_dir, data, deck, base, skins, uris_for, browser, tmp: Path) -> tuple[dict | None, list]:

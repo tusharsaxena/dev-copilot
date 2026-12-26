@@ -26,7 +26,8 @@ Every subcommand prints one JSON object on stdout. Exit codes:
                                              (refused when it already exists)
   venv-status                                what the render venv holds
   venv-ensure [--yes]                        create / complete the render venv
-  crop|render|gif|social <repo>              render steps; re-exec under the venv's Python
+  crop|render|anim|social <repo>             render steps; re-exec under the venv's Python
+                                             (gif: an alias of anim)
 """
 
 import argparse
@@ -53,12 +54,13 @@ EXIT_OK, EXIT_INTERNAL, EXIT_ERR, EXIT_VENV, EXIT_DIRTY, EXIT_UNBUILT = 0, 1, 2,
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = spec.RAW_DIR
 CF_JSON = "docs/curseforge.json"
-RENDER_COMMANDS = ("crop", "render", "gif", "social")
+RENDER_COMMANDS = ("crop", "render", "anim", "gif", "social")
 # The addon's UI code for the staleness count: these folders and any *.xml, never libs/ or tests/.
 UI_PATHSPECS = ("core/", "modules/", "settings/", "ui/", ":(glob)**/*.xml",
                 ":(exclude)libs/", ":(exclude)Libs/", ":(exclude)tests/")
 # Subcommand -> function in showcase.render (built in SS-07); each takes the repo path, returns a dict.
-RENDER_ENTRY = {"crop": "crop_all", "render": "render_all", "gif": "gif_all", "social": "social_all"}
+RENDER_ENTRY = {"crop": "crop_all", "render": "render_all", "anim": "anim_all", "gif": "anim_all",
+                "social": "social_all"}
 
 _GITHUB = re.compile(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 

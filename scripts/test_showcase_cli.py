@@ -386,6 +386,16 @@ class VenvCli(unittest.TestCase):
             self.assertEqual(r.returncode, 3, r.stderr)
             self.assertIn("venv-ensure", json.loads(r.stdout)["errors"][0])
 
+    def test_anim_and_its_gif_alias_without_venv_exit_3(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            for cmd in ("anim", "gif"):
+                with self.subTest(cmd=cmd):
+                    r = subprocess.run([sys.executable, os.path.join(HERE, "showcase", "cli.py"), cmd, home],
+                                       capture_output=True, text=True, env=env, timeout=60)
+                    self.assertEqual(r.returncode, 3, r.stderr)
+                    self.assertIn("venv-ensure", json.loads(r.stdout)["errors"][0])
+
 
 class Wrapper(unittest.TestCase):
     def test_wrapper_runs_cli(self):
