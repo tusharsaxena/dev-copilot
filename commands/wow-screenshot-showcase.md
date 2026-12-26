@@ -316,14 +316,16 @@ or the addon.
    (`git rev-list --count <commit>..HEAD`); it is informational.
 2. **Log in** as Step 6 step 1 says, and open
    `https://authors.curseforge.com/#/projects/<projectId>/media`. Read the gallery (`browser_snapshot`,
-   then `browser_evaluate` for exact values): each image's id, title, file name, URL and featured
+   then `browser_evaluate` for exact values): each item's id, title, file name, URL and featured
    state (a featured item's star is filled), including any item titled Logo and any YouTube video.
-   Reading changes nothing.
+   Record every item's id: these are the **old ids**, the only way to tell what was there before
+   this upload from what it adds, since every upload reuses the same file names. Reading changes
+   nothing.
 3. **Delete list.** The command owns the gallery: it holds the showcase and nothing else. Every item
    there now (old screenshots, a gallery image titled Logo, a YouTube video, and the images an earlier
-   `upload` recorded in `published.curseforge.images`) is deleted once the new set is uploaded and
-   titled. List each with its title and URL. The project's own logo is not a gallery item and is never
-   touched.
+   `upload` recorded in `published.curseforge.images`) is deleted once the new set is uploaded, titled
+   and checked. The delete list is exactly the old ids; list each with its id, title and URL. The
+   project's own logo is not a gallery item and is never touched.
 4. **Add list,** in upload order: `showcase.webp` first, then slides `01…N` (JPEGs). **Every** image gets a
    title and a description: the WebP's title is `<name>: <tagline>` and its description one sentence
    naming what the deck covers; a slide's title is its headline (both lines joined with a space) and
@@ -367,42 +369,51 @@ shown and no browser opens for it until that check passes.
    since the gallery is this command's to keep current.
 3. **Apply exactly what the plan showed, in this order:**
    - **Add** `showcase.webp`, then the slide JPEGs (*Add media* → *Upload or Drag Image*, then
-     `browser_file_upload` with the working-folder copies; several files may go in one chooser). The
-     site titles each upload with a generated `image-attachment_<uuid>` name, so open each new image's
-     editor (hover the card, then its pencil), fill **Title** and **Description**, press *Apply* and
-     close the editor. Match images to files by their CDN file name, never by position.
+     `browser_file_upload` with the working-folder copies; several files may go in one chooser).
+   - **Tell new from old by id.** Reload the page and read every item's id again. The **new ids** are
+     the ids in the gallery now that are not among the old ids of Step 5, read in this run before
+     anything was added. Never tell them apart by file name, title or position: an earlier showcase,
+     or the leftovers of a failed run, carry the same file names. Match files to CDN file names among
+     the new ids only, and use those ids for every step below: titles, the CDN check, order, star,
+     record and README. When the number of new ids is not the number of files uploaded, **stop before
+     Delete**, as a failed CDN check does (below), and tell the owner both numbers and the ids.
+   - **Title** each new id. The site titles each upload with a generated `image-attachment_<uuid>`
+     name, so open the editor of each (hover its card, then its pencil), fill **Title** and
+     **Description**, press *Apply* and close the editor.
    - **Check the CDN copy** of the WebP, before anything is deleted. Reload the page and read the
-     full-size `media.forgecdn.net` URL (not a thumbnail) of the WebP **just added and titled**, not of
-     an older showcase still in the gallery. Download it with
+     full-size `media.forgecdn.net` URL (not a thumbnail) of the new id that is the WebP. Download it
+     with
      `curl -fsSL -o <download> <url>`, where `<download>` is
      `<scratchpad>/showcase-<folder>/cdn/showcase.webp` (make the folder; remove an earlier download
      first), then run
      `ka0s-showcase anim-check <download> --like <path>/media/screenshots/showcase/showcase.webp`.
      Exit 0 means what CurseForge serves is animated and matches the repo file in format, dimensions
      and total time: go on.
-     Anything else, a failed download included, **stops this addon here**: delete nothing, do not
+     Anything else, a failed download included, means **stop before Delete**. **Stop before Delete** (a
+     failed CDN check, or a wrong number of new ids) ends this addon here: delete nothing, do not
      reorder or star, and skip steps 4 to 9 below (the README stays unchanged; nothing is recorded,
-     committed, merged or pushed; the build commit stays on the showcase branch).
-     Delete the `.playwright-mcp/showcase-<folder>` folder. Tell the owner plainly: what CurseForge served (the URL and the check's `errors`, format, size, frames,
-     total time and bytes, or the download error); that the old gallery is whole and the README is
-     unchanged; and that **the new images are still in the gallery** beside the old ones (the next
-     `upload` that passes deletes them with the rest). With `all`, go on with the next addon.
+     committed, merged or pushed; the build commit stays on the showcase branch). Delete the
+     `.playwright-mcp/showcase-<folder>` folder. Tell the owner plainly: why it stopped (for the CDN
+     check, what CurseForge served: the URL and the check's `errors`, format, size, frames, total time
+     and bytes, or the download error); that the old gallery is whole and the README is unchanged; and
+     that **the new images are still in the gallery** beside the old ones (the next `upload` that passes
+     deletes them with the rest). With `all`, go on with the next addon.
    - **Delete** every item on the delete list, one at a time (hover the card, then its trash button,
-     then *OK* in the site's dialog). Only after every new image is uploaded and titled and the CDN
-     check has passed.
-   - **Order** through *Reorder gallery*: WebP, slides in deck order. Save the order (skip when the
-     gallery already reads in that order).
-   - **Star** the WebP as the featured image.
+     then *OK* in the site's dialog). Delete exactly the old ids, finding each card by its id, and no
+     other item. Only after every new image is uploaded and titled and the CDN check has passed.
+   - **Order** through *Reorder gallery*: the new ids, WebP first, slides in deck order. Save the order
+     (skip when the gallery already reads in that order).
+   - **Star** the new WebP id as the featured image.
    - Reload the page and read the gallery back: the order, the featured star, and each image's id,
      `media.forgecdn.net` URL, title and description. An image with a generated or empty title or an
      empty description is fixed now; an image that did not upload, or an order or star that did not
      stick, is reported as such with what the site shows; never retry blindly.
 4. **Record.** Write `published.curseforge` into `showcase.json` with Edit: `projectId`, `date`
-   (today), and `images` (one entry per uploaded image: `id`, `file` (the repo file name, such as
+   (today), and `images` (one entry per new id: `id`, `file` (the repo file name, such as
    `02-spell-categories.jpg` or `showcase.webp`), `title`, `url`). Replace the previous list whole: it
    is the only source of ids a later `upload` may delete. Validate again.
-5. **README,** written only after the upload, from the CDN URLs read back in step 3. Write the slides
-   to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of `{caption, url, alt}`, one per
+5. **README,** written only after the upload, from the CDN URLs of the new ids read back in step 3. Write the
+   slides to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of `{caption, url, alt}`, one per
    slide in deck order with its headline as `caption` and `alt` and its CDN `url`. Run
    `ka0s-showcase readme-screenshots <path> <items.json> --hero <WebP url> --hero-alt "<name>: <tagline>"`.
    It puts the WebP on its own line directly below the badges at the top of the README (replacing the

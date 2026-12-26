@@ -426,6 +426,17 @@ class ShowcaseAnimation(unittest.TestCase):
         upload = text[text.index("## Step 6"):text.index("## Step 7")]
         self.assertIn("ka0s-showcase anim-check <download> --like", upload)
         self.assertLess(upload.index("ka0s-showcase anim-check"), upload.index("**Delete** every item"))
+    def test_new_gallery_items_are_told_from_old_ones_by_id(self):
+        # every upload uses the same file names, so a name alone can pick the previous showcase
+        text = " ".join(read(self.SPEC).split())
+        plan = text[text.index("## Step 5"):text.index("## Step 6")]
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        self.assertIn("Record every item's id: these are the **old ids**", plan)
+        self.assertIn("The **new ids** are the ids in the gallery now that are not among the old ids", upload)
+        self.assertIn("Match files to CDN file names among the new ids only", upload)
+        self.assertIn("is not the number of files uploaded, **stop before Delete**", upload)
+        self.assertIn("Delete exactly the old ids", upload)
+        self.assertLess(upload.index("The **new ids** are"), upload.index("**Check the CDN copy**"))
 
 
 class SettingsCoverageSpec(unittest.TestCase):
