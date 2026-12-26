@@ -1,6 +1,6 @@
 # Showcase animations: WebP and GIF, regular and hi-res
 
-Status: awaiting the owner's approval. Source: LibKa0s issue #145 and the owner's rulings of 2026-12-27.
+Status: approved by the owner 2026-12-27. Source: LibKa0s issue #145 and the owner's rulings of 2026-12-27.
 Repo: dev-copilot (`/dev-copilot:wow-screenshot-showcase`, `scripts/showcase/`).
 
 ## Intent
