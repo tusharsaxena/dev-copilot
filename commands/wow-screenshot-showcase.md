@@ -415,7 +415,12 @@ shown and no browser opens for it until that check passes.
    - Reload the page and read the gallery back: the order, the featured star, and each new id's
      `media.forgecdn.net` URL, title and description. An image with a generated or empty title or an
      empty description is fixed now; an order or star that did not stick is reported as such with what
-     the site shows; never retry blindly.
+     the site shows; never retry blindly. **One read is not proof:** CurseForge's servers cache the
+     gallery separately, so for some minutes after a write a reload can list a deleted item again or
+     show an old title, order or star. When a read is not what was written, read again on fresh loads
+     (`about:blank`, then the Media tab), several times over a few minutes, and never repeat a write on
+     a single read. A read that shows everything as written settles it; an item wrong in every read
+     did not stick.
 4. **Record.** Write `published.curseforge` into `showcase.json` with Edit: `projectId`, `date`
    (today), and `images` (one entry per new id: `id`, `file` (the repo file name, such as
    `02-spell-categories.jpg` or `showcase.webp`), `title`, `url`). Replace the previous list whole: it

@@ -184,8 +184,12 @@ publishes the README as merged and never edits it.
    (no relative links to rewrite), the page may `fetch` it from
    `raw.githubusercontent.com/<owner>/<repo>/<commit>/README.md` instead of carrying the text inline,
    after checking its sha256 against `describe`'s. Read it back with `getText` and check it equals
-   `description` before saving.
-6. Save. Reload the tab, switch to Markdown mode again and read the text back. Equal to `description`
+   `description`. Setting the content from code does not mark the form as changed, and Save then sends
+   nothing: put the cursor at the end of the text, type a space, then Backspace with real key presses
+   (`browser_press_key`), and check `getText` still equals `description`.
+6. Save, and wait for the `PUT` to `/_api/projects/<id>/save` to answer 200; no such request means
+   nothing was saved. Then open `about:blank` and the tab again (a plain reload can show a local
+   draft), switch to Markdown mode and read the text back. Equal to `description`
    by the step 3 comparison: report `updated`. Not equal: report the field as **did not stick** with
    the word diff, and do not retry blindly.
 

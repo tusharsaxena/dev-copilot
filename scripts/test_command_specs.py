@@ -462,6 +462,22 @@ class ShowcaseAnimation(unittest.TestCase):
         self.assertIn("Delete exactly the old ids", upload)
         self.assertLess(upload.index("The **new ids** are"), upload.index("**Check the CDN copy**"))
 
+    def test_a_stale_gallery_read_repeats_no_write(self):
+        # CurseForge's servers cache the gallery apart: a deleted item or an old title can come back for a while
+        text = " ".join(read(self.SPEC).split())
+        back = text[text.index("read the gallery back: the order"):text.index("4. **Record.**")]
+        self.assertIn("One read is not proof", back)
+        self.assertIn("never repeat a write on a single read", back)
+
+    def test_description_save_needs_a_keystroke(self):
+        # setContent alone leaves the form clean, so Save sends nothing
+        text = " ".join(read("commands/wow-update-curseforge-project.md").split())
+        sync = text[text.index("5. Replace the **whole** Markdown text"):text.index("## Step 5")]
+        self.assertLess(sync.index("setContent(doc, true)"), sync.index("type a space, then Backspace"))
+        self.assertLess(sync.index("type a space, then Backspace"), sync.index("6. Save"))
+        self.assertIn("`PUT` to `/_api/projects/<id>/save`", sync)
+        self.assertIn("`about:blank`", sync)
+
 
 class SettingsCoverageSpec(unittest.TestCase):
     """wow-settings-coverage (DC-COV, LibKa0s#164): its argument hint, its `all` roster read over the
