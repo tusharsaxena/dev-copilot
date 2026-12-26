@@ -425,7 +425,31 @@ class ShowcaseAnimation(unittest.TestCase):
         text = read(self.SPEC)
         upload = text[text.index("## Step 6"):text.index("## Step 7")]
         self.assertIn("ka0s-showcase anim-check <download> --like", upload)
-        self.assertLess(upload.index("ka0s-showcase anim-check"), upload.index("**Delete** every item"))
+        self.assertLess(upload.index("ka0s-showcase anim-check <download>"), upload.index("**Delete** every item"))
+
+    def test_a_failed_check_deletes_nothing(self):
+        text = " ".join(read(self.SPEC).split())
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        branch = upload[upload.index("**Check the CDN copy**"):upload.index("**Delete** every item")]
+        self.assertIn("**Stop before Delete** (", branch)
+        self.assertIn("ends this addon here: delete nothing", branch)
+
+    def test_the_record_is_not_the_delete_list(self):
+        # a failed run records nothing, so its leftovers are only known from the gallery
+        text = " ".join(read(self.SPEC).split())
+        self.assertNotIn("only source of ids", text)
+        self.assertIn("the delete list always comes from the gallery itself (Step 5)", text)
+
+    def test_uploads_finish_before_the_gallery_is_reread(self):
+        text = " ".join(read(self.SPEC).split())
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        wait = "wait until every file's upload shows as finished"
+        self.assertIn(wait, upload)
+        self.assertLess(upload.index(wait), upload.index("Reload the page and read every item's id again"))
+        self.assertIn("Never upload a file again", upload)
+        self.assertIn("More new ids than files uploaded stops at once", upload)
+        self.assertIn("downloads but fails `anim-check` stops at once", upload)
+
     def test_new_gallery_items_are_told_from_old_ones_by_id(self):
         # every upload uses the same file names, so a name alone can pick the previous showcase
         text = " ".join(read(self.SPEC).split())
@@ -434,7 +458,7 @@ class ShowcaseAnimation(unittest.TestCase):
         self.assertIn("Record every item's id: these are the **old ids**", plan)
         self.assertIn("The **new ids** are the ids in the gallery now that are not among the old ids", upload)
         self.assertIn("Match files to CDN file names among the new ids only", upload)
-        self.assertIn("is not the number of files uploaded, **stop before Delete**", upload)
+        self.assertIn("still fewer new ids than files uploaded, **stop before Delete**", upload)
         self.assertIn("Delete exactly the old ids", upload)
         self.assertLess(upload.index("The **new ids** are"), upload.index("**Check the CDN copy**"))
 

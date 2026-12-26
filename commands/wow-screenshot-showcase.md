@@ -370,13 +370,18 @@ shown and no browser opens for it until that check passes.
 3. **Apply exactly what the plan showed, in this order:**
    - **Add** `showcase.webp`, then the slide JPEGs (*Add media* → *Upload or Drag Image*, then
      `browser_file_upload` with the working-folder copies; several files may go in one chooser).
-   - **Tell new from old by id.** Reload the page and read every item's id again. The **new ids** are
-     the ids in the gallery now that are not among the old ids of Step 5, read in this run before
-     anything was added. Never tell them apart by file name, title or position: an earlier showcase,
-     or the leftovers of a failed run, carry the same file names. Match files to CDN file names among
-     the new ids only, and use those ids for every step below: titles, the CDN check, order, star,
-     record and README. When the number of new ids is not the number of files uploaded, **stop before
-     Delete**, as a failed CDN check does (below), and tell the owner both numbers and the ids.
+     Then wait until every file's upload shows as finished, or as failed, before you reload or leave
+     the page: a reload during an upload can cancel it or read too few ids. Never upload a file again,
+     whatever happens below.
+   - **Tell new from old by id.** Reload the page and read every item's id again. The **new ids** are the
+     ids in the gallery now that are not among the old ids of Step 5, read in this run before anything
+     was added. Never tell them apart by file name, title or position: an earlier showcase, or the
+     leftovers of a failed run, carry the same file names. There must be one new id for each file
+     uploaded. With fewer, wait and re-read, a few times over about a minute; if there are still fewer
+     new ids than files uploaded, **stop before Delete** (below). More new ids than files uploaded stops
+     at once: **stop before Delete**, without re-reading. Either way, tell the owner both numbers and
+     the ids. Match files to CDN file names among the new ids only, once the count is right, and use
+     those ids for every step below: titles, the CDN check, order, star, record and README.
    - **Title** each new id. The site titles each upload with a generated `image-attachment_<uuid>`
      name, so open the editor of each (hover its card, then its pencil), fill **Title** and
      **Description**, press *Apply* and close the editor.
@@ -389,29 +394,33 @@ shown and no browser opens for it until that check passes.
      `ka0s-showcase anim-check <download> --like <path>/media/screenshots/showcase/showcase.webp`.
      Exit 0 means what CurseForge serves is animated and matches the repo file in format, dimensions
      and total time: go on.
-     Anything else, a failed download included, means **stop before Delete**. **Stop before Delete** (a
-     failed CDN check, or a wrong number of new ids) ends this addon here: delete nothing, do not
-     reorder or star, and skip steps 4 to 9 below (the README stays unchanged; nothing is recorded,
-     committed, merged or pushed; the build commit stays on the showcase branch). Delete the
-     `.playwright-mcp/showcase-<folder>` folder. Tell the owner plainly: why it stopped (for the CDN
-     check, what CurseForge served: the URL and the check's `errors`, format, size, frames, total time
-     and bytes, or the download error); that the old gallery is whole and the README is unchanged; and
-     that **the new images are still in the gallery** beside the old ones (the next `upload` that passes
-     deletes them with the rest). With `all`, go on with the next addon.
+     A download that errors: wait and download again, a few times over about a minute; if it still errors,
+     **stop before Delete**. A file that downloads but fails `anim-check` stops at once: **stop before
+     Delete**.
+     **Stop before Delete** (a CDN download that still errors, a copy that fails `anim-check`, or a
+     wrong number of new ids) ends this addon here: delete nothing, do not reorder or star, and skip
+     steps 4 to 9 below (the README stays unchanged; nothing is recorded, committed, merged or pushed;
+     the build commit stays on the showcase branch). Delete the `.playwright-mcp/showcase-<folder>`
+     folder. Tell the owner plainly: why it stopped (for the CDN check, what CurseForge served: the URL
+     and the check's `errors`, format, size, frames, total time and bytes, or the download error); that
+     the old gallery is whole and the README is unchanged; and that **the new images that did upload are
+     still in the gallery** beside the old ones (the next `upload` that passes deletes them with the
+     rest). With `all`, go on with the next addon.
    - **Delete** every item on the delete list, one at a time (hover the card, then its trash button,
      then *OK* in the site's dialog). Delete exactly the old ids, finding each card by its id, and no
      other item. Only after every new image is uploaded and titled and the CDN check has passed.
    - **Order** through *Reorder gallery*: the new ids, WebP first, slides in deck order. Save the order
      (skip when the gallery already reads in that order).
    - **Star** the new WebP id as the featured image.
-   - Reload the page and read the gallery back: the order, the featured star, and each image's id,
+   - Reload the page and read the gallery back: the order, the featured star, and each new id's
      `media.forgecdn.net` URL, title and description. An image with a generated or empty title or an
-     empty description is fixed now; an image that did not upload, or an order or star that did not
-     stick, is reported as such with what the site shows; never retry blindly.
+     empty description is fixed now; an order or star that did not stick is reported as such with what
+     the site shows; never retry blindly.
 4. **Record.** Write `published.curseforge` into `showcase.json` with Edit: `projectId`, `date`
    (today), and `images` (one entry per new id: `id`, `file` (the repo file name, such as
    `02-spell-categories.jpg` or `showcase.webp`), `title`, `url`). Replace the previous list whole: it
-   is the only source of ids a later `upload` may delete. Validate again.
+   records what this run published; the delete list always comes from the gallery itself (Step 5).
+   Validate again.
 5. **README,** written only after the upload, from the CDN URLs of the new ids read back in step 3. Write the
    slides to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of `{caption, url, alt}`, one per
    slide in deck order with its headline as `caption` and `alt` and its CDN `url`. Run
@@ -475,7 +484,7 @@ End with, per addon:
   `showcase/` files, `README.md`), the commit that holds them and its branch, and after `upload`
   the merge commit on the default branch and the pushed head (or why the push did not happen);
 - what the owner still owes: captures to take, a mapping or deck to approve, a branch to merge or
-  push when Step 9 could not, a failed CDN check, a GitHub sign-in or a social preview that did not stick; and every
+  push when Step 9 could not, a stop before Delete, a GitHub sign-in or a social preview that did not stick; and every
   addon skipped, with its reason.
 
 The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.
