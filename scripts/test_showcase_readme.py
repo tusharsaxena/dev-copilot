@@ -109,6 +109,21 @@ class SetHero(unittest.TestCase):
         self.assertIn("![Shot](https://cdn/a.png)", out)
         self.assertIn("![S](https://cdn/s.gif)", out)
 
+    def test_webp_replaces_a_gif_hero(self):
+        out = set_hero(set_hero(self.BADGES, "https://cdn/old.gif", "Old"), "https://cdn/new.webp", "New")
+        self.assertNotIn(".gif", out)
+        self.assertEqual(out.count(".webp"), 1)
+        self.assertEqual(set_hero(out, "https://cdn/new.webp", "New"), out)
+
+    def test_webp_after_badges_with_no_blank_line(self):
+        # an image line touching the badges is part of the badge block, never taken for the hero
+        for ext in ("gif", "webp"):
+            with self.subTest(ext=ext):
+                src = self.BADGES.replace("b)\n", "b)\n![Anim](https://cdn/badge.%s)\n" % ext)
+                out = set_hero(src, "https://cdn/s.webp", "S")
+                self.assertEqual(out, src.replace("\nIntro", "\n![S](https://cdn/s.webp)\n\nIntro"))
+                self.assertEqual(set_hero(out, "https://cdn/s.webp", "S"), out)
+
 
 class AbsolutizeLinks(unittest.TestCase):
     def a(self, text):

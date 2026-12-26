@@ -26,7 +26,12 @@ Every subcommand prints one JSON object on stdout. Exit codes:
                                              (refused when it already exists)
   venv-status                                what the render venv holds
   venv-ensure [--yes]                        create / complete the render venv
-  crop|render|gif|social <repo>              render steps; re-exec under the venv's Python
+  crop|render|anim|social <repo>             render steps; re-exec under the venv's Python
+                                             (gif: an alias of anim)
+  anim-check <file> [--like <file>]          what a showcase animation holds; fails when it is not
+                                             animated, or (without --like) not under the size limit,
+                                             or (with --like) differs from that file in format,
+                                             size or total time; re-execs under the venv's Python
 """
 
 import argparse
@@ -53,12 +58,13 @@ EXIT_OK, EXIT_INTERNAL, EXIT_ERR, EXIT_VENV, EXIT_DIRTY, EXIT_UNBUILT = 0, 1, 2,
 SHOWCASE_JSON = "media/screenshots/showcase.json"
 CAPTURES_DIR = spec.RAW_DIR
 CF_JSON = "docs/curseforge.json"
-RENDER_COMMANDS = ("crop", "render", "gif", "social")
+RENDER_COMMANDS = ("crop", "render", "anim", "gif", "social")
 # The addon's UI code for the staleness count: these folders and any *.xml, never libs/ or tests/.
 UI_PATHSPECS = ("core/", "modules/", "settings/", "ui/", ":(glob)**/*.xml",
                 ":(exclude)libs/", ":(exclude)Libs/", ":(exclude)tests/")
 # Subcommand -> function in showcase.render (built in SS-07); each takes the repo path, returns a dict.
-RENDER_ENTRY = {"crop": "crop_all", "render": "render_all", "gif": "gif_all", "social": "social_all"}
+RENDER_ENTRY = {"crop": "crop_all", "render": "render_all", "anim": "anim_all", "gif": "anim_all",
+                "social": "social_all"}
 
 _GITHUB = re.compile(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 
@@ -341,7 +347,8 @@ def _in_venv():
     return os.path.realpath(sys.prefix) == os.path.realpath(venvboot.venv_dir())
 
 
-def cmd_render_step(args, argv):
+def _ensure_venv(argv):
+    """Return when already under the venv's Python; else re-exec `cli.py argv` with it."""
     if not _in_venv():
         py = venvboot.venv_python()
         if not os.path.isfile(py):
@@ -349,19 +356,57 @@ def cmd_render_step(args, argv):
                            "owner's OK, `venv-ensure --yes`" % venvboot.venv_dir(), code=EXIT_VENV)
         sys.stdout.flush()
         os.execv(py, [py, os.path.realpath(__file__), *argv])
+
+
+def _incomplete_venv(e):
+    return CliError("the render venv is incomplete: %s (run `ka0s-showcase venv-ensure`)" % e,
+                    code=EXIT_VENV)
+
+
+def cmd_render_step(args, argv):
+    _ensure_venv(argv)
     try:
         import showcase.render as render
     except ImportError as e:
         if getattr(e, "name", None) == "showcase.render":
             raise CliError("%s is not built in this version" % args.cmd, code=EXIT_UNBUILT)
-        raise CliError("the render venv is incomplete: %s (run `ka0s-showcase venv-ensure`)" % e,
-                       code=EXIT_VENV)
+        raise _incomplete_venv(e)
     fn = getattr(render, RENDER_ENTRY[args.cmd], None)
     if fn is None:
         raise CliError("%s is not built in this version" % args.cmd, code=EXIT_UNBUILT)
     result = fn(_repo_path(args.repo))
     ok = not (isinstance(result, dict) and result.get("errors"))
     return (EXIT_OK if ok else EXIT_ERR), result
+
+
+def _inspect(path):
+    """`anim.inspect` of `path`; an unreadable file is a CliError, a venv without Pillow exit 3."""
+    from showcase import anim
+    try:
+        return anim.inspect(path)
+    except ImportError as e:
+        raise _incomplete_venv(e)
+    except (OSError, ValueError, SyntaxError, EOFError) as e:  # what Pillow raises on a bad file
+        raise CliError("cannot read %s: %s" % (path, e), path=path)
+
+
+def cmd_anim_check(args, argv):
+    _ensure_venv(argv)
+    from showcase import anim
+    found = _inspect(args.file)
+    fits = anim.fits(found["bytes"])
+    errors = []
+    if found["frames"] < 2:
+        errors.append("%s is not animated (1 frame)" % args.file)
+    if args.like:
+        # Not the frame count or bytes: Pillow merges equal neighboring slides, a site may re-encode.
+        want = _inspect(args.like)
+        errors += ["%s is %s, but %s in %s" % (key, found[key], want[key], args.like)
+                   for key in ("format", "width", "height", "totalMs") if found[key] != want[key]]
+    elif not fits:
+        errors.append("%s is %d bytes; it must be under %d" % (args.file, found["bytes"], anim.LIMIT))
+    ok = not errors
+    return (EXIT_OK if ok else EXIT_ERR), dict(found, ok=ok, fits=fits, errors=errors)
 
 
 # ---------------------------------------------------------------- entry point
@@ -374,6 +419,9 @@ def _parser():
     s.add_argument("targets", nargs="*")
     for name in ("validate", "match", "describe", "staleness", "cf-desired") + RENDER_COMMANDS:
         sub.add_parser(name).add_argument("repo")
+    s = sub.add_parser("anim-check")
+    s.add_argument("file")
+    s.add_argument("--like")
     s = sub.add_parser("readme-screenshots")
     s.add_argument("repo")
     s.add_argument("items")
@@ -411,6 +459,8 @@ def main(argv=None) -> int:
     try:
         if args.cmd in RENDER_COMMANDS:
             code, result = cmd_render_step(args, argv)
+        elif args.cmd == "anim-check":
+            code, result = cmd_anim_check(args, argv)
         else:
             code, result = COMMANDS[args.cmd](args)
     except CliError as e:

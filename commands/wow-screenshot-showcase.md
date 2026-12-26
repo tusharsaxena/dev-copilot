@@ -1,15 +1,16 @@
 ---
-description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, an animated GIF and a social preview, every uploaded file under 1.9 MB; upload waits for the owner's check of the rendered deck (no-review skips it), prints exactly what it will change, then adds and titles the new images, clears every other gallery item, puts the GIF below the README badges, rewrites the README Screenshots section, sets the GitHub social preview in the browser, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
+description: Take a Ka0s addon from raw in-game captures to a published CurseForge gallery. identify drafts the shot list and slide copy into media/screenshots/showcase.json and prints the capture checklist; build matches the owner's captures, crops and QCs them, places the callouts and renders 1920x1080 slides, a skin Fan, the deck as an animated WebP and GIF (regular and hi-res) and a social preview, each slide JPEG under 1.9 MB and the uploaded WebP under 2,000,000 bytes; upload waits for the owner's check of the rendered deck (no-review skips it), prints exactly what it will change, then adds and titles the new images, checks CurseForge still serves the WebP animated, clears every other gallery item, puts the WebP below the README badges, rewrites the README Screenshots section, sets the GitHub social preview in the browser, merges the showcase branch into the default branch, pushes it and runs the CurseForge description sync (upload dry-run stops after the plan). Every step commits its files on the addon's showcase branch. The scope is the addon at the cwd, the addons you name, or all.
 argument-hint: [identify | build | upload] [all | <Addon>...] [dry-run] [no-review]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_drag, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
 
 Turn a Ka0s addon's raw in-game captures into a branded showcase deck (a title slide, the main
-features with numbered callouts, and a Fan of every skin), an animated GIF of the deck and a GitHub
-social card; publish them to the addon's CurseForge gallery; and link them in the README, which then
+features with numbered callouts, and a Fan of every skin), the deck as animated WebP and GIF files
+and a GitHub social card; publish them to the addon's CurseForge gallery; and link them in the README, which then
 becomes the CurseForge description. For one addon, several, or the whole roster, and again whenever
 the UI changes. Design: `docs/superpowers/specs/2026-12-10-screenshot-showcase-design.md` in this
 plugin; the approved look is the mockup source beside it (`2026-12-10-screenshot-showcase-mockup/`).
+The animated files: `docs/superpowers/specs/2026-12-27-showcase-animations-design.md`.
 
 The command never takes a screenshot: in-game capture is the owner's, and the command tells them what
 to capture. Everything it writes in an addon lives under `media/screenshots/`, which `.pkgmeta`
@@ -17,7 +18,8 @@ ignores, so nothing ships in the addon's zip.
 
 **Never, in any mode:**
 
-- delete anything from a CurseForge gallery before the new GIF and slides are uploaded and titled, or
+- delete anything from a CurseForge gallery before the new WebP and slides are uploaded and titled
+  and the WebP's CDN copy has passed its check (Step 6 step 3), or
   touch the project's own logo (set on the General tab by `wow-update-curseforge-project`, not a
   gallery item); the gallery itself belongs to this command (see `## Upload`);
 - upload or publish a capture that shows a character name, guild, chat, whisper, friend list or any
@@ -80,7 +82,10 @@ The files, per addon (all under `media/screenshots/`):
 | `captures/crops/<shot-id>.png`, `captures/crops/<shot-id>--<slide-id>.png` (a later slide's own crop of the same shot), `captures/crops/skin-<key>.png` | cleaned crops, rebuilt from the captures on every run | yes |
 | `captures/crops/qc/<crop>-edges.png` | the crop QC's zoomed edge sheets | yes |
 | `showcase/<NN>-<slug>.png` and `.jpg` | rendered slides, 1920x1080; the JPEG is uploaded | yes |
-| `showcase/showcase.gif` | the animated deck, 960x540 | yes |
+| `showcase/showcase.webp` | the animated deck, 1920x1080 lossy (narrower only if it must be), under 2,000,000 bytes; **the only animation uploaded**: CurseForge featured image and README hero | yes |
+| `showcase/showcase.gif` | the animated deck as a GIF, up to 1920 wide, under 2,000,000 bytes; not uploaded | yes |
+| `showcase/showcase-hires.webp` | the animated deck, 1920x1080 lossless, no size limit; not uploaded | yes |
+| `showcase/showcase-hires.gif` | the animated deck, 1920x1080, 256 colors per slide, no size limit; not uploaded | yes |
 | `showcase/social-preview.png` | 1280x640 GitHub social card | yes |
 
 Older files in `media/screenshots/` (hand-annotated shots, the `skins/vN/` galleries) are left alone.
@@ -268,17 +273,28 @@ A rerun overwrites `showcase/`; git keeps the history.
 8. **Render.** `ka0s-showcase render <path>`. It re-crops, re-running the crop QC (a `qcFlags` entry in its report sends you back to step 6),
    keeping the capture stamp (only `crop` moves it, so a copy or target edit does not hide UI commits the captures never saw), draws a
    blurred backdrop from the hero capture, renders every slide to `showcase/<NN>-<slug>.png` at 1920x1080 with a JPEG beside it
-   (quality stepped down from 92 until it fits 1.9 MB), builds `showcase.gif` (960x540, about 2.8 s per
-   slide, the same soft wipe between every pair of slides, one 128-color palette, fitted to 1.9 MB by stepping
-   frames, then colors, then width, then leaving feature slides out of the GIF), and
-   `social-preview.png` (re-saved with a 256-color palette when over GitHub's 1 MB limit; a warning
-   names it when still over). Its report lists every file with bytes and size, `warnings`, the GIF's
-   `omitted` slides and `errors`. Errors stop the step. To redo only the GIF or the card, run
-   `ka0s-showcase gif <path>` or `ka0s-showcase social <path>`.
-9. **Show the owner every slide and the GIF**: view each PNG yourself first (a callout on the wrong
+   (quality stepped down from 92 until it fits 1.9 MB), makes `social-preview.png` (re-saved with a
+   256-color palette when over GitHub's 1 MB limit; a warning names it when still over), and builds
+   the four animations. Each holds a slide 2.8 s, loops forever and changes slides with a hard cut:
+   - `showcase.webp` and `showcase.gif`, the regular pair, each strictly under 2,000,000 bytes. The
+     WebP is 1920 wide at the highest quality from 100 down to 75 that fits; if none does, it gets
+     narrower at quality 75, not below 1280. The GIF is searched over widths from 1920 down to 960
+     and 256, 192 or 128 colors per slide, and of those that fit the one closest to the original
+     slides is kept.
+   - When either still does not fit, feature slides are left out from the end of the deck, the same
+     ones from both regular files; the title and skins slides stay. When nothing fits, the step fails
+     and neither regular file is written.
+   - `showcase-hires.webp` (lossless) and `showcase-hires.gif` (256 colors per slide), 1920x1080,
+     every slide, no size limit.
+
+   Its report lists every file with bytes and size, `warnings`, the `animations` (each with its
+   dimensions, frames and settings), the `omitted` slides and `errors`. Errors stop the step. To redo
+   only the four animations or the card, run `ka0s-showcase anim <path>` or
+   `ka0s-showcase social <path>`.
+9. **Show the owner every slide and `showcase.webp`**: view each PNG yourself first (a callout on the wrong
    element, a dot sitting on the content it points at instead of beside it, crossed leaders or clipped
    text means fix the target or copy and render again), then send the files to the owner with SendUserFile when it is available, else list their
-   paths. Name any slide the GIF left out (each is still uploaded on its own). The owner may edit the
+   paths. Name any slide the regular animations left out (each is still uploaded on its own). The owner may edit the
    copy or targets; render again after each change.
 10. **First deck checkpoint.** The first deck the renderer produces for AuraMaster is the owner's
    approval checkpoint for the look: until they approve it, `build all` builds AuraMaster alone
@@ -291,30 +307,35 @@ A rerun overwrites `showcase/`; git keeps the history.
 The first half of `upload`, and all of `upload dry-run`: it reads, and writes nothing to CurseForge
 or the addon.
 
-1. **Ready?** Every slide's JPEG, `showcase.gif` and `social-preview.png` exist and `showcase.json`
-   validates. When not, say "run `build` first" and stop for this addon. When
+1. **Ready?** Every slide's JPEG, `showcase.webp` and `social-preview.png` exist, `showcase.json`
+   validates, and `ka0s-showcase anim-check <path>/media/screenshots/showcase/showcase.webp` exits 0
+   (it is animated and under 2,000,000 bytes). It runs here, before the browser opens. Exit 3 means
+   the render venv is missing: set it up as Step 4 step 1 says and run the check again. Any other
+   failure: show its `errors`, say "run `build` first" and stop for this addon. When
    `capture.commit` is not the addon's `HEAD`, say how many commits behind it is
    (`git rev-list --count <commit>..HEAD`); it is informational.
 2. **Log in** as Step 6 step 1 says, and open
    `https://authors.curseforge.com/#/projects/<projectId>/media`. Read the gallery (`browser_snapshot`,
-   then `browser_evaluate` for exact values): each image's id, title, file name, URL and featured
+   then `browser_evaluate` for exact values): each item's id, title, file name, URL and featured
    state (a featured item's star is filled), including any item titled Logo and any YouTube video.
-   Reading changes nothing.
+   Record every item's id: these are the **old ids**, the only way to tell what was there before
+   this upload from what it adds, since every upload reuses the same file names. Reading changes
+   nothing.
 3. **Delete list.** The command owns the gallery: it holds the showcase and nothing else. Every item
    there now (old screenshots, a gallery image titled Logo, a YouTube video, and the images an earlier
-   `upload` recorded in `published.curseforge.images`) is deleted once the new set is uploaded and
-   titled. List each with its title and URL. The project's own logo is not a gallery item and is never
-   touched.
-4. **Add list,** in upload order: the GIF first, then slides `01…N` (JPEGs). **Every** image gets a
-   title and a description: the GIF's title is `<name>: <tagline>` and its description one sentence
+   `upload` recorded in `published.curseforge.images`) is deleted once the new set is uploaded, titled
+   and checked. The delete list is exactly the old ids; list each with its id, title and URL. The
+   project's own logo is not a gallery item and is never touched.
+4. **Add list,** in upload order: `showcase.webp` first, then slides `01…N` (JPEGs). **Every** image gets a
+   title and a description: the WebP's title is `<name>: <tagline>` and its description one sentence
    naming what the deck covers; a slide's title is its headline (both lines joined with a space) and
    its description its body (the caption and alt text), each within the site's limits (title 128,
    description 256 characters). Each upload copies the file under a stable name,
-   `<folder lowercased>-showcase.gif` and `<folder lowercased>-showcase-NN.jpg`, since CurseForge names
+   `<folder lowercased>-showcase.webp` and `<folder lowercased>-showcase-NN.jpg`, since CurseForge names
    its CDN file after it, into `<cwd>/.playwright-mcp/showcase-<folder>/`: the browser's file upload
    reads only from the working folder, not the scratchpad. Delete that folder after the upload.
-5. **Final order:** GIF, slides in deck order; the GIF starred as featured.
-6. **README diff.** Build what the upload would write, with placeholder URLs: the GIF on its own line
+5. **Final order:** WebP, slides in deck order; the WebP starred as featured.
+6. **README diff.** Build what the upload would write, with placeholder URLs: the WebP on its own line
    directly below the badges, and the slides as the `## Screenshots` block. Show both against the
    current README (Step 6 step 5 says what is replaced and what is kept).
 7. **Description diff.** Run `wow-update-curseforge-project`'s check for the description alone:
@@ -326,8 +347,11 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
 
 ## Step 6 — `upload`
 
+First run Step 5 step 1 (**Ready?**) for the addon, with or without `no-review`: the deck is not
+shown and no browser opens for it until that check passes.
+
 0. **Deck check (a pause for the owner).** Nothing is uploaded until the owner has looked at the
-   rendered deck and approved it, unless `no-review` was passed. Send every slide PNG and the GIF
+   rendered deck and approved it, unless `no-review` was passed. Send every slide PNG and `showcase.webp`
    with SendUserFile (else list their paths), then ask with AskUserQuestion: *Upload this deck for
    <Folder>?*, with **Upload it** and **Stop, I want changes**. The pause applies whether `upload`
    follows `build` in the same run or runs on its own, and with `all` it is asked per addon. Stop, or
@@ -344,35 +368,70 @@ Print one block per addon: Delete, Add, Order, README diff, Description diff.
    diff. With `dry-run`, stop here. Otherwise go straight on: the delete list needs no confirmation,
    since the gallery is this command's to keep current.
 3. **Apply exactly what the plan showed, in this order:**
-   - **Add** the GIF, then the slide JPEGs (*Add media* → *Upload or Drag Image*, then
-     `browser_file_upload` with the working-folder copies; several files may go in one chooser). The
-     site titles each upload with a generated `image-attachment_<uuid>` name, so open each new image's
-     editor (hover the card, then its pencil), fill **Title** and **Description**, press *Apply* and
-     close the editor. Match images to files by their CDN file name, never by position.
+   - **Add** `showcase.webp`, then the slide JPEGs (*Add media* → *Upload or Drag Image*, then
+     `browser_file_upload` with the working-folder copies; several files may go in one chooser).
+     Then wait until every file's upload shows as finished, or as failed, before you reload or leave
+     the page: a reload during an upload can cancel it or read too few ids. Never upload a file again,
+     whatever happens below.
+   - **Tell new from old by id.** Reload the page and read every item's id again. The **new ids** are the
+     ids in the gallery now that are not among the old ids of Step 5, read in this run before anything
+     was added. Never tell them apart by file name, title or position: an earlier showcase, or the
+     leftovers of a failed run, carry the same file names. There must be one new id for each file
+     uploaded. With fewer, wait and re-read, a few times over about a minute; if there are still fewer
+     new ids than files uploaded, **stop before Delete** (below). More new ids than files uploaded stops
+     at once: **stop before Delete**, without re-reading. Either way, tell the owner both numbers and
+     the ids. Match files to CDN file names among the new ids only, once the count is right, and use
+     those ids for every step below: titles, the CDN check, order, star, record and README.
+   - **Title** each new id. The site titles each upload with a generated `image-attachment_<uuid>`
+     name, so open the editor of each (hover its card, then its pencil), fill **Title** and
+     **Description**, press *Apply* and close the editor.
+   - **Check the CDN copy** of the WebP, before anything is deleted. Reload the page and read the
+     full-size `media.forgecdn.net` URL (not a thumbnail) of the new id that is the WebP. Download it
+     with
+     `curl -fsSL -o <download> <url>`, where `<download>` is
+     `<scratchpad>/showcase-<folder>/cdn/showcase.webp` (make the folder; remove an earlier download
+     first), then run
+     `ka0s-showcase anim-check <download> --like <path>/media/screenshots/showcase/showcase.webp`.
+     Exit 0 means what CurseForge serves is animated and matches the repo file in format, dimensions
+     and total time: go on.
+     A download that errors: wait and download again, a few times over about a minute; if it still errors,
+     **stop before Delete**. A file that downloads but fails `anim-check` stops at once: **stop before
+     Delete**.
+     **Stop before Delete** (a CDN download that still errors, a copy that fails `anim-check`, or a
+     wrong number of new ids) ends this addon here: delete nothing, do not reorder or star, and skip
+     steps 4 to 9 below (the README stays unchanged; nothing is recorded, committed, merged or pushed;
+     the build commit stays on the showcase branch). Delete the `.playwright-mcp/showcase-<folder>`
+     folder. Tell the owner plainly: why it stopped (for the CDN check, what CurseForge served: the URL
+     and the check's `errors`, format, size, frames, total time and bytes, or the download error); that
+     the old gallery is whole and the README is unchanged; and that **the new images that did upload are
+     still in the gallery** beside the old ones (the next `upload` that passes deletes them with the
+     rest). With `all`, go on with the next addon.
    - **Delete** every item on the delete list, one at a time (hover the card, then its trash button,
-     then *OK* in the site's dialog). Only after every new image is uploaded and titled.
-   - **Order** through *Reorder gallery*: GIF, slides in deck order. Save the order (skip when the
-     gallery already reads in that order).
-   - **Star** the GIF as the featured image.
-   - Reload the page and read the gallery back: the order, the featured star, and each image's id,
+     then *OK* in the site's dialog). Delete exactly the old ids, finding each card by its id, and no
+     other item. Only after every new image is uploaded and titled and the CDN check has passed.
+   - **Order** through *Reorder gallery*: the new ids, WebP first, slides in deck order. Save the order
+     (skip when the gallery already reads in that order).
+   - **Star** the new WebP id as the featured image.
+   - Reload the page and read the gallery back: the order, the featured star, and each new id's
      `media.forgecdn.net` URL, title and description. An image with a generated or empty title or an
-     empty description is fixed now; an image that did not upload, or an order or star that did not
-     stick, is reported as such with what the site shows; never retry blindly.
+     empty description is fixed now; an order or star that did not stick is reported as such with what
+     the site shows; never retry blindly.
 4. **Record.** Write `published.curseforge` into `showcase.json` with Edit: `projectId`, `date`
-   (today), and `images` (one entry per uploaded image: `id`, `file` (the repo file name, such as
-   `02-spell-categories.jpg` or `showcase.gif`), `title`, `url`). Replace the previous list whole: it
-   is the only source of ids a later `upload` may delete. Validate again.
-5. **README,** written only after the upload, from the CDN URLs read back in step 3. Write the slides
-   to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of `{caption, url, alt}`, one per
+   (today), and `images` (one entry per new id: `id`, `file` (the repo file name, such as
+   `02-spell-categories.jpg` or `showcase.webp`), `title`, `url`). Replace the previous list whole: it
+   records what this run published; the delete list always comes from the gallery itself (Step 5).
+   Validate again.
+5. **README,** written only after the upload, from the CDN URLs of the new ids read back in step 3. Write the
+   slides to `<scratchpad>/showcase-<folder>/readme-items.json`, a JSON list of `{caption, url, alt}`, one per
    slide in deck order with its headline as `caption` and `alt` and its CDN `url`. Run
-   `ka0s-showcase readme-screenshots <path> <items.json> --hero <GIF url> --hero-alt "<name>: <tagline>"`.
-   It puts the GIF on its own line directly below the badges at the top of the README (replacing a GIF
-   already there), so it is the first thing a visitor sees on GitHub and on CurseForge, and rewrites
+   `ka0s-showcase readme-screenshots <path> <items.json> --hero <WebP url> --hero-alt "<name>: <tagline>"`.
+   It puts the WebP on its own line directly below the badges at the top of the README (replacing the
+   WebP or GIF hero already there), so it is the first thing a visitor sees on GitHub and on CurseForge, and rewrites
    `## Screenshots` on the addon's current branch: `**_<caption>_**` above `![<alt>](<url>)` for each
    slide; the section's old image and caption pairs are replaced and every other line (AuraMaster's
    *Watch on YouTube* link, say) is kept, in order, after the new block; a README with no section gets
    one before its first `## ` heading. These two are the only README parts this command writes; the rest
-   of the README's shape is `/dev-copilot:wow-readme`'s, which checks that the GIF line and
+   of the README's shape is `/dev-copilot:wow-readme`'s, which checks that the hero line and
    `## Screenshots` sit where the standard puts them.
    Show the diff (`git -C <path> diff README.md`).
 6. **Social preview.** Set the repo's GitHub social preview from
@@ -419,13 +478,13 @@ id, a failing render) is skipped and named, and the run goes on with the next.
 End with, per addon:
 
 - the step's outcome: the capture checklist in full (`identify` step 7), the files rendered with their sizes (and any slide left
-  out of the GIF), the upload plan, or the upload results (deleted, added, ordered, starred, the
-  GitHub social preview set, and anything that did not stick);
+  out of the regular animations), the upload plan, or the upload results (deleted, added, the CDN
+  check, ordered, starred, the GitHub social preview set, and anything that did not stick);
 - every addon file written or edited (`showcase.json`, `.gitignore`, `.pkgmeta`, `captures/`, the
   `showcase/` files, `README.md`), the commit that holds them and its branch, and after `upload`
   the merge commit on the default branch and the pushed head (or why the push did not happen);
 - what the owner still owes: captures to take, a mapping or deck to approve, a branch to merge or
-  push when Step 9 could not, a GitHub sign-in or a social preview that did not stick; and every
+  push when Step 9 could not, a stop before Delete, a GitHub sign-in or a social preview that did not stick; and every
   addon skipped, with its reason.
 
 The command never marks its own upload or deck as smoke-passed; the owner checks the CurseForge page.

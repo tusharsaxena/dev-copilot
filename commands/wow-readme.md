@@ -47,7 +47,7 @@ finding with its `file:line` under B16; its fix is `apply`. B13 (doc drift) leav
 | `/dev-copilot:sync-docs` | **Facts against the code** in every doc: counts, file paths, schema rows, dead exports, comment citations, the rest of the doc set. Its README part is this procedure. |
 | `/dev-copilot:bump-version` | **The `## Version History` row** for a release, and the version strings. This command checks the table's shape and never adds, rewrites or reorders a row. |
 | `/dev-copilot:wow-bump-interface` | **Moving the Interface numbers** and the `[wow]` badges with them. This command reports a badge that disagrees with the TOC and, in `apply`, brings the badge to the TOC; it never edits the TOC. |
-| `/dev-copilot:wow-screenshot-showcase` | **The hero GIF line below the badges and the `## Screenshots` section.** This command checks that they are where the standard puts them and that their links resolve; it never writes an image line or a caption. |
+| `/dev-copilot:wow-screenshot-showcase` | **The hero image line below the badges and the `## Screenshots` section.** The hero is the showcase WebP; an addon published before it still has a GIF there until its next upload, which writes the WebP. This command accepts either, checks that they are where the standard puts them and that their links resolve; it never writes an image line or a caption. |
 | `/dev-copilot:wow-revendor-libka0s` | **The `LibKa0s icons:` declaration** and the Credits lines a re-vendor changes. This command checks the Credits against the declaration and, in `apply`, fixes a mismatch the same way; it never edits the declaration. |
 | `/dev-copilot:wow-new-addon` | **The first README**, scaffolded in this shape. |
 | `/dev-copilot:wow-update-curseforge-project` | **Publishing the merged README** as the CurseForge description. It never edits the README. |
@@ -175,8 +175,8 @@ itself is the fetched text.
 - **Badge row** (item 2): the badges, their order, their canonical templates (labels, colors, `_` for a
   space, `%2F`), one badge to a line, no blank line inside the block, the `<br>` line in its place, one
   `[wow]` badge per client the roster names, the published-version badge present exactly when the TOC
-  carries `## X-Curse-Project-ID`. The hero GIF line the showcase puts directly below the block is
-  allowed there.
+  carries `## X-Curse-Project-ID`. The hero image line the showcase puts directly below the block is
+  allowed there: a WebP, or the GIF of an addon not uploaded since (its next upload writes the WebP).
   - **The standard badge is bare** (anti-pattern #59): never wrapped in a link.
   - **Keep-in-sync** (item 2's MUST DO): each `[wow]` badge shows the version its TOC `## Interface:`
     number encodes, and the `[tests]` badge the passed and total counts of `docs/test-cases.md`.
@@ -415,7 +415,7 @@ or "not committed".
 - **README only.** This command edits `README.md` and nothing else: never the TOC, code, `CLAUDE.md`,
   `docs/`, `libs/`, `Libs/` or `tests/_kit/`.
 - **Never move a part another command owns**: the Version History rows (`bump-version`), the TOC Interface
-  numbers (`wow-bump-interface`), the hero GIF line and the Screenshots images (`wow-screenshot-showcase`),
+  numbers (`wow-bump-interface`), the hero image line and the Screenshots images (`wow-screenshot-showcase`),
   the `LibKa0s icons:` declaration (`wow-revendor-libka0s`).
 - **No version bump**: the TOC `## Version:`, the code's version constant and any version badge stay as
   they are.

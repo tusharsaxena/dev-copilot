@@ -339,7 +339,7 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
     def test_named_subcommands_exist(self):
         sys.path.insert(0, HERE)
         from showcase import cli
-        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure"}
+        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure", "anim-check"}  # the last two are dispatched apart
         named = set(re.findall(r"ka0s-showcase ([a-z][a-z-]*)", read(self.SPEC)))
         for needed in ("scope", "validate", "match", "readme-screenshots", "venv-status",
                        "venv-ensure", "crop", "render"):
@@ -402,6 +402,65 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("**full-screen and\n     uncropped**", text)
         self.assertIn("6. **Commit** the step's files (Step 9).\n7. **Show the capture checklist", text)
 
+
+
+class ShowcaseAnimation(unittest.TestCase):
+    """The four animations of the showcase (2.38.0): only the WebP is uploaded, and its CDN copy is
+    checked after the add and before anything is deleted."""
+
+    SPEC = ScreenshotShowcaseSpec.SPEC
+
+    def test_names_all_four_files(self):
+        text = read(self.SPEC)
+        for name in ("showcase.webp", "showcase.gif", "showcase-hires.webp", "showcase-hires.gif"):
+            self.assertIn(name, text)
+        self.assertNotIn("<folder lowercased>-showcase.gif", text)
+
+    def test_ready_check_checks_the_webp(self):
+        text = read(self.SPEC)
+        plan = text[text.index("## Step 5"):text.index("## Step 6")]
+        self.assertIn("ka0s-showcase anim-check", plan)
+
+    def test_cdn_copy_is_checked_before_anything_is_deleted(self):
+        text = read(self.SPEC)
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        self.assertIn("ka0s-showcase anim-check <download> --like", upload)
+        self.assertLess(upload.index("ka0s-showcase anim-check <download>"), upload.index("**Delete** every item"))
+
+    def test_a_failed_check_deletes_nothing(self):
+        text = " ".join(read(self.SPEC).split())
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        branch = upload[upload.index("**Check the CDN copy**"):upload.index("**Delete** every item")]
+        self.assertIn("**Stop before Delete** (", branch)
+        self.assertIn("ends this addon here: delete nothing", branch)
+
+    def test_the_record_is_not_the_delete_list(self):
+        # a failed run records nothing, so its leftovers are only known from the gallery
+        text = " ".join(read(self.SPEC).split())
+        self.assertNotIn("only source of ids", text)
+        self.assertIn("the delete list always comes from the gallery itself (Step 5)", text)
+
+    def test_uploads_finish_before_the_gallery_is_reread(self):
+        text = " ".join(read(self.SPEC).split())
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        wait = "wait until every file's upload shows as finished"
+        self.assertIn(wait, upload)
+        self.assertLess(upload.index(wait), upload.index("Reload the page and read every item's id again"))
+        self.assertIn("Never upload a file again", upload)
+        self.assertIn("More new ids than files uploaded stops at once", upload)
+        self.assertIn("downloads but fails `anim-check` stops at once", upload)
+
+    def test_new_gallery_items_are_told_from_old_ones_by_id(self):
+        # every upload uses the same file names, so a name alone can pick the previous showcase
+        text = " ".join(read(self.SPEC).split())
+        plan = text[text.index("## Step 5"):text.index("## Step 6")]
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        self.assertIn("Record every item's id: these are the **old ids**", plan)
+        self.assertIn("The **new ids** are the ids in the gallery now that are not among the old ids", upload)
+        self.assertIn("Match files to CDN file names among the new ids only", upload)
+        self.assertIn("still fewer new ids than files uploaded, **stop before Delete**", upload)
+        self.assertIn("Delete exactly the old ids", upload)
+        self.assertLess(upload.index("The **new ids** are"), upload.index("**Check the CDN copy**"))
 
 
 class SettingsCoverageSpec(unittest.TestCase):

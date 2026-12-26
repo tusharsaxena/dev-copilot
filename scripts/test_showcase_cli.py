@@ -17,6 +17,11 @@ sys.path.insert(0, HERE)
 from showcase import cli  # noqa: E402
 from test_showcase_spec import EXAMPLE  # noqa: E402
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 ROOT = os.path.dirname(HERE)
 WRAPPER = os.path.join(ROOT, "bin", "ka0s-showcase")
 
@@ -385,6 +390,105 @@ class VenvCli(unittest.TestCase):
                                capture_output=True, text=True, env=env, timeout=60)
             self.assertEqual(r.returncode, 3, r.stderr)
             self.assertIn("venv-ensure", json.loads(r.stdout)["errors"][0])
+
+    def test_anim_and_its_gif_alias_without_venv_exit_3(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            for cmd in ("anim", "gif"):
+                with self.subTest(cmd=cmd):
+                    r = subprocess.run([sys.executable, os.path.join(HERE, "showcase", "cli.py"), cmd, home],
+                                       capture_output=True, text=True, env=env, timeout=60)
+                    self.assertEqual(r.returncode, 3, r.stderr)
+                    self.assertIn("venv-ensure", json.loads(r.stdout)["errors"][0])
+
+    def test_anim_check_without_venv_exits_3(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "showcase", "cli.py"), "anim-check",
+                                os.path.join(home, "a.webp")],
+                               capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertIn("venv-ensure", json.loads(r.stdout)["errors"][0])
+
+
+# Only under the venv's Python: anywhere else `cli.main` would re-exec the test runner.
+@unittest.skipUnless(Image and cli._in_venv(), "needs the render venv's Python (Pillow)")
+class AnimCheck(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def make(self, name, slides=2, size=(64, 36), hold=2800):
+        path = os.path.join(self.dir, name)
+        frames = [Image.new("RGB", size, (i * 80, 0, 0)) for i in range(slides)]
+        more = {"save_all": True, "append_images": frames[1:], "duration": hold, "loop": 0} \
+            if slides > 1 else {}
+        frames[0].save(path, **more)
+        return path
+
+    def test_two_slide_webp_passes(self):
+        path = self.make("a.webp")
+        code, out = run(["anim-check", path])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out, {"ok": True, "format": "WEBP", "width": 64, "height": 36, "frames": 2,
+                               "totalMs": 5600, "loop": 0, "bytes": os.path.getsize(path),
+                               "fits": True, "errors": []})
+
+    def test_still_webp_is_not_animated(self):
+        still = self.make("still.webp", slides=1)
+        for argv in (["anim-check", still], ["anim-check", still, "--like", still]):
+            with self.subTest(argv=argv):
+                code, out = run(argv)
+                self.assertEqual(code, 2, out)
+                self.assertFalse(out["ok"])
+                self.assertIn("not animated", out["errors"][0])
+
+    def test_too_big_fails_alone_but_not_with_like(self):
+        path = self.make("big.webp")
+        with open(path, "ab") as f:  # trailing bytes past the RIFF chunk are ignored by the decoder
+            f.write(b"\0" * 2_000_000)
+        code, out = run(["anim-check", path])
+        self.assertEqual(code, 2, out)
+        self.assertFalse(out["fits"])
+        self.assertIn("2000000", out["errors"][0])
+        code, out = run(["anim-check", path, "--like", path])
+        self.assertEqual(code, 0, out)
+
+    def test_like_ignores_bytes_and_frame_count(self):
+        # the same total time in fewer, longer frames: what Pillow does with equal neighboring slides
+        local = self.make("local.webp", slides=4, hold=1400)
+        live = self.make("live.webp", slides=2, hold=2800)
+        code, out = run(["anim-check", live, "--like", local])
+        self.assertEqual(code, 0, out)
+
+    def test_like_a_longer_animation_fails(self):
+        code, out = run(["anim-check", self.make("a.webp"), "--like", self.make("b.webp", slides=3)])
+        self.assertEqual(code, 2, out)
+        self.assertEqual(len(out["errors"]), 1, out)
+        for part in ("totalMs", "5600", "8400"):
+            self.assertIn(part, out["errors"][0])
+
+    def test_like_names_each_difference(self):
+        code, out = run(["anim-check", self.make("a.webp"),
+                         "--like", self.make("b.gif", size=(128, 72))])
+        self.assertEqual(code, 2, out)
+        text = "\n".join(out["errors"])
+        for part in ("format is WEBP", "GIF", "width is 64", "128", "height is 36", "72"):
+            self.assertIn(part, text)
+
+    def test_unreadable_file_is_json_exit_2(self):
+        good = self.make("a.webp")
+        bad = os.path.join(self.dir, "bad.webp")
+        write(bad, "not an image")
+        missing = os.path.join(self.dir, "missing.webp")
+        for argv in (["anim-check", bad], ["anim-check", missing],
+                     ["anim-check", good, "--like", bad]):
+            with self.subTest(argv=argv):
+                code, out = run(argv)
+                self.assertEqual(code, 2, out)
+                self.assertFalse(out["ok"])
+                self.assertIn("cannot read", out["errors"][0])
 
 
 class Wrapper(unittest.TestCase):

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for scripts/showcase/gif.py, crop.py and render.py. Run: python3 scripts/test_showcase_render.py
+"""Tests for scripts/showcase/crop.py and render.py. Run: python3 scripts/test_showcase_render.py
 
-The ladder and size-fitting tests are stdlib. The rest need Pillow and Playwright, so they run only
-under the render venv's Python (~/.claude/dev-copilot/showcase/venv/bin/python) and skip elsewhere.
+The worker-count tests are stdlib. The rest need Pillow (the deck render also Playwright), so they run
+only under the render venv's Python (~/.claude/dev-copilot/showcase/venv/bin/python) and skip elsewhere.
 """
 
 import json
@@ -12,11 +12,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 
-from showcase import gif  # noqa: E402
+from showcase import anim, render  # noqa: E402
+from test_showcase_anim import draw_slide  # noqa: E402
 from test_showcase_layout import SKINDEFS, SKINDEFS_OTHERS  # noqa: E402
 
 MB19 = 1_900_000
@@ -39,47 +41,11 @@ def pillow_available() -> bool:
     return True
 
 
-class Ladder(unittest.TestCase):
-    def test_ladder_order(self):
-        steps = gif.ladder()
-        self.assertEqual([(s["frames"], s["colors"], s["width"]) for s in steps],
-                         [(8, 128, 960), (6, 128, 960), (4, 128, 960), (4, 96, 960), (4, 96, 854)])
-        self.assertEqual(steps[0]["height"], 540)
-        self.assertEqual(steps[-1]["height"], 480)
-
-    def test_choose_first_fitting_step(self):
-        sizes = {8: 2_400_000, 6: 1_950_000, 4: 1_800_000}
-        settings, omitted = gif.choose(lambda st: sizes[st["frames"]])
-        self.assertEqual((settings["frames"], settings["colors"], settings["width"]), (4, 128, 960))
-        self.assertTrue(settings["fits"])
-        self.assertEqual(omitted, [])
-
-    def test_choose_drops_feature_slides_last(self):
-        deck = [{"id": "01-title", "layout": "title"}, {"id": "02-a", "layout": "callouts"},
-                {"id": "03-b", "layout": "strip"}, {"id": "04-c", "layout": "callouts"},
-                {"id": "05-skins", "layout": "skins"}]
-        seen = []
-
-        def size(st):
-            seen.append((st["frames"], st["colors"], st["width"], tuple(st["omit"])))
-            # 0.6 MB per slide kept: five slides never fit; three do.
-            return 600_000 * (5 - len(st["omit"]))
-
-        settings, omitted = gif.choose(size, MB19, deck)
-        # The whole ladder is tried first, every slide kept.
-        self.assertEqual([s[:3] for s in seen[:5]], [(s["frames"], s["colors"], s["width"]) for s in gif.ladder()])
-        self.assertTrue(all(s[3] == () for s in seen[:5]))
-        # Then feature slides go from the end of the deck; title and skins stay.
-        self.assertEqual(omitted, ["04-c", "03-b"])
-        self.assertTrue(settings["fits"])
-        self.assertEqual((settings["frames"], settings["colors"], settings["width"]), (4, 96, 854))
-
-    def test_choose_reports_no_fit(self):
-        deck = [{"id": "01-title", "layout": "title"}, {"id": "02-a", "layout": "callouts"},
-                {"id": "03-skins", "layout": "skins"}]
-        settings, omitted = gif.choose(lambda st: 5_000_000, MB19, deck)
-        self.assertFalse(settings["fits"])
-        self.assertEqual(omitted, ["02-a"])
+class Workers(unittest.TestCase):
+    def test_workers_follow_cores_and_memory(self):
+        self.assertEqual(render.workers(16, 30 * 2**30), 12)
+        self.assertEqual(render.workers(16, 3 * 2**30), 3)
+        self.assertEqual(render.workers(1, 2**29), 1)
 
 
 @unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
@@ -161,7 +127,6 @@ class SkinsCrop(unittest.TestCase):
         # red under: skin captures named no slide, so crop_all always auto-cropped them and a busy
         # full-screen capture kept the whole screen (DropWatcher's showcase, 2026-12-12)
         from PIL import Image
-        from showcase import render
         with tempfile.TemporaryDirectory() as d:
             fixture_repo(d)
             p = os.path.join(d, "media", "screenshots", "showcase.json")
@@ -202,7 +167,6 @@ class SlideCrop(unittest.TestCase):
         # red under: crops were keyed by shot, so the first slide's crop won and a second slide on the
         # same capture with its own box got the first slide's (ItemSearch's showcase, 2026-12-12)
         from PIL import Image
-        from showcase import render
         with tempfile.TemporaryDirectory() as d:
             fixture_repo(d)
             p = os.path.join(d, "media", "screenshots", "showcase.json")
@@ -277,11 +241,116 @@ def fixture_repo(d):
     git(d, "commit", "-q", "-m", "fixture")
 
 
+REGULAR = ("showcase.webp", "showcase.gif")
+HIRES = ("showcase-hires.webp", "showcase-hires.gif")
+SLIDE_PNGS = ("01-title.png", "02-window.png", "03-skins.png")
+
+
+def die(*_args):
+    """Stands in for anim.encode in a worker that is killed outright."""
+    os._exit(1)
+
+
+@unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
+class AnimAll(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = tmp.name
+        fixture_repo(self.repo)
+        self.out = Path(self.repo, "media", "screenshots", "showcase")
+        self.out.mkdir()
+        for i, name in enumerate(SLIDE_PNGS):
+            draw_slide(self.out / name, i)
+
+    def old_deck(self):
+        """The regular pair an earlier, good build left behind."""
+        for name in REGULAR:
+            (self.out / name).write_bytes(b"old")
+
+    def left(self):
+        return sorted(os.listdir(self.out))
+
+    def assert_failed_clean(self, report):
+        self.assertFalse(report["ok"], report)
+        self.assertTrue(report["errors"])
+        self.assertEqual(self.left(), list(SLIDE_PNGS))
+
+    def test_failed_fit_leaves_no_regular_file(self):
+        self.old_deck()
+        with mock.patch.object(anim, "LIMIT", 10):
+            report = render.anim_all(self.repo)
+        self.assertFalse(report["ok"], report)
+        for name in REGULAR:
+            self.assertTrue(any(name in e for e in report["errors"]), report["errors"])
+        # The hi-res pair has no limit, so it is still written; nothing else is.
+        self.assertEqual(self.left(), sorted(SLIDE_PNGS + HIRES))
+
+    def test_one_format_not_fitting_writes_neither(self):
+        def choose(measure, slides):
+            webp, = measure([anim.Settings("webp", 1920, quality=80)], [])
+            return webp, None, []
+
+        self.old_deck()
+        with mock.patch.object(anim, "choose", choose):
+            report = render.anim_all(self.repo)
+        self.assertFalse(report["ok"], report)
+        self.assertEqual(len(report["errors"]), 1, report["errors"])
+        self.assertIn("showcase.gif", report["errors"][0])
+        self.assertEqual(self.left(), sorted(SLIDE_PNGS + HIRES))
+
+    def test_hires_keeps_the_slides_the_regular_pair_leaves_out(self):
+        def choose(measure, slides):
+            omit = ["02-window"]
+            webp, gif = measure([anim.Settings("webp", 1920, quality=80),
+                                 anim.Settings("gif", 960, colors=128)], omit)
+            return webp, gif, omit
+
+        with mock.patch.object(anim, "choose", choose):
+            report = render.anim_all(self.repo)
+        self.assertEqual(report["errors"], [], report)
+        self.assertEqual(report["omitted"], ["02-window"])
+        self.assertEqual([(Path(e["path"]).name, e["width"], e["height"], e["frames"]) for e in report["animations"]],
+                         [("showcase.webp", 1920, 1080, 2), ("showcase.gif", 960, 540, 2),
+                          ("showcase-hires.webp", 1920, 1080, 3), ("showcase-hires.gif", 1920, 1080, 3)])
+        for entry in report["animations"]:
+            self.assertEqual(entry["bytes"], Path(self.repo, entry["path"]).stat().st_size)
+        self.assertEqual(report["animations"][1]["settings"],
+                         {"fmt": "gif", "width": 960, "quality": 0, "colors": 128, "lossless": False})
+        self.assertEqual(self.left(), sorted(SLIDE_PNGS + REGULAR + HIRES))
+
+    def test_worker_crash_is_an_error(self):
+        self.old_deck()
+        png = self.out / "02-window.png"
+        png.write_bytes(png.read_bytes()[:20])
+        self.assert_failed_clean(render.anim_all(self.repo))
+
+    def test_killed_worker_is_an_error(self):
+        self.old_deck()
+        with mock.patch.object(anim, "encode", die):
+            self.assert_failed_clean(render.anim_all(self.repo))
+
+    def test_missing_slides(self):
+        self.old_deck()
+        (self.out / "02-window.png").unlink()
+        report = render.anim_all(self.repo)
+        self.assertFalse(report["ok"])
+        self.assertIn("render the slides first", report["errors"][0])
+        self.assertIn("02-window.png", report["errors"][0])
+        self.assertEqual(self.left(), ["01-title.png", "03-skins.png"])
+
+    def test_failed_render_leaves_no_old_regular_file(self):
+        self.old_deck()
+        os.remove(os.path.join(self.repo, "media", "screenshots", "captures", "raw", "01-hero.png"))
+        report = render.render_all(self.repo)
+        self.assertTrue(report["errors"], report)
+        self.assertEqual(self.left(), list(SLIDE_PNGS))
+
+
 @unittest.skipUnless(venv_available(), "needs Pillow and Playwright (run under the render venv's Python)")
 class RenderDeck(unittest.TestCase):
     def test_render_fixture_deck(self):
         from PIL import Image
-        from showcase import render
         with tempfile.TemporaryDirectory() as d:
             fixture_repo(d)
             report = render.render_all(d)
@@ -292,11 +361,15 @@ class RenderDeck(unittest.TestCase):
                     self.assertEqual(im.size, (1920, 1080))
                 jpg = os.path.join(out, stem + ".jpg")
                 self.assertLessEqual(os.path.getsize(jpg), MB19)
-            gif_path = os.path.join(out, "showcase.gif")
-            self.assertLessEqual(os.path.getsize(gif_path), MB19)
-            with Image.open(gif_path) as im:
-                self.assertEqual(im.size, (960, 540))
-                self.assertGreater(getattr(im, "n_frames", 1), 3)
+            for name in REGULAR:
+                self.assertLess(os.path.getsize(os.path.join(out, name)), 2_000_000, name)
+            for name in REGULAR + HIRES:
+                info = anim.inspect(os.path.join(out, name))
+                self.assertEqual(info["totalMs"], 8400, name)
+                if name != "showcase.gif":
+                    self.assertEqual((info["width"], info["height"]), (1920, 1080), name)
+            self.assertEqual(report["omitted"], [])
+            self.assertEqual([e["path"].rsplit("/", 1)[1] for e in report["animations"]], list(REGULAR + HIRES))
             with Image.open(os.path.join(out, "social-preview.png")) as im:
                 self.assertEqual(im.size, (1280, 640))
             # The framed capture is cut to its window; the crops and the capture stamp are recorded.
