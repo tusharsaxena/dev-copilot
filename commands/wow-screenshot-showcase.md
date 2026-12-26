@@ -225,10 +225,13 @@ A rerun overwrites `showcase/`; git keeps the history.
    `cleanedCopied` names the copies made), then cuts each cleaned copy to its window into
    `captures/crops/`. `cleaned/` is the command's working copy: rename, swap or fix a file there
    before cropping (a wrong pair: copy the right raw capture onto the shot's cleaned name). A cleaned
-   copy is kept across re-crops and replaced only when its raw capture is newer (the owner took it
-   again), so such a fix lasts until then
-   (committed with the captures; a `showcase/crops/` folder left by an older build is removed and
-   its crops rebuilt in the new place, and the report names them in `legacyCropsRemoved`) and stamps
+   copy is kept across re-crops and replaced only when its raw capture's content changes (the owner took it
+   again; `captures/cleaned/sources.json` records each raw file's hash), so such a fix lasts until then.
+   `cleanedKept` names copies of an older showcase, with no record yet, that differ from their raw
+   capture and were kept because git has both committed: if one is not a deliberate fix but a retaken
+   capture, delete that cleaned copy and crop again.
+   The copies are committed with the captures. A `showcase/crops/` folder left by an older build is
+   removed and its crops rebuilt in the new place (`legacyCropsRemoved` names them). The step stamps
    `capture.commit` (`git rev-parse HEAD`) and `capture.date` in `showcase.json`. Its `crops` report
    gives each shot's box. Set a box that is wrong as an explicit `[x, y, w, h]` in source pixels: a
    slide's `crop` for a shot, `skins.crop` for a skin capture (one box for every skin, or a map of

@@ -162,6 +162,78 @@ class SkinsCrop(unittest.TestCase):
 
 
 @unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
+class CleanedCopies(unittest.TestCase):
+    """red under: a cleaned copy was replaced whenever its raw capture had a newer mtime, and a git
+    checkout sets mtimes in any order (PartyFrameEnhanced lost its fixed captures, 2026-12-27)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = tmp.name
+        fixture_repo(self.d)
+        with open(os.path.join(self.d, "media", "screenshots", "showcase.json"), encoding="utf-8") as f:
+            self.data = json.load(f)
+        caps = Path(self.d, "media", "screenshots", "captures")
+        self.raw, self.cleaned = caps / "raw" / "02-Window.PNG", caps / "cleaned" / "02-window.png"
+        self.sources = caps / "cleaned" / "sources.json"
+        self.crop()
+
+    def crop(self):
+        report = render.crop_all(self.d, self.data, save=False)
+        self.assertTrue(report["ok"], report)
+        return report
+
+    def fix(self):
+        from PIL import Image
+        with Image.open(self.cleaned) as im:
+            fixed = im.convert("RGB")
+        fixed.putpixel((3, 3), (1, 2, 3))
+        fixed.save(self.cleaned)
+        return self.cleaned.read_bytes()
+
+    def raw_is_newer(self):
+        os.utime(self.cleaned, (1000, 1000))
+        os.utime(self.raw, (9000, 9000))
+
+    def test_a_newer_mtime_alone_keeps_the_fix(self):
+        fixed = self.fix()
+        self.raw_is_newer()
+        self.assertNotIn("02-window.png", self.crop()["cleanedCopied"])
+        self.assertEqual(self.cleaned.read_bytes(), fixed)
+
+    def test_a_retaken_capture_is_copied_whatever_its_mtime(self):
+        from PIL import Image
+        self.fix()
+        with Image.open(self.raw) as im:
+            retaken = im.convert("RGB")
+        retaken.putpixel((5, 5), (9, 8, 7))
+        retaken.save(self.raw)
+        os.utime(self.raw, (1000, 1000))
+        self.assertIn("02-window.png", self.crop()["cleanedCopied"])
+        self.assertEqual(self.cleaned.read_bytes(), self.raw.read_bytes())
+
+    def test_an_older_showcase_keeps_its_committed_fix_and_says_so(self):
+        # no sources.json yet: both files committed and unchanged means the difference is a fix
+        fixed = self.fix()
+        self.sources.unlink()
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "t"]):
+            subprocess.run(["git", "-C", self.d] + args, check=True, capture_output=True)
+        self.raw_is_newer()
+        report = self.crop()
+        self.assertNotIn("02-window.png", report["cleanedCopied"])
+        self.assertEqual(report["cleanedKept"], ["02-window.png"])
+        self.assertEqual(self.cleaned.read_bytes(), fixed)
+        self.assertEqual(self.crop()["cleanedKept"], [])   # recorded now
+
+    def test_an_older_showcase_takes_an_uncommitted_newer_capture(self):
+        self.fix()
+        self.sources.unlink()
+        self.raw_is_newer()
+        self.assertIn("02-window.png", self.crop()["cleanedCopied"])
+
+
+@unittest.skipUnless(pillow_available(), "needs Pillow (run under the render venv's Python)")
 class SlideCrop(unittest.TestCase):
     def test_two_slides_crop_one_capture_differently(self):
         # red under: crops were keyed by shot, so the first slide's crop won and a second slide on the
