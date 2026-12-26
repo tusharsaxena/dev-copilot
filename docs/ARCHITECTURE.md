@@ -95,18 +95,19 @@ which are **addressed by name or path** and therefore breaking to rename.
   `wow-update-curseforge-project` and `bump-version`'s WoW Step 1c. `cli.py` is the entry point (run as a
   script; every subcommand prints one JSON object; exit 0 ok, 1 internal error, 2 invalid, 3 venv missing, 4
   dirty source, 5 unbuilt): `scope`, `validate`, `match`, `readme-screenshots`, `describe`, `staleness`, `cf-desired`,
-  `cf-diff`, `cf-seed`, `venv-status`, `venv-ensure`, and the render steps `crop|render|gif|social`, which
-  re-exec under the venv's Python. `repo.py` reads the roster, the TOC and the README from the addon's
+  `cf-diff`, `cf-seed`, `venv-status`, `venv-ensure`, and the render steps `crop|render|anim|social` (`gif` is
+  an alias of `anim`) and `anim-check`, which re-exec under the venv's Python. `repo.py` reads the roster, the TOC and the README from the addon's
   default branch with `git show`; `readme.py` rewrites the README `## Screenshots` section and makes the
   description's links absolute; `spec.py` validates `media/screenshots/showcase.json` and matches captures
   to shots; `skindefs.py` parses the vendored `SkinDefs.lua`/`SkinDefsOthers.lua`; `layout.py` does the
   callout, leader and Fan math; `slides.py` builds each 1920×1080 slide's HTML from the approved mockup,
-  with `templates/slide.css`; `cfproject.py` builds the CurseForge project's desired state, validates and
-  seeds `docs/curseforge.json`, and diffs against a live read. `render.py` and `crop.py` (and the builder in
-  `gif.py`, whose size ladder is stdlib) need Pillow and Playwright, import them inside their functions,
+  with `templates/slide.css`; `anim.py` fits and encodes the four animated decks (WebP and GIF,
+  regular and hi-res) and reads one back for `anim-check`; `cfproject.py` builds the CurseForge project's desired state, validates and
+  seeds `docs/curseforge.json`, and diffs against a live read. `render.py` and `crop.py` (and the encoders in
+  `anim.py`, whose fitting is stdlib) need Pillow and Playwright, import them inside their functions,
   and run only under `~/.claude/dev-copilot/showcase/venv/`, which `venvboot.py` reports on and creates
   (pinned versions, only with the owner's OK). No module is named after a stdlib module, because the
-  script's folder would shadow it. `scripts/test_showcase_{repo,readme,spec,layout,slides,render,cfproject,cli}.py`
+  script's folder would shadow it. `scripts/test_showcase_{repo,readme,spec,layout,slides,anim,render,cfproject,cli}.py`
   — its unit tests; the render cases skip cleanly without the venv.
 - `scripts/test_command_specs.py` — the command specs' own regression test: no positional parameter
   (`$1`, `${2}`, …) in any `commands/*.md`, since Claude Code substitutes them with the user's
@@ -279,7 +280,7 @@ tree of executable specs, or a single row for a frozen store.
 | `commands/*.md` (33 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (14 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
-| `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file. It includes the 2026-12-10 `screenshot-showcase` and `update-curseforge-project` designs, their plan, and the `2026-12-10-screenshot-showcase-mockup/` folder (`slides.html`, `skins.html`, `mkgif.py`), the approved mockup `scripts/showcase/slides.py` and `gif.py` port |
+| `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file. It includes the 2026-12-10 `screenshot-showcase` and `update-curseforge-project` designs, their plan, the 2026-12-27 `showcase-animations` design and plan, and the `2026-12-10-screenshot-showcase-mockup/` folder (`slides.html`, `skins.html`, `mkgif.py`), the approved mockup `scripts/showcase/slides.py` ports (its `mkgif.py` animation was replaced by `anim.py`'s hard cuts) |
 | `docs/audits/<date>/` | Frozen bundles of this repo's own documentation-lane audits (audit-review-history), named once here rather than per file |
 | `docs/reviews/<date>/` | Frozen bundles of this repo's own reviews (audit-review-history), named once here rather than per file |
 

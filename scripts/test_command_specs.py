@@ -339,7 +339,7 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
     def test_named_subcommands_exist(self):
         sys.path.insert(0, HERE)
         from showcase import cli
-        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure"}
+        known = set(cli.COMMANDS) | set(cli.RENDER_COMMANDS) | {"venv-ensure", "anim-check"}  # the last two are dispatched apart
         named = set(re.findall(r"ka0s-showcase ([a-z][a-z-]*)", read(self.SPEC)))
         for needed in ("scope", "validate", "match", "readme-screenshots", "venv-status",
                        "venv-ensure", "crop", "render"):
@@ -402,6 +402,30 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
         self.assertIn("**full-screen and\n     uncropped**", text)
         self.assertIn("6. **Commit** the step's files (Step 9).\n7. **Show the capture checklist", text)
 
+
+
+class ShowcaseAnimation(unittest.TestCase):
+    """The four animations of the showcase (2.38.0): only the WebP is uploaded, and its CDN copy is
+    checked after the add and before anything is deleted."""
+
+    SPEC = ScreenshotShowcaseSpec.SPEC
+
+    def test_names_all_four_files(self):
+        text = read(self.SPEC)
+        for name in ("showcase.webp", "showcase.gif", "showcase-hires.webp", "showcase-hires.gif"):
+            self.assertIn(name, text)
+        self.assertNotIn("<folder lowercased>-showcase.gif", text)
+
+    def test_ready_check_checks_the_webp(self):
+        text = read(self.SPEC)
+        plan = text[text.index("## Step 5"):text.index("## Step 6")]
+        self.assertIn("ka0s-showcase anim-check", plan)
+
+    def test_cdn_copy_is_checked_before_anything_is_deleted(self):
+        text = read(self.SPEC)
+        upload = text[text.index("## Step 6"):text.index("## Step 7")]
+        self.assertIn("ka0s-showcase anim-check <download> --like", upload)
+        self.assertLess(upload.index("ka0s-showcase anim-check"), upload.index("**Delete** every item"))
 
 
 class SettingsCoverageSpec(unittest.TestCase):
