@@ -38,7 +38,7 @@ Any other word: say which one and stop.
 
 | Command | Owns |
 |---|---|
-| `/dev-copilot:bump-version` | **The bump.** It runs this check first (its WoW Step 0b, passing on its `interface=<retail>` argument), refuses on any blocker, shows the warnings and takes the proposed version as its default, then runs the test and sim re-look (B15), the four-suite battery (both halves of releasing-§2.B4, so it skips B4's `check` half here) and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
+| `/dev-copilot:bump-version` | **The bump.** It runs this check first (its WoW Step 0b, passing on its `interface=<retail>` argument), refuses on any blocker, shows the warnings and takes the proposed version as its default, then runs the test and sim refresh (B15), the four-suite battery (both halves of releasing-§2.B4, so it skips B4's `check` half here) and writes the version (B12). This command never bumps; it reports those rows as `owed` until the bump has run. |
 | `/dev-copilot:wow-revendor-libka0s`, `/dev-copilot:wow-revendor-standards` | **The re-vendors** that clear B2, B3 and B6 (releasing-§4, step 1). This command names the fix and never runs it. |
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
 | `/dev-copilot:sync-docs` | **Doc drift outside the README.** B13 runs its analysis in report-only form, its README step left to B16; any change it would make blocks until the owner runs the real command and commits. |

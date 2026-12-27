@@ -404,6 +404,27 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
 
 
 
+class ReleaseRefreshesTestSimData(unittest.TestCase):
+    """The bump refreshes an addon's test and sim data itself and never asks whether it is current (2.39.0)."""
+
+    def step(self):
+        text = read("profiles/wow/bump-version.md")
+        return text[text.index("(Step 1b)\n"):text.index("### The showcase staleness line (Step 1c)")]
+
+    def test_the_addon_half_runs_the_command_and_asks_nothing(self):
+        addon = self.step().split("**In a library (`kind=library`)**")[0]
+        self.assertIn("<root>/commands/wow-test-sim-mode-data.md", addon)
+        self.assertIn("with `release` as its argument", addon)
+        self.assertNotIn("AskUserQuestion", addon)
+        self.assertIn("run Step 0b's check again", addon)   # blank smoke rows must still block
+
+    def test_the_command_has_the_release_mode(self):
+        text = read("commands/wow-test-sim-mode-data.md")
+        self.assertIn("argument-hint: [focus area] [execute] [release] [commit]", text)
+        self.assertIn("- **`release`** is how `/dev-copilot:bump-version` runs this command", text)
+        self.assertIn("never pushes or merges", text)
+
+
 class ShowcaseAnimation(unittest.TestCase):
     """The four animations of the showcase (2.38.0): only the WebP is uploaded, and its CDN copy is
     checked after the add and before anything is deleted."""
