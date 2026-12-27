@@ -8,8 +8,8 @@ one), and is gated on the full four-suite battery with zero functions above CCN 
 In an addon, the first gate of all is the pre-release check (`releasing-§2`, `releasing-§4` step 4;
 Step 0b, under `extra`): any blocker refuses the bump before a version is even asked for, its warnings
 are shown, and its proposed version is the default when the owner names none (`current-version`).
-Before the battery it also asks whether the addon's test-mode data and simulator scenarios are still
-current (`preview-mode`, *Kept current at every release*) and records the answer (Step 1b, under
+Before the battery it also refreshes the addon's test-mode data and simulator scenarios by itself
+(`preview-mode`, *Kept current at every release*) and records the outcome (Step 1b, under
 `extra`), then prints how many UI commits landed since the showcase captures (Step 1c,
 informational). Each section below attaches to the `<!-- overlay: <id> -->`
 marker of the same id in `commands/bump-version.md`.
@@ -347,7 +347,7 @@ release bundle's `ANALYSIS.md`.
 The standard's release order puts the check before the bump (`releasing-§4`, steps 2 and 4: the check
 precedes the bump, and the bump runs it first), and every blocker it lists means no version bump
 (`releasing-§2`). So this is the bump's **first gate**: it runs
-before the version is asked for, before Step 1b's question and before the Step 2 battery, and a
+before the version is asked for, before Step 1b's refresh and before the Step 2 battery, and a
 blocked check leaves the repo exactly as it was found, apart from the check's own record.
 
 **In a library (`kind=library`)**, skip this step and say so in one line: LibKa0s releases by its own
@@ -375,7 +375,7 @@ after it, rather than evaluated now; the report says which step owns each, and n
   tests twice for one release. Step 2 decides both halves of B4.
 - **`releasing-§2.B12` (the version named everywhere):** `owed — Step 4`, as the check reports it before
   any bump.
-- **`releasing-§2.B15` (the test and sim re-look):** `owed — Step 1b`, which asks it and records the
+- **`releasing-§2.B15` (the test and sim re-look):** `owed — Step 1b`, which runs the refresh and records the
   answer in the release bundle's `ANALYSIS.md`.
 - **`releasing-§2.B14` (the CurseForge page matches the repo):** `owed — after the bump
   (wow-update-curseforge-project apply)`. The description is a copy of the merged README and Step 4
@@ -405,7 +405,7 @@ what blocks). Clear the blockers and re-run /dev-copilot:bump-version.
 ```
 
 and stop. Name **every** blocking id with its fix, not the first. Do not ask for a version, do not
-ask Step 1b's question, and do not run the battery: nothing is written but the check's record, not even a bundle. There is no
+run Step 1b's refresh, and do not run the battery: nothing is written but the check's record, not even a bundle. There is no
 *bump anyway*: a blocker is cleared by its fix, and smoke rows (B7, B8) only by the owner running or
 ruling them.
 
@@ -423,69 +423,55 @@ Warnings never stop the bump and are never answered for the owner. Then carry th
 differs from the proposal, print both in one line (`Named A.B.C; the check proposed D.E.F (<level>,
 <commit>)`) and go on. The proposal is advice and the owner decides (`releasing-§3`).
 
-### The preview and simulation re-look (Step 1b)
+### The preview and simulation refresh (Step 1b)
 
 *Runs after Step 1, before the Step 2 gate.*
 
 `preview-mode`, *Kept current at every release*, wants a release to look again at the data an addon
-draws when nothing real is happening: its test-mode placeholders and its simulator scenarios. This
-step asks the owner that question and records the answer.
+draws when nothing real is happening: its test-mode placeholders and its simulator scenarios. In an
+addon this step **runs the refresh itself** and never asks the owner whether the data is current (owner
+ruling of 2026-12-28).
 
-**Why before the gate.** A "stop" answer must leave the repo untouched, and the Step 2 battery writes
-a release bundle whatever its verdict. A release bundle frozen without `ANALYSIS.md` breaches
-`automated-tests-§5`, so the question comes first, while nothing has been written yet.
+**Why before the gate.** The refresh can change the tree, and the Step 2 battery writes a release bundle
+whatever its verdict. The gate has to run on the refreshed tree, and a release bundle frozen without
+`ANALYSIS.md` breaches `automated-tests-§5`.
 
-**In an addon (`kind=addon`), discover first.** Work over tracked files (`git ls-files`) outside
-`libs/`, `Libs/`, `tests/_kit/` and `docs/`, and list the paths found in three groups:
+**In an addon (`kind=addon`):**
 
-- **Test-mode data:** files whose names match `(?i)(preview|testmode|test_mode|sample|placeholder|demo)`,
-  plus files outside `tests/` that hold a placeholder table
-  (`grep -lE '^\s*(local\s+)?[A-Z_]*(SAMPLE|PLACEHOLDER|PREVIEW|FAKE|DEMO)[A-Z_]*\s*='`).
-- **Simulator:** files whose names match `(?i)sim`, and any file containing
-  `LibStub("LibKa0s-Sim-1.0"`.
-- **Suites:** `tests/test_*preview*.lua`, `tests/test_*testmode*.lua`, `tests/test_*sim*.lua` and
-  `tests/sim_support.lua`.
+1. **Reuse a refresh that still holds.** Take the newest `docs/test-sim/<date>/` bundle and the commit that
+   last touched it. When no commit after that one touches `core/`, `modules/`, `settings/`, `defaults/`,
+   `locales/` or the TOC (`git log <commit>..HEAD -- <paths>` is empty) and the standard's `preview-mode`
+   section has not changed since the version the bundle names, take this step's answer from the bundle, say
+   so in one line, and go on to step 4.
+2. **Otherwise run the refresh.** Read `<root>/commands/wow-test-sim-mode-data.md` and follow it for the repo
+   at the cwd with `release` as its argument: both phases, no stop between them, each fix committed on the
+   current branch, never pushed. The owner's ruling is the approval that command's Phase 2 asks for.
+3. **When it committed anything, run Step 0b's check again** on the new HEAD, and refresh its record. A smoke
+   row the refresh added or changed has a blank Result, so `releasing-§2.B8` blocks: stop as Step 0b's *Blocked*
+   says, and list those rows for the owner to run or rule. The version is not bumped, the refresh stays
+   committed, and the next run reuses it (step 1).
+4. **Take the answer from the bundle**, exactly one of `preview-mode`'s four:
+   - **Current:** the refresh found nothing to change.
+   - **Refreshed:** it changed data or scenarios; name the commits.
+   - **Deferred:** it left a P1 or P2 row for later; give each row's id and reason from `03_FIX_LIST.md`. A P1
+     left open stops the bump, with nothing written but the refresh: wrong or unsafe data does not ship. A P3
+     left for later does not make the answer Deferred; name it in the Note.
+   - **Not applicable:** the addon has no positionable display and no simulator. Cite what in the code shows
+     it (the TOC's files, no `CreateFrame` display, no `LibKa0s-Sim-1.0`). An empty file list alone is not
+     that evidence.
 
-For context, take `<since>` from `git describe --tags --abbrev=0`, or, with no tag, the date of the top
-row of the README's `## Version History`. Then give two counts: commits since `<since>` that touched
-`core/`, `modules/` or `settings/`, and commits since `<since>` that touched the listed files. A wide
-gap between them is the thing the owner is being asked to judge.
+For the record, count the commits since `<since>` that touched the files the bundle's inventory lists.
+`<since>` is `git describe --tags --abbrev=0` or, with no tag, the date of the top row of the README's
+`## Version History` (or the first commit when that row has no date).
 
-**Ask the owner** with `AskUserQuestion`. Name `preview-mode`, *Kept current at every release*, and
-its three checks, one line each:
-
-- **coverage:** every display element the release adds or changes is in the placeholder data, and
-  every new event-driven feature is in a scenario step (or the scenario list says why not);
-- **currency:** data naming game content (ids, names, the season's dungeons, level and item-level
-  ranges) matches the season and patch the TOC `## Interface:` targets;
-- **fidelity:** the data and scenarios still drive the current render path, verbs and UI, with no
-  dead field, removed option or vanished control.
-
-Show the discovery list with it. The options:
-
-- **Current:** proceed.
-- **Refreshed:** proceed. The owner confirms or names the commits that refreshed the data; offer the
-  ones since `<since>` that touched the listed files.
-- **Stale, stop now:** stop here and modify nothing. Print the files to refresh, then
-  `Nothing was modified; refresh, then re-run /dev-copilot:bump-version`. Name
-  `/dev-copilot:wow-test-sim-mode-data` as the command that inventories the gaps and refreshes the data;
-  this step only asks, and never runs that inventory itself.
-- **Release anyway (Deferred):** proceed. Ask for the reason and an optional issue number.
-- **Not applicable:** offered only when discovery found nothing, and taken only after the owner
-  confirms the addon has no positionable display and no simulator. If the owner does not confirm, they
-  name the files the heuristic missed, those join the list, and the question is asked again.
-
-An empty list is never silently Not applicable: the question is always asked. The owner may also
-correct the list (add a missed file, drop a false match), and the corrected list is the one recorded.
-
-**In a library (`kind=library`)**, ask only when `git diff --name-only <last tag>..HEAD` touches
-`LibKa0s/Sim*.lua` or a file defining `TestStrip` (`grep -l TestStrip LibKa0s/*.lua`). Then list those
-files plus the fixtures, suites and `docs/api/` folders LibKa0s `docs/releasing.md` step 5 names, and
-ask with the same options minus Not applicable. Otherwise record *Not applicable — this release did
-not change Sim or the strip* without asking, and say so in the Step 5 report.
-
-**When the run cannot ask** (non-interactive, no `AskUserQuestion`), stop before Step 2 and say why.
-Never assume an answer.
+**In a library (`kind=library`)**, there is no refresh command to run, so the owner is still asked, and only
+when `git diff --name-only <last tag>..HEAD` touches `LibKa0s/Sim*.lua` or a file defining `TestStrip`
+(`grep -l TestStrip LibKa0s/*.lua`). List those files plus the fixtures, suites and `docs/api/` folders
+LibKa0s `docs/releasing.md` step 5 names, and ask with `AskUserQuestion`: **Current**, **Refreshed** (the
+owner names the commits), **Stale, stop now** (stop, modify nothing, print the files to refresh) or
+**Release anyway (Deferred)** (ask for the reason and an optional issue number). A run that cannot ask stops
+before Step 2 and says why. Otherwise record *Not applicable — this release did not change Sim or the strip*
+without asking, and say so in the Step 5 report.
 
 Where the answer goes: an addon's goes into the release bundle's `ANALYSIS.md` (*Write up the release
 run*, item 1); a library's goes into this release's `CHANGELOG.md` entry (`history`). Nothing goes
@@ -565,10 +551,11 @@ bundles for one version is a trend line with a fork in it.
    In an addon, that `ANALYSIS.md` carries the template's `## Preview and simulation data` section,
    written from the Step 1b answer:
    - **Answer:** Current, Refreshed, Deferred or Not applicable;
-   - **Asked:** today's date, by `/dev-copilot:bump-version`;
-   - **Files reviewed:** the recorded list (the owner's correction, if any);
+   - **Asked:** today's date, by `/dev-copilot:bump-version` (refreshed by `/dev-copilot:wow-test-sim-mode-data release`, or
+     reused, naming the `docs/test-sim/<date>/` bundle);
+   - **Files reviewed:** the files the bundle's inventory lists;
    - **Commits since `<since>` touching them:** the count;
-   - **Note:** the commits for Refreshed, the reason and issue for Deferred, the owner's confirmation
+   - **Note:** the commits for Refreshed, the rows and reasons for Deferred, the evidence
      for Not applicable.
 
    When Step 1c printed a showcase line, the `ANALYSIS.md` also carries a `## Showcase` section with
@@ -610,7 +597,7 @@ bundles for one version is a trend line with a fork in it.
 Print:
 - **The pre-release check (Step 0b)**, in an addon: its verdict line, the standard version it read, whether the report was fresh or reused (and from which HEAD), every warning with its state, the proposed version beside the one this run wrote, and its record's path (`docs/pre-release-checklist/<YYYY-MM-DD>/`); in a library, the one line saying the check does not apply
 - **`RELEASE GATE PASSED`** with the Step 2 table — lint, tests, perf, complexity, CCN ≤ 15, sighted (`blindFiles`, `crashedFiles`) — and, where the perf gate passed because the addon ships no `tests/perf.lua`, say so plainly rather than letting it read as measured
-- The Step 1b answer (preview and simulation re-look), the files reviewed (count and paths), and where it was written: the `## Preview and simulation data` section of `docs/automated-tests/<stamp>/ANALYSIS.md` in an addon, or the `Preview and simulation re-look:` line of the `CHANGELOG.md` entry in a library (including an unasked *Not applicable* there). On a Stale stop this report is the only output: the answer, the files to refresh, and that nothing was modified
+- The Step 1b answer (preview and simulation re-look), the files reviewed (count and paths), and where it was written: the `## Preview and simulation data` section of `docs/automated-tests/<stamp>/ANALYSIS.md` in an addon, or the `Preview and simulation re-look:` line of the `CHANGELOG.md` entry in a library (including an unasked *Not applicable* there). When the refresh stopped the bump (a smoke row to run, a P1 left open), this report is the only output: the refresh's commits, the rows or the P1, and that the version was not bumped
 - The Step 1c showcase line (`Showcase: captured at <commit> (<date>), N UI commits since`, with the nudge when N > 0, or `staleness unknown` with its reason), when the addon has a `media/screenshots/showcase.json`; nothing when it has none
 - Old version → New version
 - The `<since>` reference used and the commit count it spanned
@@ -638,10 +625,10 @@ tag** — tagging is a deliberate user action. Don't push. If `$ARGUMENTS` carri
 - **Don't let the generated text outrun the commits.** Every bullet in the CHANGELOG entry and the Version History row must trace to a real change between `<since>` and HEAD. No aspirational or filler entries; if there's nothing since the last tag, say so and bump the version only.
 - **Don't let the release notes omit a skipped suite.** When the gate passed because the addon ships no `tests/perf.lua`, Step 4 writes the one-sentence note into this repo kind's release-notes body — the new README `## Version History` row in an addon, the CHANGELOG entry in a library. Printing it in the Step 5 chat report is not enough — the chat is gone by the time anyone reads the release, and notes that say only "verified" over a three-suite gate read as four. This is the mirror of the rule above: that one stops the notes claiming changes that did not happen, this one stops them claiming verification that did not happen.
 - **Don't commit a README edit without the de-AI pass.** `documentation-§1` MUSTs it on every `README.md` change (anti-pattern #77), and this command changes one on every run. The release-notes cell it writes is the part to audit; the badges are mechanical.
-- **Don't skip or pre-answer the preview and simulation re-look (Step 1b)**, and never write Not applicable for an addon whose discovery list was empty without the owner's confirmation. A Stale answer stops before Step 2, with nothing modified.
+- **Don't skip the preview and simulation refresh (Step 1b), and don't ask the owner about it in an addon.** Run it, or reuse a bundle nothing has outdated. Never write Not applicable on an empty file list alone, and never rule a smoke row the refresh left blank.
 - **Don't bump the Interface version.** That's `/dev-copilot:wow-bump-interface`.
 - **Don't hand-edit an automated-test record.** Produce it with the vendored runner. Never write a number into a bundle and never edit a bundle once written — the bundle is the evidence the gate was decided on, including when it refused.
-- **Don't bump past a pre-release blocker.** In an addon, Step 0b's check runs first and a *blocked* verdict stops the run before Step 1: no version asked, no Step 1b question, no battery, no bundle, nothing written but the check's own record, whose `02_OWED.md` lists what blocks. A blocker that is `not evaluated` blocks. Warnings are shown and never stop the bump.
+- **Don't bump past a pre-release blocker.** In an addon, Step 0b's check runs first and a *blocked* verdict stops the run before Step 1: no version asked, no Step 1b refresh, no battery, no bundle, nothing written but the check's own record, whose `02_OWED.md` lists what blocks. A blocker that is `not evaluated` blocks. Warnings are shown and never stop the bump.
 - **Don't run the battery twice.** Step 0b leaves `releasing-§2.B4` to Step 2 and never runs the commit gate itself; Step 2's four-suite battery is the one run that decides it.
 - **Don't bump anything when the Step 2 gate fails.** No version string, no README, no CHANGELOG, no tag, no commit, no push. Report every failed gate with its detail and stop. Never "bump anyway and note it" — a release the gate refused is not a release with a caveat.
 - **Don't move the gate to commit time, and don't edit the vendored runner to implement it.** The runner is shared with the commit gate; a threshold inside it would fire on every commit, which is the `--no-verify` failure the standard refuses (`automated-tests-§3`). Read the manifest here instead.

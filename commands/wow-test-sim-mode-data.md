@@ -1,6 +1,6 @@
 ---
-description: Re-look at a Ka0s addon's test mode (preview) and sim mode data and scenario coverage against everything the addon actually draws, and close the gaps. Phase 1 (the default, read-only on addon code) inventories the test-mode data sets, the unlock preview, the simulator's scenarios and steps, the sample people and the suites, maps them against every player-visible feature, state and edge case (empty, full and overflow, every display mode and rendering option, both clients where dual-client, Retail secret values, combat), checks them against the fetched standard (preview-mode and its neighbors, cited, never copied), and writes the coverage matrix and a prioritized fix list to docs/test-sim/<YYYY-MM-DD>/. Phase 2 runs only once the owner approves the fix list; it adds the data and scenarios with a characterization test first, smoke rows with blank Results and the docs, behind a green gate. The deep version of bump-version's release re-look. Commits only when passed `commit`.
-argument-hint: [focus area] [execute] [commit]
+description: Re-look at a Ka0s addon's test mode (preview) and sim mode data and scenario coverage against everything the addon actually draws, and close the gaps. Phase 1 (the default, read-only on addon code) inventories the test-mode data sets, the unlock preview, the simulator's scenarios and steps, the sample people and the suites, maps them against every player-visible feature, state and edge case (empty, full and overflow, every display mode and rendering option, both clients where dual-client, Retail secret values, combat), checks them against the fetched standard (preview-mode and its neighbors, cited, never copied), and writes the coverage matrix and a prioritized fix list to docs/test-sim/<YYYY-MM-DD>/. Phase 2 runs once the owner approves the fix list, or at once with `release`, which is how bump-version runs it; it adds the data and scenarios with a characterization test first, smoke rows with blank Results and the docs, behind a green gate. Commits only when passed `commit` or `release`.
+argument-hint: [focus area] [execute] [release] [commit]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch, AskUserQuestion]
 ---
 
@@ -23,21 +23,32 @@ The command runs in two phases with a hard stop between them:
 **Why the stop matters.** Which gaps are worth closing is a judgment about what players need to see
 before they meet it live, and some fixes cost real work (a new scenario, a sample state a renderer was
 never fed). The owner makes those calls by reading the fix list. A run that edits first turns each
-call into a revert.
+call into a revert. The one run without the stop is `release` (below), where the owner has ruled in advance.
 
 `$ARGUMENTS` (free text, every part optional):
 - **A focus area** (a display, a window, a tab, a scenario name, `test`, `sim`, `forever`) narrows the
   matrix to that part. The standards check and the inventory still cover the whole addon, because a
   gap's fix usually lands in shared data.
 - **`execute`** runs Phase 2 from the newest bundle's approved fix list.
-- **`commit`** commits at the end. Without it nothing is staged or committed: Ka0s addon CLAUDE.md
+- **`release`** is how `/dev-copilot:bump-version` runs this command (its WoW Step 1b), and the owner's ruling of
+  2026-12-28 is the approval: Phase 1, then Phase 2 at once, with no stop and no question.
+  - It takes every P1, P2 and P3 row it can close in the test and sim data, the scenarios, their suites, the
+    smoke rows and the docs. It decides each open point by its own recommendation and writes that down in
+    `04_PLAN.md`.
+  - It leaves for later, with the reason in `03_FIX_LIST.md`, a row that needs a change to what the addon draws or
+    stores, to a setting, or to the library. It asks nothing about them and files no issue.
+  - It works on the current branch (no new one), commits its fixes and its bundle there without `commit` being
+    passed, and never pushes or merges. With nothing to fix it still writes and commits the bundle: files 01 to
+    03, with `Nothing to fix.` in the third.
+  - A focus area does not go with it: a release looks at the whole addon.
+- **`commit`** commits at the end. Without it (or `release`) nothing is staged or committed: Ka0s addon CLAUDE.md
   files forbid committing unasked.
 
 ## Keep it apart from its neighbors
 
 | Command | Owns |
 |---|---|
-| `/dev-copilot:bump-version` (its WoW overlay's **Step 1b**, the preview and simulation re-look) | The **release-time question**: Current / Refreshed / Stale / Deferred / Not applicable, asked before the release gate and recorded in the release bundle's `ANALYSIS.md` under `## Preview and simulation data`. This command is the deep re-look behind that answer. It never asks that question, never writes `ANALYSIS.md` or a release bundle, and never stands in for Step 1b. A bundle it wrote is evidence the owner may cite there: its inventory is a complete files-reviewed list, and its Phase 2 commits are the *Refreshed* commits. |
+| `/dev-copilot:bump-version` (its WoW overlay's **Step 1b**, the preview and simulation re-look) | The **release-time answer**: Current / Refreshed / Deferred / Not applicable, taken before the release gate and recorded in the release bundle's `ANALYSIS.md` under `## Preview and simulation data`. This command is the refresh behind that answer: Step 1b runs it with `release`, or reuses its newest bundle when nothing has outdated it. It never writes `ANALYSIS.md` or a release bundle, and never reads the version or bumps it. In the bundle it wrote, the inventory is the files-reviewed list and the Phase 2 commits are the *Refreshed* commits. |
 | `/dev-copilot:wow-automated-tests` | Recording the four-suite battery. This command runs the gate; it never writes `docs/automated-tests/`. |
 | `/dev-copilot:wow-standards-audit` | Grading the addon against the standard. This command reads a fresh audit's preview-mode findings if there is one, and checks only the preview and sim surfaces itself. |
 | `/dev-copilot:review` | Code defects. A gap found here that is really a render bug is reported, not fixed under this command. |
@@ -357,11 +368,11 @@ Show it in chat in this order:
    which P2 and P3 rows to take now, a new scenario's name, and a state word's spelling. Decide everything
    else yourself.
 
-**Then stop.** Do not edit addon code in Phase 1 or 2a.
+**Then stop** (with `release`, go straight on to Phase 2b instead, with nothing asked). Do not edit addon code in Phase 1 or 2a.
 
-## Phase 2b — Execute (after approval)
+## Phase 2b — Execute (after approval, or at once with `release`)
 
-1. **Branch and plan.** Create a branch `feat/<date>-test-sim` (an existing branch the run was started on
+1. **Branch and plan** (with `release`, stay on the current branch). Create a branch `feat/<date>-test-sim` (an existing branch the run was started on
    for this work takes precedence, and so does a repo-local plan convention) and write
    `docs/test-sim/<date>/04_PLAN.md`. It holds the approved fix rows, the owner's answers, Claude's
    calls, the rows left for later with their reasons, and a ledger with one row per approved fix
@@ -405,9 +416,9 @@ Show it in chat in this order:
    - Each touched file's header comment.
 7. **Finish.** Report the fixes landed, the gate's numbers per client, the matrix totals before and after,
    the rows left for later, the side findings left alone, the upstream issues to file, and the smoke rows
-   owed. Remind the owner that the next `/dev-copilot:bump-version` asks Step 1b's question and that this
-   bundle and its commits are the evidence for a *Refreshed* answer.
-   - Commit only with `commit`: one commit per approved fix, each updating the ledger, or one commit for
+   owed. Say that the next `/dev-copilot:bump-version` takes its Step 1b answer from this
+   bundle while no later commit changes the addon's code, and runs this command again otherwise.
+   - Commit only with `commit` or `release`: one commit per approved fix, each updating the ledger, or one commit for
      the run when the fixes are small and touch the same files. Never push or merge without the owner's
      word.
 
