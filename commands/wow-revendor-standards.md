@@ -265,7 +265,7 @@ An addon's docs name the plugin's commands: the first lines of a seed contract, 
 ```sh
 git grep -nP '(?<![-\w])validate-seeds(?!\.md)|wow-pre-release-check|wow-settings-(coverage|rework|review)' -- . \
   ':!libs' ':!Libs' ':!tests/_kit' ':!docs/audits' ':!docs/reviews' ':!docs/automated-tests' \
-  ':!docs/perf-analysis' ':!docs/revendor' ':!docs/test-sim' ':!docs/pre-release-checklist' ':!docs/seed-research' \
+  ':!docs/perf-analysis' ':!docs/revendor' ':!docs/debug-coverage' ':!docs/test-sim' ':!docs/pre-release-checklist' ':!docs/seed-research' \
   ':!docs/settings' ':!docs/settings-coverage' ':!docs/settings-rework' ':!docs/settings-review' ':!docs/superpowers'
 ```
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the WoW skills as a set: six orchestrators over nineteen specialists.
+"""Tests of the WoW skills as a set: six orchestrators over twenty specialists.
 
 Run: python3 scripts/test_wow_skills.py
 
@@ -19,7 +19,8 @@ ROOT = os.path.dirname(HERE)
 ORCHESTRATORS = ["wow-new-addon", "wow-update", "wow-pre-release", "wow-release", "wow-health",
                  "wow-curseforge-journal"]
 SPECIALISTS = ["wow-scaffold", "wow-revendor-libka0s", "wow-revendor-standards", "wow-bump-interface",
-               "wow-standards-audit", "wow-apply-fixes", "wow-validate-seeds", "wow-test-sim-mode-data",
+               "wow-standards-audit", "wow-apply-fixes", "wow-validate-seeds", "wow-debug-coverage",
+               "wow-test-sim-mode-data",
                "wow-readme", "wow-automated-tests", "wow-perf-analysis", "wow-release-checklist",
                "wow-update-curseforge-project", "wow-tag-release", "wow-settings", "wow-curseforge-releases",
                "wow-curseforge-comments", "wow-screenshot-showcase", "wow-harvest-standards"]
@@ -46,6 +47,7 @@ CHAINS = {
         ("audit", "wow-standards-audit", "", "subagent"),
         ("fixes", "wow-apply-fixes", "", "subagent"),
         ("seeds", "wow-validate-seeds", "all-flavors", "subagent"),
+        ("debug", "wow-debug-coverage", "check", "subagent"),
         ("sim", "wow-test-sim-mode-data", "release", "subagent"),
         ("docs", "sync-docs", "no-readme", "subagent"),
         ("readme", "wow-readme", "apply commit", "subagent"),
@@ -128,7 +130,7 @@ def chain(name):
 class RegistryTest(unittest.TestCase):
     def test_the_registry_is_the_command_files(self):
         self.assertEqual(names("commands/wow-*.md"), set(ORCHESTRATORS) | set(SPECIALISTS))
-        self.assertEqual(len(ORCHESTRATORS) + len(SPECIALISTS), 25)
+        self.assertEqual(len(ORCHESTRATORS) + len(SPECIALISTS), 26)
         self.assertEqual(set(CHAINS), set(ORCHESTRATORS))
 
     def test_each_chain_table_is_the_registry(self):
@@ -269,7 +271,7 @@ class SpecialistTest(unittest.TestCase):
 
     def test_every_spec_that_adds_smoke_rows_never_marks_one(self):
         for path in ["orchestration/CONTRACT.md", "orchestration/wow-chain.js"] + \
-                ["commands/%s.md" % s for s in ("wow-apply-fixes", "wow-test-sim-mode-data", "wow-settings",
+                ["commands/%s.md" % s for s in ("wow-apply-fixes", "wow-test-sim-mode-data", "wow-debug-coverage", "wow-settings",
                                                 "wow-revendor-libka0s", "wow-validate-seeds", "wow-scaffold",
                                                 "wow-release-checklist")]:
             self.assertRegex(read(path), r"(?is)never[^.]{0,60}\bmark|Results?\*{0,2}[^.]{0,20}\bblank|blank Result"
@@ -304,6 +306,11 @@ class SpecialistTest(unittest.TestCase):
             for step in re.findall(r"holds[^`\n]*--step ([a-z0-9]+)", text):
                 self.assertRegex(help_of["holds"], r"[{,]%s[,}]" % step, path)
         self.assertLessEqual({"ready", "holds", "questions", "readme-after-bump"}, used)
+        kinds = re.search(r'"kind": "([^"]+)"', help_of["questions"]).group(1).split(" | ")
+        script = read("orchestration/wow-chain.js")
+        self.assertEqual(kinds, re.findall(r"'([\w-]+)'", re.search(r"kind: \{[^}]*enum: \[([^\]]+)", script).group(1)))
+        asked = re.findall(r"'(\w+)'", re.search(r"const HOLDS = \[([^\]]+)", script).group(1))
+        self.assertIn("debug", asked)
         listed = re.search(r"--step\s+\{([^}]+)\}", help_of["holds"]).group(1).split(",")
         self.assertEqual({s for c in ("wow-update", "wow-pre-release") for s, *_ in CHAINS[c]} - {"update"},
                          set(listed))
@@ -361,8 +368,8 @@ class DocsTest(unittest.TestCase):
     def test_the_counts(self):
         text = read("docs/ARCHITECTURE.md")
         total = len(names("commands/*.md"))
-        self.assertEqual(total, 39)
-        for said in ("39 commands", "14 shared", "25 WoW-only", "6 orchestrators", "19 specialists", "13 overlays"):
+        self.assertEqual(total, 40)
+        for said in ("40 commands", "14 shared", "26 WoW-only", "6 orchestrators", "20 specialists", "13 overlays"):
             self.assertIn(said, text)
         self.assertEqual(len(names("profiles/wow/*.md")), 13)
         for name in ORCHESTRATORS + SPECIALISTS:

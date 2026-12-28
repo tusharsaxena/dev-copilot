@@ -423,7 +423,7 @@ class ReleaseRefreshesTestSimData(unittest.TestCase):
 
     def test_the_chain_runs_the_release_mode_and_asks_nothing(self):
         chain = read("commands/wow-pre-release.md")
-        self.assertIn("| 5 `sim` | `wow-test-sim-mode-data` | `release` | subagent |", chain)
+        self.assertIn("| 6 `sim` | `wow-test-sim-mode-data` | `release` | subagent |", chain)
         table = chain[chain.index("| Without asking |"):chain.index("Show functions over")]
         self.assertIn("\n| Test and sim data |", table)   # the first column: done without asking
         overlay = read("profiles/wow/bump-version.md")
@@ -596,6 +596,71 @@ class SettingsSpec(unittest.TestCase):
             self.assertIn("| `/dev-copilot:%s` |" % neighbor, text)
 
 
+class DebugCoverageSpec(unittest.TestCase):
+    """wow-debug-coverage (LibKa0s#173): read-only until ruled, the living standard, the roster read, ids that
+    outlive a run, and gaps that come back to its own chain step."""
+
+    SPEC = "commands/wow-debug-coverage.md"
+
+    def flat(self):
+        return " ".join(read(self.SPEC).split())
+
+    def test_argument_hint_and_scope(self):
+        text = read(self.SPEC)
+        self.assertIn("argument-hint: [check | fix] [DC-<n>...] [all | <Addon>... | LibKa0s] [focus] [commit]\n", text)
+        self.assertEqual(scope_roster(text), EXPECTED)
+        self.assertIn("## LibKa0s mode", text)
+
+    def test_fetches_the_living_standard(self):
+        text = read(self.SPEC)
+        self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
+                      "standards/STANDARDS.md", text)
+        self.assertIn("**following the Sections list**", text)
+        self.assertIn("**If the standard cannot be resolved, stop.**", text)
+        self.assertNotIn("standards/standards/", text)
+
+    def test_nothing_is_built_without_a_ruling(self):
+        text = self.flat()
+        self.assertIn("`check` never edits addon code.", text)
+        self.assertIn("**A row with no ruling is never built.**", text)
+        self.assertIn("Never write a new console, buffer, gate or formatter", text)
+        self.assertIn("**Never push, merge, tag or bump,** and write nothing on GitHub.", text)
+
+    def test_kinds_and_what_blocks(self):
+        text = read(self.SPEC)
+        for row in ("| `missing` |", "| `unsafe` |", "| `noise` |"):
+            self.assertEqual(text.count("\n" + row), 1, row)
+        checklist = " ".join(read("commands/wow-release-checklist.md").split())
+        self.assertIn("releasing-§2.B18 — the log can explain a bug, and no debug line is unsafe", checklist)
+        self.assertIn("holds --repo <path> --step debug", checklist)
+
+    def test_measures_before_and_after(self):
+        text = read(self.SPEC)
+        for row in ("| Lines in a normal session |", "| Lines in a steady state of 100 passes |",
+                    "| Lines in the diagnostics report |"):
+            self.assertIn(row, text)
+        self.assertIn("run steps 1 to 4 with logging **off**", self.flat())
+        self.assertIn("once per client the addon ships", self.flat())
+
+    def test_its_bundle_reads_back_in_the_helper(self):
+        import prerelease
+        text = read(self.SPEC)
+        self.assertIn("`- **Standard:** v<version>`", text)
+        self.assertEqual(prerelease.STANDARD_LINE.search("- **Standard:** v2.151.0").group(1), "2.151.0")
+        self.assertTrue(prerelease.RECORD_STORES.match("docs/debug-coverage/2026-12-28/01_INVENTORY.md"))
+        self.assertIn("':!docs/debug-coverage'", read("commands/wow-revendor-standards.md"))
+
+    def test_answers_come_back_to_the_same_step(self):
+        mode = self.flat()[self.flat().index("## Orchestrated mode"):]
+        self.assertIn("holds --step debug", mode)
+        self.assertIn("questions add --step debug", mode)
+        self.assertIn("`kind: debug`", mode)
+        self.assertIn("Never use `kind: code` here", mode)
+        self.assertIn("**Answers first.**", mode)
+        self.assertIn("`DEBUG:<kind>:<file>:<function>`", read(self.SPEC))
+        self.assertIn("| 5 `debug` | `wow-debug-coverage` | `check` | subagent |", read("commands/wow-pre-release.md"))
+
+
 class ReleaseChecklistSpec(unittest.TestCase):
     """wow-release-checklist: its argument hint, roster read and standard fetch, read-only apart from its
     record, the helper it calls, every releasing-§2 id of standard v2.151.0 described, and bump-version
@@ -671,9 +736,9 @@ class ReleaseChecklistSpec(unittest.TestCase):
 
     def test_every_id_is_described(self):
         text = read(self.SPEC)
-        for n in range(1, 18):
+        for n in range(1, 19):
             self.assertIn("- **releasing-§2.B%d — " % n, text)
-        for n in range(1, 7):
+        for n in range(1, 8):
             self.assertIn("- **releasing-§2.W%d — " % n, text)
         self.assertIn("A blocker that is `not evaluated` is reported as blocking.", " ".join(text.split()))
         for needed in ("## Step 3 — The version proposal", "Verdict: ready | blocked by", "Proposed version:"):
@@ -689,7 +754,7 @@ class ReleaseChecklistSpec(unittest.TestCase):
 
     def test_b17_is_closed_by_the_code_and_not_by_a_commit_message(self):
         text = read(self.SPEC)
-        b17 = " ".join(text[text.index("- **releasing-§2.B17"):text.index("### The warnings")].split())
+        b17 = " ".join(text[text.index("- **releasing-§2.B17"):text.index("- **releasing-§2.B18")].split())
         self.assertRegex(b17, r"cited (?:lines|`file:line`)|reads? the")
 
     def test_neighbors_name_it(self):
@@ -940,7 +1005,7 @@ class ReadmeSpec(unittest.TestCase):
         self.assertIn("`<root>/commands/wow-readme.md` and run its `check` mode for the addon, Steps 0 to 2, **read-only**", text)
         self.assertIn("fix: `/dev-copilot:wow-readme apply`", text)
         self.assertIn("each B16 README finding with its `file:line`", text)
-        self.assertIn("Blockers releasing-§2.B1 to B17", text)
+        self.assertIn("Blockers releasing-§2.B1 to B18", text)
         self.assertIn("anti-pattern #148", text)
         self.assertNotIn("an over-budget sub-section, a catch-all or task-phrase heading", text)
         b13 = text[text.index("- **releasing-§2.B13"):text.index("- **releasing-§2.B14")]

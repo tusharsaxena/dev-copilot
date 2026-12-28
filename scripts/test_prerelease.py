@@ -716,9 +716,10 @@ class ReleaseCase(unittest.TestCase):
 
     # helpers
 
-    def standard(self, version, preview):
+    def standard(self, version, preview, debug="debug rules\n"):
         write(self.std, "standards/STANDARDS.md", STD % version)
         write(self.std, "standards/standards/preview-mode.md", preview)
+        write(self.std, "standards/standards/debug-logging.md", debug)
         commit(self.std, "standard " + version)
         self.version = version
 
@@ -782,7 +783,7 @@ class ReleaseCase(unittest.TestCase):
         return self.change("docs/automated-tests/%s/manifest.json" % run, json.dumps(m), "battery", "tests")
 
     def result(self, moment="check", version="1.1.0", **over):
-        states = {"B%d" % n: "pass" for n in range(1, 18)}
+        states = {"B%d" % n: "pass" for n in range(1, 19)}
         if moment == "check":
             states.update(B12="owed", B14="owed")
         states.update(over.pop("states", {}))
@@ -1141,6 +1142,60 @@ class HoldsTest(ReleaseCase):
         self.change("core/Bars.lua", "b\n", "FIX-01: x", "fixes")
         self.lost("sim", "FIX-01")
         self.lost("docs", "core/Bars.lua")
+
+    def debug_bundle(self):
+        self.change("docs/debug-coverage/2026-12-19/01_INVENTORY.md", "- **Standard:** v2.100.0\n", "debug", "debug")
+
+    def test_debug(self):
+        self.lost("debug", "no debug coverage bundle")
+        self.debug_bundle()
+        self.holds("debug")
+        # What the check does not read: suites, words, sample data by the sim step, other vendored code.
+        self.change("tests/test_a.lua", "a\n")
+        self.change("locales/enUS.lua", "a\n")
+        self.change("libs/LibKa0s/Skin.lua", "a\n")
+        self.change("modules/TestData.lua", "a\n", "sim", "sim")
+        self.holds("debug")
+        self.change("libs/LibKa0s/DebugLog.lua", "a\n")
+        self.lost("debug", "libs/LibKa0s/DebugLog.lua")
+        self.debug_bundle_again()
+        # A ruled fix is new code, so the check looks again.
+        self.change("core/Bars.lua", "b\n", "FIX-01: x", "fixes")
+        self.lost("debug", "core/Bars.lua")
+
+    def debug_bundle_again(self):
+        self.change("docs/debug-coverage/2026-12-19-2/01_INVENTORY.md", "- **Standard:** v2.100.0\n", "debug", "debug")
+        self.holds("debug")
+
+    def test_debug_follows_its_section_of_the_standard(self):
+        self.debug_bundle()
+        self.standard("2.101.0", "new preview rules\n")
+        self.holds("debug")
+        self.standard("2.102.0", "new preview rules\n", "new debug rules\n")
+        self.lost("debug", "debug-logging section changed since v2.100.0")
+
+    def test_debug_over_the_bump_commit(self):
+        self.prepared()
+        self.debug_bundle()
+        self.bump()
+        self.holds("debug")
+        self.change("core/Const.lua", "local VERSION = \"1.1.0\"\nlocal X = 2\n")
+        self.lost("debug", "core/Const.lua")
+
+    def test_debug_lost_when_the_bump_carries_a_code_change(self):
+        self.prepared()
+        self.debug_bundle()
+        self.bump(extra={"core/Const.lua": "local VERSION = \"1.1.0\"\nlocal X = 2\n"})
+        self.lost("debug", "core/Const.lua")
+
+    def test_an_approved_debug_row_goes_back_to_the_debug_step(self):
+        self.debug_bundle()
+        self.ask("debug", {"id": "DEBUG:missing:modules/Popup.lua:Show", "kind": "debug", "blocks_release": True})
+        self.holds("debug")                 # asked is not answered
+        self.answer("DEBUG:missing:modules/Popup.lua:Show", "yes")
+        self.lost("debug", "waiting for this step: DEBUG:missing:modules/Popup.lua:Show")
+        self.holds("fixes")
+        self.assertEqual(self.questions()["DEBUG:missing:modules/Popup.lua:Show"]["apply_in"], "debug")
 
     def test_docs(self):
         self.lost("docs", "no docs sync is on record")

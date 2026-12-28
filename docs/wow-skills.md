@@ -8,7 +8,7 @@ There are two kinds:
 
 - **Orchestrators** are the six commands for the common jobs. Each runs a chain of other skills, asks what it has to
   ask in one place, and prints how it ended. It does no work of its own.
-- **Specialists** are the nineteen commands that each do one thing. Run one by hand when that one thing is all you want.
+- **Specialists** are the twenty commands that each do one thing. Run one by hand when that one thing is all you want.
 
 Names in a scope are folder names from the standard's roster (`ADDONS.md`). No name means the addon you are in, and
 `all` means every addon in the roster.
@@ -27,6 +27,7 @@ Names in a scope are folder names from the standard's roster (`ADDONS.md`). No n
 | Record a perf capture I just took | `wow-perf-analysis`, or `wow-pre-release perf=<file>` when a release needs it |
 | Make new screenshots | `wow-screenshot-showcase` |
 | Fix only the README, the seeds or the sample data | `wow-readme`, `wow-validate-seeds` or `wow-test-sim-mode-data` |
+| Make the debug log and the diagnostics report explain a bug | `wow-debug-coverage` |
 | Fix findings of an audit or a review | `wow-apply-fixes <bundle> <id>...` |
 | Bring what the addons learned into the standard | `wow-harvest-standards` |
 
@@ -73,15 +74,16 @@ Fixes everything it can, asks at most once, and says whether the addon can be re
 2. `wow-standards-audit` measures the addon against the standard
 3. `wow-apply-fixes` makes the code changes you accepted
 4. `wow-validate-seeds` checks the seed lists, for every client
-5. `wow-test-sim-mode-data` refreshes the test mode and simulator data
-6. `sync-docs` reconciles the docs, apart from the README
-7. `wow-readme` fixes the README
-8. `wow-release-checklist` proposes the version and drafts the release notes
-9. `wow-automated-tests` runs the release battery for that version
-10. `wow-release-checklist` answers every blocker and warning, and records the result
+5. `wow-debug-coverage` checks the debug trace and the diagnostics report
+6. `wow-test-sim-mode-data` refreshes the test mode and simulator data
+7. `sync-docs` reconciles the docs, apart from the README
+8. `wow-readme` fixes the README
+9. `wow-release-checklist` proposes the version and drafts the release notes
+10. `wow-automated-tests` runs the release battery for that version
+11. `wow-release-checklist` answers every blocker and warning, and records the result
 
-**Asks** once, after the first pass, for everything that needs your word: code changes, library features, seeds nobody
-has ruled on, claims it cannot confirm. It shows them with a recommendation each, and "take all recommendations" is
+**Asks** once, after the first pass, for everything that needs your word: code changes, debug lines, library features,
+seeds nobody has ruled on, claims it cannot confirm. It shows them with a recommendation each, and "take all recommendations" is
 the first choice. The chain then runs once more. **Ends** "ready", with a proposed version, or with the list of what
 only you can clear: smoke rows, an in-game capture, a decision. Do those and run it again.
 
@@ -157,6 +159,7 @@ journal's commits.
 | `wow-automated-tests [trial \| release=X.Y.Z] [commit] [suite or label]` | Runs lint, tests, offline perf and complexity, and records the run. `trial` proves lint and tests; `release=` is the release gate: all four suites and no function above CCN 15. | `wow-new-addon`, `wow-update`, `wow-pre-release` |
 | `wow-standards-audit` | Audits the repo against the standard, in an agent, and writes a dated bundle. Reports only. | `wow-new-addon`, `wow-pre-release`, `wow-health` |
 | `wow-apply-fixes <bundle> <id>... \| rulings=<file>` | Makes the code changes you ruled in, test first, one commit each, and nothing else. | `wow-pre-release` |
+| `wow-debug-coverage [check \| fix] [DC-<n>...] [all \| <Addon>... \| LibKa0s] [focus] [commit]` | Checks that the debug trace and the diagnostics report can explain a bug and are short enough to read, and counts their lines. `check` writes a bundle and stops for your rulings; `fix` builds what you ruled in, test first. | `wow-pre-release` |
 | `wow-perf-analysis [paste]` | Records an in-game perf capture you paste in, and writes it up. Never invents one. | - |
 
 ### Settings
@@ -189,7 +192,7 @@ The chains also use five commands that work in any repo: `sync-docs`, `review`, 
 - **Network.** Every skill that checks against the standard reads it live from
   [WowAddonStandards](https://github.com/tusharsaxena/WowAddonStandards) and stops when it cannot: `wow-scaffold`,
   `wow-standards-audit`, `wow-revendor-standards`, `wow-automated-tests`, `wow-perf-analysis`, `wow-settings`,
-  `wow-release-checklist`, `wow-test-sim-mode-data`, `wow-readme` and `wow-apply-fixes`, for an item that cites a rule.
+  `wow-release-checklist`, `wow-test-sim-mode-data`, `wow-debug-coverage`, `wow-readme` and `wow-apply-fixes`, for an item that cites a rule.
   The seed check reads its own data sources, such as wago.tools and, for Forever,
   [ForeverDB](https://github.com/foreverfraddons/forever-db). ForeverDB's data is GPL and is never copied into a repo.
 - **Sibling checkouts.** The repos sit side by side in one folder. `wow-revendor-libka0s` copies from a tag of the

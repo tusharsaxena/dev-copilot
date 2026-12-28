@@ -34,9 +34,9 @@ command Reads at run time from the detector's `root`.
 **One plugin, two profiles.** Every command first runs `dev-copilot-profile` to classify the repo it is
 in. In a `generic` repo it follows its base spec and never reads WoW text; in a `wow` repo (a Ka0s
 addon, `LibKa0s`, `WowAddonStandards`, or a tooling repo such as this one, which opts in through its
-`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Twenty-three of the twenty-five
+`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Twenty-four of the twenty-six
 `wow-*` commands refuse in a generic repo; `wow-new-addon` and `wow-scaffold` do not, because the addon they
-create does not exist yet. Ten of the WoW specialists and the WoW review fetch the living
+create does not exist yet. Eleven of the WoW specialists and the WoW review fetch the living
 Ka0s WoW Addon Standard over HTTPS at run time, so the standard can change without a plugin release.
 
 ## Module Map
@@ -133,24 +133,24 @@ which are **addressed by name or path** and therefore breaking to rename.
   `## Description sync` by heading, and `wow-settings`' argument hint, roster read, standard fetch, every wording check, its stop for rulings
   and its rule never to ask for a screenshot, and `wow-release-checklist`'s argument hint, roster read, standard
   fetch, read-only-apart-from-its-record rule (no GitHub issues), its dated record, its helper call and every
-  releasing-§2 id, and the perf note that reaches the release notes, and `wow-readme`'s argument hint, roster read,
+  releasing-§2 id, `wow-debug-coverage`'s stop for rulings, its stable ids and its return to the `debug` step, and the perf note that reaches the release notes, and `wow-readme`'s argument hint, roster read,
   standard fetch and every README rule named, its Usage counter run over fixture READMEs (the configuration line on
   its own row and out of the last sub-section's count, CRLF) and its placeholder grep, `sync-docs`' overlay running it
   and carrying no README rule, the checklist running it as B16 (B13 left to doc drift outside the README) and
   the one-part README editors pointing at it, `releasing-§2.B14` owed until the bump is merged and pushed, and
   that the library half of `bump-version`, its generic spec and `finalize`'s docs step kept their full gates.
-- `commands/*.md` — slash-command specs (`/dev-copilot:<name>`), **39 commands**, each also invocable as a Skill
+- `commands/*.md` — slash-command specs (`/dev-copilot:<name>`), **40 commands**, each also invocable as a Skill
   of the same name:
   - **14 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
     `execution-status`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
     `issue-fetch-all`, `issue-summary`. Generic core; WoW behavior in an overlay.
-  - **25 WoW-only**, with no overlay. Each opens with a guard step: a refusal, or for `wow-new-addon` and
+  - **26 WoW-only**, with no overlay. Each opens with a guard step: a refusal, or for `wow-new-addon` and
     `wow-scaffold` a nesting check. `docs/wow-skills.md` says what each does.
     - **6 orchestrators**, a chain table and no work of their own: `wow-new-addon`, `wow-update`,
       `wow-pre-release`, `wow-release`, `wow-health`, `wow-curseforge-journal`.
-    - **19 specialists**: `wow-scaffold`, `wow-revendor-libka0s`, `wow-revendor-standards`,
+    - **20 specialists**: `wow-scaffold`, `wow-revendor-libka0s`, `wow-revendor-standards`,
       `wow-bump-interface`, `wow-standards-audit`, `wow-apply-fixes`, `wow-validate-seeds`,
-      `wow-test-sim-mode-data`, `wow-readme`, `wow-automated-tests`, `wow-perf-analysis`,
+      `wow-debug-coverage`, `wow-test-sim-mode-data`, `wow-readme`, `wow-automated-tests`, `wow-perf-analysis`,
       `wow-release-checklist`, `wow-update-curseforge-project`, `wow-tag-release`, `wow-settings`,
       `wow-curseforge-releases`, `wow-curseforge-comments`, `wow-screenshot-showcase`, `wow-harvest-standards`.
   - Two are thin **wrappers that dispatch to a subagent**: `review` → `dev-copilot:review`,
@@ -269,8 +269,8 @@ a breaking change (a major version bump), not a refactor:
   verifies markers, sections and the Step 0 block, not that every WoW instruction survived; that walk
   is a human or agent reading `4914203^2:commands/<x>.md` section by section.
 - **The runtime-fetch commands need network and a reachable standard.** `wow-standards-audit`,
-  `wow-scaffold`, `wow-revendor-standards`, `wow-settings`, `wow-release-checklist`, `wow-test-sim-mode-data` and
-  `wow-readme` hard-stop without it, and so does the chain that runs one; `review` degrades and says so.
+  `wow-scaffold`, `wow-revendor-standards`, `wow-settings`, `wow-release-checklist`,
+  `wow-debug-coverage`, `wow-test-sim-mode-data` and `wow-readme` hard-stop without it, and so does the chain that runs one; `review` degrades and says so.
   The `issue-*` family stops without an authenticated `gh`.
 - **A chain is run by the main session, not by code.** `wow-chain.js` orders the agents and `prerelease.py` decides
   what may be released, and both are tested. Following `CONTRACT.md` is judgment: which answers were given, when to
@@ -301,7 +301,7 @@ tree of executable specs, or a single row for a frozen store.
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
 | `docs/wow-skills.md` | Every WoW skill, each chain, which one to run, and what they need |
-| `commands/*.md` (39 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `commands/*.md` (40 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (13 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
 | `orchestration/CONTRACT.md` | How the main session runs a chain: executable, not documentation |

@@ -870,17 +870,21 @@ def collect(repo, roster=None, libka0s_remote=LIBKA0S_REMOTE, standard_version=N
 
 ATTEMPT = RECORD_DIR + "attempt.json"
 CF_JSON = "docs/curseforge.json"
-BLOCKERS = ["B%d" % n for n in range(1, 18)]     # releasing-§2: every one needs a state in the record
+BLOCKERS = ["B%d" % n for n in range(1, 19)]     # releasing-§2: every one needs a state in the record
 OWED_BEFORE_BUMP = ("B12", "B14")                # read what the bump writes
 WAIVABLE = ("B11", "B17")                        # releasing-§2, *Waivers*
 NO_WORK = ("no", "not now", "never", "leave")    # answers that ask for nothing to be done
-KINDS = ("code", "library-feature", "seed", "docs", "readme", "sim", "interface", "other")
-STEPS = ("libka0s", "standard", "interface", "audit", "fixes", "seeds", "sim", "docs", "readme",
+KINDS = ("code", "library-feature", "seed", "docs", "readme", "sim", "debug", "interface", "other")
+STEPS = ("libka0s", "standard", "interface", "audit", "fixes", "seeds", "debug", "sim", "docs", "readme",
          "version", "tests", "checklist")
 ROOT_DOCS = ("README.md", "CLAUDE.md", "DEPENDENCIES.md")
 SIM_PATHS = ["core", "modules", "settings", "defaults", "locales", ":(glob)*.toc"]
+# Lua the debug check does not read: vendored code (its console and the lines it writes excepted), the
+# suites, the tools and the word tables.
+NOT_TRACED = re.compile(r"^(?:tests|tools|docs|locales)/|^libs/(?!LibKa0s/(?:DebugLog|Slash|Launcher|Lifecycle|Options)"
+                        r"[A-Za-z]*\.lua$)", re.I)
 # The dated or generated records under docs/. What is written there is never documentation drift.
-RECORD_STORES = re.compile(r"^docs/(?:audits|automated-tests|perf-analysis|pre-release-checklist|revendor|"
+RECORD_STORES = re.compile(r"^docs/(?:audits|automated-tests|debug-coverage|perf-analysis|pre-release-checklist|revendor|"
                            r"reviews|seed-research|settings|settings-coverage|settings-review|"
                            r"settings-rework|superpowers|test-sim)/")
 DATED_DIR = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:-(\d+))?$")
@@ -935,14 +939,14 @@ def dirty_paths(repo):
 
 
 def commits_since(repo, base):
-    """[{sha, chain, files}] for base..HEAD. A merge lists only what it changed itself."""
+    """[{sha, chain, subject, files}] for base..HEAD. A merge lists only what it changed itself."""
     out = git(repo, "log", "-c", "--name-only", "--no-renames",
-              "--format=%x1e%H%x1f%(trailers:key=Wow-Chain,valueonly,separator=%x2C)%x1f",
+              "--format=%x1e%H%x1f%(trailers:key=Wow-Chain,valueonly,separator=%x2C)%x1f%s%x1f",
               "%s..HEAD" % base)
     rows = []
     for rec in (out or "").split("\x1e")[1:]:
-        sha, chain, files = (rec.split("\x1f") + ["", ""])[:3]
-        rows.append({"sha": sha, "chain": chain.strip(),
+        sha, chain, subject, files = (rec.split("\x1f") + ["", "", ""])[:4]
+        rows.append({"sha": sha, "chain": chain.strip(), "subject": subject,
                      "files": [f for f in files.splitlines() if f.strip()]})
     return rows
 
@@ -1396,7 +1400,7 @@ def hold_problem(repo, step, a):
         return "the owner's answers are waiting for this step: %s" % ", ".join(held)
     return {
         "libka0s": hold_libka0s, "standard": hold_standard, "interface": hold_interface,
-        "audit": hold_audit, "fixes": lambda *_: None, "sim": hold_sim, "docs": hold_docs,
+        "audit": hold_audit, "fixes": lambda *_: None, "debug": hold_debug, "sim": hold_sim, "docs": hold_docs,
         "tests": hold_tests,
         "seeds": lambda *_: "only the contract's own Status can say; run the specialist's status check",
         "readme": lambda *_: "never skipped: it is cheap",
@@ -1477,10 +1481,6 @@ def hold_audit(repo, a):
     return None
 
 
-def preview_mode_at(checkout, ref):
-    return show(checkout, ref, "standards/standards/preview-mode.md")
-
-
 def hold_sim(repo, a):
     bundles = dated_bundles(repo, "docs/test-sim/")
     if not bundles:
@@ -1489,16 +1489,41 @@ def hold_sim(repo, a):
     touched = git_lines(repo, "log", "-1", "--format=%h %s", since, "--", *SIM_PATHS)
     if touched:
         return "changed since %s: %s" % (bundles[-1], touched[0])
-    named, version = bundle_standard(repo, bundles[-1]), current_standard(a)
+    return section_problem(repo, a, bundles[-1], "preview-mode")
+
+
+def hold_debug(repo, a):
+    bundles = dated_bundles(repo, "docs/debug-coverage/")
+    if not bundles:
+        return "there is no debug coverage bundle yet"
+    for c in commits_since(repo, last_commit(repo, bundles[-1])):
+        # The sim step after this one adds sample data only, and a bump changes the version number.
+        if c["chain"].endswith("/sim"):
+            continue
+        code = [f for f in c["files"] if f.endswith(".lua") and not NOT_TRACED.match(f)]
+        if code and RELEASE_SUBJECT.match(c["subject"]):
+            before = c["sha"] + "^"
+            more = beyond_a_bump(repo, before, c["sha"], toc_version(repo, before), toc_version(repo, c["sha"]))
+            code = [f for f in code if more is None or f in more]
+        if code:
+            return "%s changed code since %s: %s" % (short(c["sha"]), bundles[-1], listed(code))
+    return section_problem(repo, a, bundles[-1], "debug-logging")
+
+
+def section_problem(repo, a, bundle, section):
+    """None while the standard's section still reads as it did in the version the bundle names, else why
+    the bundle no longer holds."""
+    path = "standards/standards/%s.md" % section
+    named, version = bundle_standard(repo, bundle), current_standard(a)
     if not named:
-        return "%s names no standard version" % bundles[-1]
+        return "%s names no standard version" % bundle
     if named == version:
         return None
     # Not every version has a tag, so the old text is found through the commit that set the version.
     roster = a.roster or roster_clients.default_roster(repo)
     checkout = a.standard_repo or (os.path.dirname(os.path.dirname(os.path.abspath(roster))) if roster else None)
     if not checkout or not rev(checkout, "HEAD"):
-        return "no checkout of the standard to compare preview-mode v%s with" % named
+        return "no checkout of the standard to compare %s v%s with" % (section, named)
     default = branch_state(checkout)["default"]
     now = next((r for r in ("refs/remotes/origin/" + default, "HEAD") if rev(checkout, r)), "HEAD")
     title = "Ka0s WoW Addon Standard (v%s"
@@ -1506,11 +1531,11 @@ def hold_sim(repo, a):
         return "the standard's checkout is not at v%s" % version
     commits = git_lines(checkout, "log", "--reverse", "--format=%H", "-S", title % (named + ","), now,
                         "--", "standards/STANDARDS.md")
-    old = preview_mode_at(checkout, commits[0]) if commits else None
+    old = show(checkout, commits[0], path) if commits else None
     if old is None:
-        return "the text of preview-mode at v%s was not found" % named
-    return None if old == preview_mode_at(checkout, now) else \
-        "the standard's preview-mode section changed since v%s" % named
+        return "the text of %s at v%s was not found" % (section, named)
+    return None if old == show(checkout, now, path) else \
+        "the standard's %s section changed since v%s" % (section, named)
 
 
 def hold_docs(repo, a):

@@ -56,12 +56,12 @@ Six commands cover the common jobs on a Ka0s addon. Each one runs a chain of sma
 |---|---|---|
 | `/dev-copilot:wow-new-addon` | you are starting a new addon | files, README check, first tests, audit, roster row |
 | `/dev-copilot:wow-update` | LibKa0s, the standard or the game client moved on | LibKa0s, standard, Interface numbers, tests |
-| `/dev-copilot:wow-pre-release` | you want to release soon | update, audit, your accepted fixes, seeds, sample data, docs, README, version, full tests, checklist |
+| `/dev-copilot:wow-pre-release` | you want to release soon | update, audit, your accepted fixes, seeds, debug output, sample data, docs, README, version, full tests, checklist |
 | `/dev-copilot:wow-release` | the addon is ready | one question, then bump, merge and push, CurseForge page, second check, tag |
 | `/dev-copilot:wow-health` | you want to know what is wrong with it | review, audit, issues for the findings you accept |
 | `/dev-copilot:wow-curseforge-journal` | you want new downloads and comments | release files, then comments |
 
-Nineteen specialists do the work, and you can run any of them on its own. Every other `wow-*` command, with its arguments, is listed in [`docs/wow-skills.md`](docs/wow-skills.md) and not here. So are the steps of each chain, a table for picking the right one, and what they need on your machine.
+Twenty specialists do the work, and you can run any of them on its own. Every other `wow-*` command, with its arguments, is listed in [`docs/wow-skills.md`](docs/wow-skills.md) and not here. So are the steps of each chain, a table for picking the right one, and what they need on your machine.
 
 ## Subagents
 

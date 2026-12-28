@@ -32,7 +32,7 @@ const RESULT = {
         type: 'object',
         properties: {
           id: TEXT,
-          kind: { type: 'string', enum: ['code', 'library-feature', 'seed', 'docs', 'readme', 'sim', 'interface', 'other'] },
+          kind: { type: 'string', enum: ['code', 'library-feature', 'seed', 'docs', 'readme', 'sim', 'debug', 'interface', 'other'] },
           question: { type: 'string', description: 'one sentence' },
           evidence: { type: 'string', description: 'path:line' },
           before: TEXT,
@@ -53,7 +53,7 @@ const RESULT = {
 }
 
 // The steps `prerelease.py holds` can answer for. The others are never skipped.
-const HOLDS = ['libka0s', 'standard', 'interface', 'audit', 'fixes', 'seeds', 'sim', 'docs', 'tests']
+const HOLDS = ['libka0s', 'standard', 'interface', 'audit', 'fixes', 'seeds', 'debug', 'sim', 'docs', 'tests']
 
 // What the thin wrapper commands of the two agents would have passed along.
 const AGENT_NOTES = {

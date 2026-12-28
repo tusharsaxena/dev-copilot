@@ -58,7 +58,7 @@ the pair by name. Any other word but `orchestrated`: say which one and stop.
 | `/dev-copilot:wow-revendor-libka0s`, `/dev-copilot:wow-revendor-standards` | **The re-vendors** that clear B2, B3 and B6 (`/dev-copilot:wow-update` runs both). |
 | `/dev-copilot:wow-bump-interface` | **The Interface numbers** (B5). This command reads them and names the fix. |
 | `/dev-copilot:wow-standards-audit`, `/dev-copilot:wow-apply-fixes` | **The audit** that B17 and W6 read, and the code fixes that close its rows. |
-| `/dev-copilot:wow-validate-seeds` | **The seed lists** (W5). |
+| `/dev-copilot:wow-validate-seeds`, `/dev-copilot:wow-debug-coverage` | **The seed lists** (W5), and **the debug check** that B18 and W7 read. |
 | `/dev-copilot:sync-docs` | **Doc drift outside the README.** B13 runs its analysis in report-only form, its README step left to B16; any change it would make blocks until it is run and committed. |
 | `/dev-copilot:wow-readme` | **The README.** B16 runs its `check` (Steps 0 to 2, read-only); the fix is its `apply` (or `sync-docs`, which runs it). |
 | `/dev-copilot:wow-update-curseforge-project` | **The CurseForge page.** B14 is `after bump`: the description is a copy of the merged README and the bump adds its Version History row. After the bump B14 reads its `check`, which writes nothing to CurseForge; its `apply` is the release step that clears B14 (releasing-§4, after the merge and push). |
@@ -102,7 +102,7 @@ naming each check.
 
 Follow its Sections list and fetch these sections whole: **`releasing`** (the subject), **`versioning-git`**,
 **`packaging`**, **`automated-tests`**, **`testing`**, **`clients`**, **`toc-file`**, **`documentation`**,
-**`savedvariables`**, **`performance`**, **`preview-mode`** and **`audit-review-history`**. Hard-code only the entry point and
+**`savedvariables`**, **`performance`**, **`preview-mode`**, **`debug-logging`** and **`audit-review-history`**. Hard-code only the entry point and
 discover each section file by **following the Sections list**. Never hard-code an individual section
 filename.
 
@@ -112,8 +112,8 @@ fetched, because numbering can move):
 - **releasing-§2:** the checklist, its terms (`<tag>`, the newest LibKa0s tag, the current standard version,
   the repo slug, *A smoke check, and new since `<tag>`* and *A `Result:` line's state*), the *Evaluated by*
   moments (`check`, `after bump`), the report's six states and the rule that a blocker that is
-  `not evaluated` blocks, and *Waivers* (which ids the owner may waive). Blockers releasing-§2.B1 to B17,
-  warnings releasing-§2.W1 to W6.
+  `not evaluated` blocks, and *Waivers* (which ids the owner may waive). Blockers releasing-§2.B1 to B18,
+  warnings releasing-§2.W1 to W7.
 - **releasing-§3:** the version proposal. **releasing-§4:** the order of operations this report's *Next*
   line follows. **releasing-§1:** one addon, its own version, the `<X.Y.Z>-release` tag.
 - **The rules the evidence cites:** the release gate (automated-tests-§3), the payload byte-identity test
@@ -346,6 +346,13 @@ write its record after an earlier step failed and left edits behind.
   `result.json`'s `closed_deviations`, with the commit and the `file:line` you read: the helper checks both. Any open row at Medium or above: `block`, with the fix `/dev-copilot:wow-apply-fixes`
   for the ids the owner accepts. No audit bundle at all: `not evaluated`, which blocks, with the fix
   `/dev-copilot:wow-standards-audit`.
+- **releasing-§2.B18 — the log can explain a bug, and no debug line is unsafe.** Read the newest
+  `docs/debug-coverage/<date>/` (a `-2` folder is newer than its date): the rows of `03_FIX_LIST.md` that block,
+  and the ledger in `04_PLAN.md`. The bundle must still cover the tree:
+  `python3 "<root>/scripts/prerelease.py" holds --repo <path> --step debug` prints `holds`. A reason that names
+  waiting answers is `block`. Any other reason, or no bundle at all, is `not evaluated`, which blocks. A row is closed by the same two halves as B17: a commit, and the cited code read at HEAD, or, for a
+  flow the owner ruled out, its row under `## Not traced on purpose` in `docs/debug.md`. Any blocking row open: `block`,
+  naming the question ids and each `file:line`. *Fix:* `/dev-copilot:wow-debug-coverage`. This command never runs that check itself.
 
 ### The warnings
 
@@ -374,6 +381,9 @@ write its record after an earlier step failed and left edits behind.
   blocks). *Fix:* `/dev-copilot:wow-validate-seeds`.
 - **releasing-§2.W6 — open MUST deviations graded Low.** The MUST rows B17's test finds open at Low or Info:
   their count, ids and a few words each.
+- **releasing-§2.W7 — noisy debug output, and small gaps in it.** The rows of B18's bundle that do not block and are
+  still open: their count by kind, and each with its `file:line`; then the bundle's counts (lines in a normal session, in
+  a steady state, in the report). *Fix:* `/dev-copilot:wow-debug-coverage fix`, for the rows the owner wants.
 
 ## Step 3 — The version proposal and the release notes
 
@@ -472,7 +482,7 @@ named for today's local date (`date +%F`), with the Write tool. One folder per a
 |---|---|
 | `00_SUMMARY.md` | `# <Addon>: release checklist, <YYYY-MM-DD>`, then the moment (`check` or `after-bump`), the standard version, HEAD (short sha) and its branch, the last tag with its date and the commits since, `Verdict:`, `Proposed version:` (with "the owner confirms it"), `Next:` (the first open step of releasing-§4 and its command), and a count line: blockers passed / blocking / owed / n/a / not evaluated, warnings raised. |
 | `01_CHECKLIST.md` | The report's table, every id in the fetched order with its state and evidence, and under it the long lists (smoke ids with `file:line` and `why`, hot-path files and handlers, commits). Ids and a few words naming each check; never the standard's text. |
-| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** each open question from the attempt file with its id, evidence and recommendation, the version to confirm, each warning to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (`/dev-copilot:wow-update`, `/dev-copilot:sync-docs`, each B16 README finding with its `file:line` and `/dev-copilot:wow-readme apply`, `/dev-copilot:wow-apply-fixes` with the B17 ids, `/dev-copilot:wow-screenshot-showcase`). **The bump:** B12 and its command, `/dev-copilot:bump-version <X.Y.Z>`. **After the bump is merged and pushed:** B14, owed with its command, `/dev-copilot:wow-update-curseforge-project apply` (releasing-§4), then a re-run of this command with `after-bump`. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
+| `02_OWED.md` | Everything between this tree and the release, grouped by who owes it. **The owner, in game:** each blocking smoke row (B7, B8) with its id, `file:line`, state and why it counts; a load check per client; an in-game capture (B11) with the files and handlers that need it. **The owner, a decision:** each open question from the attempt file with its id, evidence and recommendation, the version to confirm, each warning to read, a `not evaluated` row to settle (for B5, the number to confirm). **A command:** each repo-side fix with the command that clears it (`/dev-copilot:wow-update`, `/dev-copilot:sync-docs`, each B16 README finding with its `file:line` and `/dev-copilot:wow-readme apply`, `/dev-copilot:wow-apply-fixes` with the B17 ids, `/dev-copilot:wow-debug-coverage fix` with the approved B18 rows, `/dev-copilot:wow-screenshot-showcase`). **The bump:** B12 and its command, `/dev-copilot:bump-version <X.Y.Z>`. **After the bump is merged and pushed:** B14, owed with its command, `/dev-copilot:wow-update-curseforge-project apply` (releasing-§4), then a re-run of this command with `after-bump`. A group with nothing in it is left out; with nothing owed at all the file says `Nothing owed.` |
 | `03_VERSION.md` | The releasing-§3 proposal: the base version, the level and the version, each commit from `proposal` with its level and reason, each `proposal.flags` entry and what the diff showed, and any level raised or lowered from the commit words, naming the commit; then the drafted release notes and the perf sentence, and whose words they are. With no tag: "The first version is the owner's." When W4 holds, say a release would ship the same package under a new number. |
 | `facts.json` | The helper's JSON for this addon, copied verbatim from the scratchpad file. |
 | `result.json` | The answer in the shape `scripts/prerelease.py` reads (below). |

@@ -1,5 +1,5 @@
 ---
-description: Take a Ka0s addon as far toward a release as Claude can, then hand the owner one list of the rest. An orchestrator, it runs the update steps, the standards audit, accepted fixes, seed lists, test and sim data, docs, README, the release test battery for the proposed version and the releasing checklist, each in its own subagent, on a work branch. Fixes the routine without asking, stops at most once for rulings, and ends with "Ready" and a proposed version, or with what only the owner can clear. Safe to run again; finished steps are skipped. Never marks a smoke check passed, and never pushes, merges, bumps or tags.
+description: Take a Ka0s addon as far toward a release as Claude can, then hand the owner one list of the rest. An orchestrator, it runs the update steps, the standards audit, accepted fixes, seed lists, debug coverage, test and sim data, docs, README, the release test battery for the proposed version and the releasing checklist, each in its own subagent, on a work branch. Fixes the routine without asking, stops at most once for rulings, and ends with "Ready" and a proposed version, or with what only the owner can clear. Safe to run again; finished steps are skipped. Never marks a smoke check passed, and never pushes, merges, bumps or tags.
 argument-hint: [all | <Addon>...] [perf=<file>]
 ---
 
@@ -22,14 +22,16 @@ Read `<root>/orchestration/CONTRACT.md` and follow it. Call the Workflow tool as
 | 2 `audit` | `wow-standards-audit` (agent) | | subagent | the standard cannot be fetched |
 | 3 `fixes` | `wow-apply-fixes` | | subagent | a red gate it cannot clear |
 | 4 `seeds` | `wow-validate-seeds` | `all-flavors` | subagent | a source or coverage failure |
-| 5 `sim` | `wow-test-sim-mode-data` | `release` | subagent | a red gate |
-| 6 `docs` | `sync-docs` | `no-readme` | subagent | a red gate |
-| 7 `readme` | `wow-readme` | `apply commit` | subagent | a red gate |
-| 8 `version` | `wow-release-checklist` | `propose` | subagent | never |
-| 9 `tests` | `wow-automated-tests` | `release={version}` | subagent, exclusive | the runner cannot run at all |
-| 10 `checklist` | `wow-release-checklist` | `commit retail={retail} forever={forever}` | subagent, always | never |
+| 5 `debug` | `wow-debug-coverage` | `check` | subagent | a red gate |
+| 6 `sim` | `wow-test-sim-mode-data` | `release` | subagent | a red gate |
+| 7 `docs` | `sync-docs` | `no-readme` | subagent | a red gate |
+| 8 `readme` | `wow-readme` | `apply commit` | subagent | a red gate |
+| 9 `version` | `wow-release-checklist` | `propose` | subagent | never |
+| 10 `tests` | `wow-automated-tests` | `release={version}` | subagent, exclusive | the runner cannot run at all |
+| 11 `checklist` | `wow-release-checklist` | `commit retail={retail} forever={forever}` | subagent, always | never |
 
-**The order matters.** Sample ids are checked against the seed lists, so `seeds` comes before `sim`. Docs come after
+**The order matters.** Sample ids are checked against the seed lists, so `seeds` comes before `sim`. An approved
+debug line changes code that `sim` and `docs` read, so `debug` comes before both. Docs come after
 everything that changes code, test counts or smoke rows. The battery carries the version it is for, so `version`
 comes before `tests`. The battery refuses a dirty tree, so the checklist writes its record last.
 
@@ -49,13 +51,14 @@ without asking.
 | Seeds that earlier rulings already decide | Seeds nobody has ruled on |
 | Test and sim data | Sim gaps that would change drawing, storage or settings |
 | Docs and README drift with one right answer | Claims it cannot confirm, comment citations, missing sections |
+| | Debug lines and report sections to add, merge or remove |
 | | Code changes: from the audit, a failing suite, a function that is too complex, a missing upgrade test |
 | | The version, when the addon has no release tag yet |
 
 Show functions over the complexity limit as one group with one answer. The answers are committed, and the chain
 runs once more. What that second pass finds goes in the end report, not in a second stop.
 
-Smoke checks are never marked passed here, only listed. New seeds, sim data or library changes can add smoke
+Smoke checks are never marked passed here, only listed. New seeds, debug lines, sim data or library changes can add smoke
 rows with a blank Result, and those block, so expect a second run after the owner has tested in game.
 
 ## Ends

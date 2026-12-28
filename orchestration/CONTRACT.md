@@ -210,6 +210,7 @@ stays the same.
 `RESULT` in `wow-chain.js` is the one copy of its shape. What the fields mean:
 
 - `status`: `done`, `unchanged`, `n/a` or `failed`. A step with questions is still `done`.
+- `kind` says who carries the answer out: `code` goes to the `fixes` step, every other kind back to the step that asked.
 - In pre-release a failing suite or a function that is too complex is not `failed`. It is a `kind: code` question.
 - `id` stays the same from run to run, or an answer cannot be matched. Use the bundle's own id. Otherwise build it
   from the thing itself: `TEST:<suite>:<case>`, `CCN:<file>:<function>`, `B10`.
