@@ -108,31 +108,6 @@ and corrosive at the other one.
    and tell the user adoption is its own change. Do not improvise a gate from loose tool invocations
    (and do not fall back to the generic `/dev-copilot:run-tests` battery).
 
-   **A `retail+forever` addon runs the battery under both client profiles** (`clients-§6`). Resolve the
-   addon's Clients value first with `python3 "<root>/scripts/roster_clients.py" <AddonFolder>` (`<root>` is
-   the detector's `root=`). On `retail+forever`, the run above is the **Retail** profile (the kit's default,
-   `KA0S_KIT_CLIENT=retail`) and is the one release bundle. Then run the headless suite again under the
-   other profile, bounded:
-
-   ```sh
-   KA0S_KIT_CLIENT=forever ~/.claude/dev-copilot/bin/ka0s-bounded lua tests/run.lua
-   ```
-
-   Both profiles must be green (0 failed) or the release stops. This second run writes no bundle, so the
-   trend line is not forked. The gate table below is read from the Retail run's manifest, plus a
-   **Forever tests** row (`0 failed` from the second run). For `retail` and `retail-pending` addons, and
-   when the roster resolve exits non-zero, behaviour is unchanged: one run, no Forever row (say which
-   when the resolve failed). On `forever` the one run above carries `KA0S_KIT_CLIENT=forever` and is
-   the release bundle; no Retail run is made and the gate table has no separate Forever row.
-
-   **Check the Interface line against the Live numbers** for a `retail+forever` addon: the TOC must read
-   `## Interface: <retail>, <forever>`, Retail first, and each slot must equal the current Live value
-   (resolve them as `/dev-copilot:wow-bump-interface` Step 2 does; ask the owner when not certain, never
-   guess). A one-number line is a finding for a `retail+forever` addon, and a stale slot is reported but is not
-   this command's to fix: it is `/dev-copilot:wow-bump-interface`'s. A `forever` addon's TOC reads one
-   number, the Forever one, equal to the current Live Forever value, with the Forever load-gating lines
-   the roster names; a Retail number there is a finding.
-
 2. **Evaluate the gate from `docs/automated-tests/<stamp>/manifest.json`** — read the file, do not
    infer from console text. All six conditions must hold:
 

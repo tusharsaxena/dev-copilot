@@ -77,6 +77,18 @@ def sh_block_after(text, heading):
     return text[fence:text.index("```", fence)]
 
 
+def scope_roster(text):
+    """The addons a spec's `## Scope` block reads out of the fixture roster."""
+    lines = sh_block_after(text, "## Scope").splitlines()
+    if not lines[0].startswith("roster="):
+        raise AssertionError("## Scope must set $roster first")
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = os.path.join(tmp, "ADDONS.md")
+        with open(fixture, "w", encoding="utf-8") as f:
+            f.write(ROSTER_FIXTURE)
+        return run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
+
+
 def run_sh(script):
     out = subprocess.run(["sh", "-c", script], capture_output=True, text=True, timeout=30)
     if out.returncode != 0:
@@ -321,7 +333,8 @@ class CurseForgeProjectSpec(unittest.TestCase):
         self.assertEqual(sorted(named - known), [])
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [--logo] [commit]\n",
+        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [--logo] [ref=<branch>] "
+                      "[readme=<file>] [approved=<file>] [commit]\n",
                       read(self.SPEC))
 
 
@@ -405,24 +418,41 @@ class ScreenshotShowcaseSpec(unittest.TestCase):
 
 
 class ReleaseRefreshesTestSimData(unittest.TestCase):
-    """The bump refreshes an addon's test and sim data itself and never asks whether it is current (2.39.0)."""
+    """A release refreshes an addon's test and sim data itself and never asks whether it is current. The
+    refresh is wow-pre-release's `sim` step since 3.0.0; it was bump-version's Step 1b in 2.39.0."""
 
-    def step(self):
-        text = read("profiles/wow/bump-version.md")
-        return text[text.index("(Step 1b)\n"):text.index("### The showcase staleness line (Step 1c)")]
-
-    def test_the_addon_half_runs_the_command_and_asks_nothing(self):
-        addon = self.step().split("**In a library (`kind=library`)**")[0]
-        self.assertIn("<root>/commands/wow-test-sim-mode-data.md", addon)
-        self.assertIn("with `release` as its argument", addon)
+    def test_the_chain_runs_the_release_mode_and_asks_nothing(self):
+        chain = read("commands/wow-pre-release.md")
+        self.assertIn("| 5 `sim` | `wow-test-sim-mode-data` | `release` | subagent |", chain)
+        table = chain[chain.index("| Without asking |"):chain.index("Show functions over")]
+        self.assertIn("\n| Test and sim data |", table)   # the first column: done without asking
+        overlay = read("profiles/wow/bump-version.md")
+        addon = overlay[overlay.index("### In an addon"):overlay.index("### In a library")]
         self.assertNotIn("AskUserQuestion", addon)
-        self.assertIn("run Step 0b's check again", addon)   # blank smoke rows must still block
+        self.assertIn("no sample-data refresh for an addon", " ".join(addon.split()))
 
     def test_the_command_has_the_release_mode(self):
         text = read("commands/wow-test-sim-mode-data.md")
         self.assertIn("argument-hint: [focus area] [execute] [release] [commit]", text)
-        self.assertIn("- **`release`** is how `/dev-copilot:bump-version` runs this command", text)
+        self.assertIn("- **`release`** is how `/dev-copilot:wow-pre-release` runs this command (its `sim` step)", text)
         self.assertIn("never pushes or merges", text)
+
+    def test_an_open_p1_stops_the_release(self):
+        sim = " ".join(read("commands/wow-test-sim-mode-data.md").split())
+        self.assertIn("**An open P1 row is `blocks_release: true`**", sim)
+        checklist = read("commands/wow-release-checklist.md")
+        b15 = checklist[checklist.index("- **releasing-§2.B15"):checklist.index("- **releasing-§2.B16")]
+        self.assertIn("**A P1 row left open blocks**", b15)
+
+    def test_its_new_smoke_rows_block_until_the_owner_ran_them(self):
+        self.assertIn("**Results blank**", read("commands/wow-test-sim-mode-data.md"))
+        self.assertIn("Smoke rows are never waived.", read("orchestration/CONTRACT.md"))
+
+    def test_a_library_is_still_asked(self):
+        overlay = read("profiles/wow/bump-version.md")
+        look = overlay[overlay.index("### The preview and simulation re-look (Step 1b)"):
+                       overlay.index("### The perf-skip exception")]
+        self.assertIn("AskUserQuestion", look)
 
 
 class ShowcaseAnimation(unittest.TestCase):
@@ -500,170 +530,92 @@ class ShowcaseAnimation(unittest.TestCase):
         self.assertIn("`about:blank`", sync)
 
 
-class SettingsCoverageSpec(unittest.TestCase):
-    """wow-settings-coverage (DC-COV, LibKa0s#164): its argument hint, its `all` roster read over the
-    fixture, the living standard fetched by its entry point only, the bundle and register it writes,
-    and the neighbor tables naming it both ways."""
+class SettingsSpec(unittest.TestCase):
+    """wow-settings (3.0.0), which replaced three commands: missing settings, layout and wording in one
+    inventory and one round of rulings. What each of the three protected is kept here: the living standard
+    fetched by its entry point only, the roster read, every wording check, the stop for rulings, no fix
+    without one, and the owner's ruling of 2026-12-25 that it never asks for a screenshot."""
 
-    SPEC = "commands/wow-settings-coverage.md"
+    SPEC = "commands/wow-settings.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [all | <Addon>... | LibKa0s] [focus area] [execute] [commit]\n",
-                      read(self.SPEC))
+        self.assertIn("argument-hint: [review | apply] [coverage | layout | words]... "
+                      "[all | <Addon>... | LibKa0s] [focus] [commit]\n", read(self.SPEC))
 
     def test_scope_roster(self):
-        block = sh_block_after(read(self.SPEC), "## Scope")
-        lines = block.splitlines()
-        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
-        with tempfile.TemporaryDirectory() as tmp:
-            fixture = os.path.join(tmp, "ADDONS.md")
-            with open(fixture, "w", encoding="utf-8") as f:
-                f.write(ROSTER_FIXTURE)
-            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
-        self.assertEqual(got, EXPECTED)
+        self.assertEqual(scope_roster(read(self.SPEC)), EXPECTED)
 
     def test_fetches_the_living_standard(self):
         text = read(self.SPEC)
         self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
                       "standards/STANDARDS.md", text)
-        self.assertIn("**following the Sections list**", text)
+        self.assertIn("**following the Sections list**", " ".join(text.split()))
         self.assertIn("**If the standard cannot be resolved, stop.**", text)
         self.assertNotIn("standards/standards/", text)
 
-    def test_two_phases_and_outputs(self):
+    def test_two_steps_three_parts_and_one_bundle(self):
         text = read(self.SPEC)
-        for needed in ("## Phase 1 — Research", "## Phase 2a — Propose", "## Phase 2b — Execute",
-                       "## LibKa0s mode", "docs/settings-coverage/<YYYY-MM-DD>/",
-                       "03_GAP_LIST.md", "04_FIXED_BY_DESIGN.md", "06_PLAN.md",
-                       "`## Fixed by design`", "docs/fixed-by-design.md", "**Results blank**",
-                       "**Then stop.**", "Commit only with `commit`"):
+        for needed in ("## Step 1 — `review`", "## Step 2 — `apply` (after the rulings)", "## LibKa0s mode",
+                       "### 1.2 Coverage: what is missing (`SC-n`)", "### 1.3 Layout: what is misplaced (`SL-n`)",
+                       "### 1.4 Words: what reads badly (`SR-n`)", "docs/settings/<YYYY-MM-DD>/",
+                       "`01_INVENTORY.md`", "`02_FINDINGS.md`", "`03_PROPOSAL.md`", "`04_PLAN.md`",
+                       "Status: awaiting rulings", "`Status: building`", "`Status: closed`",
+                       "Lenses: coverage, layout, words", "`## Fixed by design`", "docs/fixed-by-design.md",
+                       "**Results blank**", "**Then stop.**"):
             self.assertIn(needed, text)
+        self.assertIn("Commits only when passed `commit`", text)
 
-    def test_neighbors_name_each_other(self):
+    def test_nothing_is_built_without_a_ruling(self):
         text = read(self.SPEC)
-        self.assertIn("## Keep it apart from its neighbors", text)
-        for neighbor in ("wow-settings-rework", "wow-test-sim-mode-data"):
-            self.assertIn("| `/dev-copilot:%s` |" % neighbor, text)
-            self.assertIn("| `/dev-copilot:wow-settings-coverage` |",
-                          read("commands/%s.md" % neighbor))
+        self.assertIn("**A finding with no recorded ruling is never fixed.**", text)
+        self.assertIn("This command never marks one passed", text)
 
-    def test_readme_lists_it(self):
-        self.assertIn("| `/dev-copilot:wow-settings-coverage [", read("README.md"))
-
-class SettingsReviewSpec(unittest.TestCase):
-    """wow-settings-review (DC-REV, LibKa0s#165; read from code, 2.34.0, owner ruling of 2026-12-25):
-    its argument hint, its `all` roster read over the fixture, the living standard fetched by its entry
-    point only, its two code-only steps and the one-file bundle they write, that it never asks for a
-    screenshot, and the neighbor tables naming it both ways."""
-
-    SPEC = "commands/wow-settings-review.md"
-
-    def test_argument_hint(self):
-        self.assertIn("argument-hint: [review | fix] [all | <Addon>... | LibKa0s] [commit]\n",
-                      read(self.SPEC))
-
-    def test_scope_roster(self):
-        block = sh_block_after(read(self.SPEC), "## Scope")
-        lines = block.splitlines()
-        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
-        with tempfile.TemporaryDirectory() as tmp:
-            fixture = os.path.join(tmp, "ADDONS.md")
-            with open(fixture, "w", encoding="utf-8") as f:
-                f.write(ROSTER_FIXTURE)
-            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
-        self.assertEqual(got, EXPECTED)
-
-    def test_fetches_the_living_standard(self):
+    def test_every_wording_check_is_there(self):
         text = read(self.SPEC)
-        self.assertIn("https://raw.githubusercontent.com/tusharsaxena/WowAddonStandards/master/"
-                      "standards/STANDARDS.md", text)
-        self.assertIn("**following the Sections list**", text)
-        self.assertIn("**If the standard cannot be resolved, stop.**", text)
-        self.assertNotIn("standards/standards/", text)
-
-    def test_two_steps_and_bundle(self):
-        text = read(self.SPEC)
-        for needed in ("## Step 1 — `review`", "## Step 2 — `fix` (after the rulings)",
-                       "## LibKa0s mode", "docs/settings-review/<YYYY-MM-DD>/findings.md", "`findings.md`",
-                       "Status: awaiting rulings", "Status: fixing", "Status: fixed", "**Results blank**",
-                       "**Then stop.**", "Commit** only with `commit`", "Commit only with `commit`",
-                       "The bundle is the one file", "the proposed fix list"):
-            self.assertIn(needed, text)
-        for gone in ("## Step 1 — `identify`", "## Step 3"):
-            self.assertNotIn(gone, text)
-        # A 2.33.0 bundle's `Status: ruled` is named only where the legacy paragraph maps it to `fixing`.
-        legacy = text.index("### An open v2.138.0 bundle")
-        rest = text[:legacy] + text[text.index("\n## ", legacy):]
-        self.assertNotIn("Status: ruled", rest)
-        self.assertIn("`Status: ruled` has every ruling recorded: it is read as `Status: fixing`",
-                      " ".join(text[legacy:].split()))
-        self.assertIn("`Status: awaiting captures` therefore picks `review`", " ".join(text[legacy:].split()))
-
-    def test_identify_is_a_deprecated_alias(self):
-        text = read(self.SPEC)
-        self.assertIn("**`identify`** is a deprecated alias for `review`", text)
-        self.assertIn("says once, at the start, that `identify` is\n  deprecated", text)
-
-    def test_code_checks_cite_the_v2_139_parts(self):
-        text = read(self.SPEC)
-        self.assertIn("as numbered in standard v2.139.0", text)
         for check in ("| **Tooltip** |", "| **Units and range** |", "| **Default sentence** |",
                       "| **Defaults agree** |", "| **Tail order** |", "| **Dependent rows** |",
                       "| **Glossary** |", "| **Names** |", "| **Orphans and order** |", "| **Density** |",
                       "| **Label length** |", "| **Words** |", "| **Complete** |", "| **Live and safe** |"):
             self.assertIn(check, text)
-        self.assertIn("| options-ui-§35, §6 |", text)
 
     def test_never_asks_for_screenshots(self):
-        """Owner ruling of 2026-12-25: no screenshots, no capture checklist, no captures folder. Outside
-        the one paragraph that retires an open v2.138.0 bundle, every line naming a picture says never/no."""
+        """Owner ruling of 2026-12-25: no screenshots, no capture checklist, no captures folder. Every
+        line naming a picture says never or no."""
         text = read(self.SPEC)
         self.assertIn("**The review is read from the code, and never from screenshots**", text)
-        legacy = text.index("### An open v2.138.0 bundle")
-        rest = text[:legacy] + text[text.index("\n## ", legacy):]
-        for forbidden in ("Status: awaiting captures", "## Capture checklist", "`captures/`", "screenshotFormat",
-                          "capture checklist for", "takes the\n   screenshots", "Look at every capture"):
-            self.assertNotIn(forbidden, rest)
-        for line in rest.splitlines():
+        for forbidden in ("## Capture checklist", "`captures/`", "screenshotFormat", "Look at every capture"):
+            self.assertNotIn(forbidden, text)
+        for line in text.splitlines():
             if re.search(r"\b(screenshots?|captures?|pictures?)\b", line, re.I):
                 self.assertRegex(line, r"(?i)\b(never|no)\b", "line asks for a picture: %r" % line)
 
-    def test_moves_go_to_the_rework(self):
-        text = read(self.SPEC)
-        self.assertIn("**Moves go to the rework.**", text)
-        self.assertIn("A finding with no recorded ruling is never fixed", text)
-
-    def test_neighbors_name_each_other(self):
+    def test_neighbors(self):
         text = read(self.SPEC)
         self.assertIn("## Keep it apart from its neighbors", text)
-        for neighbor in ("wow-settings-coverage", "wow-settings-rework"):
+        for neighbor in ("wow-test-sim-mode-data", "wow-standards-audit", "wow-release-checklist"):
             self.assertIn("| `/dev-copilot:%s` |" % neighbor, text)
-            self.assertIn("| `/dev-copilot:wow-settings-review` |",
-                          read("commands/%s.md" % neighbor))
-
-    def test_readme_lists_it(self):
-        self.assertIn("| `/dev-copilot:wow-settings-review [", read("README.md"))
 
 
-class PreReleaseCheckSpec(unittest.TestCase):
-    """wow-pre-release-check (DC-PRC, LibKa0s#166): its argument hint, its `all` roster read over the
-    fixture, the living standard fetched by its entry point only, read-only, the helper it calls, every
-    releasing-§2 id of standard v2.138.0 described, the neighbors naming it, and bump-version's WoW
-    overlay running it first (DC-BV)."""
+class ReleaseChecklistSpec(unittest.TestCase):
+    """wow-release-checklist: its argument hint, roster read and standard fetch, read-only apart from its
+    record, the helper it calls, every releasing-§2 id of standard v2.151.0 described, and bump-version
+    resting on its record."""
 
-    SPEC = "commands/wow-pre-release-check.md"
+    SPEC = "commands/wow-release-checklist.md"
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [all | <Addon>...] [interface=<retail>] [commit]\n", read(self.SPEC))
+        self.assertIn("argument-hint: [propose | after-bump] [commit] [version=X.Y.Z] [retail=<n>] [forever=<n>] "
+                      "[curseforge=<file>] [rulings=<file>] [all | <Addon>...]\n", read(self.SPEC))
 
-    def test_b5_never_asks_and_takes_the_confirmed_number(self):
-        # releasing-§2.B5 (standard 1bcaece): an undetermined Live Retail number is `not evaluated`,
-        # which blocks and names the number to confirm; the owner's number comes back as an argument.
+    def test_b5_never_asks_and_takes_the_confirmed_numbers(self):
+        # releasing-§2.B5: an undetermined Live number is `not evaluated`, which blocks and names the
+        # number to confirm; the owner's number comes back as an argument.
         text = read(self.SPEC)
-        self.assertIn("- **`interface=<retail>`**", text)
-        self.assertNotIn("ask with AskUserQuestion", text)
-        self.assertIn("the row is `not evaluated`, which blocks, and names the number to confirm", text)
-        self.assertIn("**The `interface=<retail>` argument.**", read("profiles/wow/bump-version.md"))
+        b5 = " ".join(text[text.index("- **releasing-§2.B5"):text.index("- **releasing-§2.B6")].split())
+        self.assertIn("never guess and never stop to ask: the row is `not evaluated`, which blocks, and names the "
+                      "number to confirm", b5)
+        self.assertIn("`retail=<n>` or `forever=<n>`", b5)
+        self.assertNotIn("AskUserQuestion", text)
 
     def test_smoke_states_are_the_standards_terms(self):
         text = read(self.SPEC)
@@ -672,15 +624,7 @@ class PreReleaseCheckSpec(unittest.TestCase):
         self.assertIn("*A smoke check, and new since `<tag>`*", text)
 
     def test_scope_roster(self):
-        block = sh_block_after(read(self.SPEC), "## Scope")
-        lines = block.splitlines()
-        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
-        with tempfile.TemporaryDirectory() as tmp:
-            fixture = os.path.join(tmp, "ADDONS.md")
-            with open(fixture, "w", encoding="utf-8") as f:
-                f.write(ROSTER_FIXTURE)
-            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
-        self.assertEqual(got, EXPECTED)
+        self.assertEqual(scope_roster(read(self.SPEC)), EXPECTED)
 
     def test_fetches_the_living_standard(self):
         text = read(self.SPEC)
@@ -692,13 +636,13 @@ class PreReleaseCheckSpec(unittest.TestCase):
         self.assertNotIn("standards/standards/", text)
 
     def test_read_only_apart_from_its_record(self):
-        # Standard v2.140.0 (owner ruling 2026-12-25): the one write is the dated record bundle; the
-        # check never files a GitHub issue and edits no other file.
+        # Standard v2.140.0 (owner ruling 2026-12-25): the one write is the dated record; it never files
+        # a GitHub issue and edits no other file.
         text = read(self.SPEC)
         tools = text.split("---")[1].split("allowed-tools:")[1].split("\n")[0]
         self.assertIn("**Read-only apart from its record**", text)
         self.assertIn("**Never** run `tests/_kit/run-automated-tests.sh`", text)
-        self.assertIn("do not seed it, because seeding writes into the tree", text)
+        self.assertIn("do not seed it, because seeding writes into the tree", " ".join(text.split()))
         self.assertIn("Write", tools)
         self.assertNotIn("Edit", tools)
         self.assertIn("**It never files a GitHub issue**", text)
@@ -709,13 +653,11 @@ class PreReleaseCheckSpec(unittest.TestCase):
         text = read(self.SPEC)
         self.assertIn("## The record", text)
         self.assertIn("`<addon>/docs/pre-release-checklist/<YYYY-MM-DD>/`", text)
-        for f in ("`00_SUMMARY.md`", "`01_CHECKLIST.md`", "`02_OWED.md`", "`03_VERSION.md`", "`facts.json`"):
+        for f in ("`00_SUMMARY.md`", "`01_CHECKLIST.md`", "`02_OWED.md`", "`03_VERSION.md`", "`facts.json`",
+                  "`result.json`"):
             self.assertIn("| %s |" % f, text)
         self.assertIn("**A same-day re-run rewrites the day's folder whole**", text)
         self.assertIn("- **`commit`**:", text)
-        self.assertIn("| `branch` | current and default branch, `dirty` (porcelain lines, without the record folder)", text)
-        overlay = read("profiles/wow/bump-version.md")
-        self.assertIn("the pre-release record `docs/pre-release-checklist/<YYYY-MM-DD>/`", overlay)
 
     def test_calls_the_helper_with_every_key(self):
         text = read(self.SPEC)
@@ -723,39 +665,56 @@ class PreReleaseCheckSpec(unittest.TestCase):
         with open(os.path.join(HERE, "prerelease.py"), encoding="utf-8") as f:
             helper = f.read()
         for key in ("branch", "tag", "libka0s", "standard", "interface", "smoke", "roster", "schema",
-                    "hot_paths", "version", "proposal", "screenshots", "pkgmeta"):
+                    "hot_paths", "version", "proposal", "screenshots", "pkgmeta", "curseforge", "audit", "attempt"):
             self.assertIn("| `%s` |" % key, text)
             self.assertIn('"%s":' % key, helper)
 
     def test_every_id_is_described(self):
         text = read(self.SPEC)
-        for n in range(1, 16):
+        for n in range(1, 18):
             self.assertIn("- **releasing-§2.B%d — " % n, text)
-        for n in range(1, 5):
+        for n in range(1, 7):
             self.assertIn("- **releasing-§2.W%d — " % n, text)
-        for needed in ("A blocker that is `not evaluated` is\nreported as blocking.", "## Step 3 — The version proposal",
-                       "Verdict: ready | blocked by", "Proposed version:"):
+        self.assertIn("A blocker that is `not evaluated` is reported as blocking.", " ".join(text.split()))
+        for needed in ("## Step 3 — The version proposal", "Verdict: ready | blocked by", "Proposed version:"):
             self.assertIn(needed, text)
+
+    def test_the_helper_and_the_spec_agree_on_the_ids(self):
+        import prerelease
+        text = read(self.SPEC)
+        self.assertEqual(sorted(prerelease.BLOCKERS), sorted(re.findall(r"^- \*\*releasing-§2\.(B\d+) — ", text, re.M)))
+        waivers = " ".join(text.split())
+        for bid in prerelease.WAIVABLE:
+            self.assertRegex(waivers, r"waive[^.]*%s|%s[^.]*waive" % (bid, bid))
+
+    def test_b17_is_closed_by_the_code_and_not_by_a_commit_message(self):
+        text = read(self.SPEC)
+        b17 = " ".join(text[text.index("- **releasing-§2.B17"):text.index("### The warnings")].split())
+        self.assertRegex(b17, r"cited (?:lines|`file:line`)|reads? the")
 
     def test_neighbors_name_it(self):
         self.assertIn("## Keep it apart from its neighbors", read(self.SPEC))
-        for neighbor in ("wow-settings-coverage", "wow-settings-review"):
-            self.assertIn("`/dev-copilot:wow-pre-release-check`", read("commands/%s.md" % neighbor))
+        self.assertIn("| `/dev-copilot:wow-release-checklist` |", read("commands/wow-settings.md"))
 
-    def test_readme_lists_it(self):
-        self.assertIn("| `/dev-copilot:wow-pre-release-check [", read("README.md"))
-
-    def test_bump_version_runs_it_first(self):
-        # DC-BV: the WoW bump overlay runs the check as Step 0b, refuses on a blocker, takes the
-        # proposal as Step 1's default, and leaves B4 to its own battery so the suites run once.
+    def test_bump_version_rests_on_the_record(self):
         overlay = read("profiles/wow/bump-version.md")
-        self.assertIn("### The pre-release check (Step 0b)", overlay)
-        self.assertIn("<root>/commands/wow-pre-release-check.md", overlay)
-        self.assertIn("PRE-RELEASE CHECK BLOCKED — version NOT bumped", overlay)
-        self.assertIn("`owed — Step 2`. Do **not** run the addon's commit\n  gate here.", overlay)
-        self.assertIn("2. **The proposal is the pre-release check's**", overlay)
-        self.assertIn("- **Don't bump past a pre-release blocker.**", overlay)
-        self.assertIn("Run from `bump-version`, B4 is `owed —", read(self.SPEC))
+        addon = overlay[overlay.index("### In an addon"):overlay.index("### In a library")]
+        self.assertIn('prerelease.py" ready --repo . --version X.Y.Z', addon)
+        self.assertIn("NOT READY — version NOT bumped", addon)
+        self.assertIn("There is no *bump anyway*", addon)
+        self.assertNotIn("run-automated-tests.sh", addon)
+        self.assertIn("**In an addon, the proposal is the recorded one**", overlay)
+
+    def test_the_perf_skip_sentence_reaches_the_release_notes(self):
+        text = read(self.SPEC)
+        self.assertIn("`version.perf_note`", text)
+        self.assertIn('"perf_note"', text)
+        overlay = read("profiles/wow/bump-version.md")
+        self.assertIn("a missing one stops the run", overlay)
+        self.assertIn("**Don't let the release notes omit a skipped suite.**", overlay)
+        # scripts/test_prerelease.py runs readme-after-bump and finds the sentence in the row.
+        with open(os.path.join(HERE, "test_prerelease.py"), encoding="utf-8") as f:
+            self.assertIn("perf_note", f.read())
 
     def test_b14_is_owed_until_after_the_bump(self):
         # Owner ruling of 2026-12-26 (standard v2.142.0): the CurseForge description is a copy of the
@@ -764,22 +723,44 @@ class PreReleaseCheckSpec(unittest.TestCase):
         text = read(self.SPEC)
         b14 = text[text.index("- **releasing-§2.B14"):text.index("- **releasing-§2.B15")]
         self.assertIn("Evaluated `after bump`", b14)
-        self.assertIn("`owed — after the bump\n  (/dev-copilot:wow-update-curseforge-project apply)`", b14)
+        self.assertIn("(/dev-copilot:wow-update-curseforge-project apply)`", b14)
         self.assertIn("never blocks the bump", b14)
-        self.assertIn("Before it, B4's bump half, B12, B14 and B15 are `owed`.", text)
-        self.assertIn("before the bump the verdict is *ready* with B4's battery, B12, B14 and B15\nowed.", text)
         self.assertIn("B14 is `after bump`", text[text.index("## Keep it apart"):text.index("## Before anything")])
         self.assertIn("**After the bump is merged and pushed:** B14", text)
-        overlay = read("profiles/wow/bump-version.md")
-        self.assertIn("**`releasing-§2.B14` (the CurseForge page matches the repo):** `owed — after the bump\n"
-                      "  (wow-update-curseforge-project apply)`", overlay)
-        order = ["bump-and-record commit", "merge the bump", "`/dev-copilot:wow-update-curseforge-project apply`",
-                 "re-run `/dev-copilot:wow-pre-release-check commit`", "tag only on the owner's ask (step 8)"]
-        report = overlay[overlay.index("**Next steps, in an addon"):]
-        positions = [report.index(step) for step in order]
-        self.assertEqual(positions, sorted(positions))
+        chain = read("commands/wow-release.md")
+        order = [chain.index("`%s` |" % step) for step in
+                 ("bump", "publish", "curseforge", "recheck", "record", "tag")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("ready --repo . --after-bump", read("commands/wow-tag-release.md"))
         self.assertIn("is the step that\nclears `releasing-§2.B14`",
                       read("commands/wow-update-curseforge-project.md"))
+
+
+class SharedGatesKept(unittest.TestCase):
+    """An addon's checks left bump-version in 3.0.0. A library's and a generic repo's did not."""
+
+    def test_a_library_keeps_the_full_release_gate(self):
+        overlay = read("profiles/wow/bump-version.md")
+        library = overlay[overlay.index("### In a library"):overlay.index("## targets — replaces")]
+        self.assertIn("run-automated-tests.sh --release X.Y.Z", library)
+        for row in ("| Lint |", "| Tests |", "| Perf |", "| Complexity |", "| CCN |", "| Sighted |"):
+            self.assertIn(row, library)
+        self.assertIn("suites.complexity.warnings == 0", library)
+        self.assertIn("**On any failure or non-evaluation: STOP.**", library)
+
+    def test_a_generic_repo_keeps_its_gate(self):
+        base = read("commands/bump-version.md")
+        gate = base[base.index("## Step 2 — The release gate (STOP on any failure)"):base.index("## Step 3 ")]
+        self.assertIn("<!-- overlay: gate -->", base)
+        self.assertIn("/dev-copilot:run-tests", gate)
+        self.assertNotIn("prerelease.py", base)
+
+    def test_finalize_syncs_docs_unless_told_not_to(self):
+        text = read("commands/finalize.md")
+        step = text[text.index("3a"):]
+        self.assertIn("**With `no-sync`, skip this step**", step)
+        self.assertIn("/dev-copilot:sync-docs", step)
+        self.assertIn("The word `no-sync`, anywhere in `$ARGUMENTS`, skips Step 3a", text)
 
 
 class ReadmeSpec(unittest.TestCase):
@@ -787,7 +768,7 @@ class ReadmeSpec(unittest.TestCase):
     Its argument hint, its `all` roster read, the living standard fetched by its entry point only, every
     README rule named, the Usage counter (the configuration line on its own row, out of the last
     sub-section's count), the placeholder grep, sync-docs running it and carrying no README rule itself,
-    the pre-release check running it as B16 (B13 left to doc drift outside the README), the one-part editors pointing at it, and its registration."""
+    the release checklist running it as B16 (B13 left to doc drift outside the README), the one-part editors pointing at it, and its registration."""
 
     SPEC = "commands/wow-readme.md"
 
@@ -801,18 +782,10 @@ class ReadmeSpec(unittest.TestCase):
         return [" ".join(line.split()) for line in out.stdout.splitlines()]
 
     def test_argument_hint(self):
-        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [commit]\n", read(self.SPEC))
+        self.assertIn("argument-hint: [check | apply] [all | <Addon>...] [clients=<value>] [commit]\n", read(self.SPEC))
 
     def test_scope_roster(self):
-        block = sh_block_after(read(self.SPEC), "## Scope")
-        lines = block.splitlines()
-        self.assertTrue(lines[0].startswith("roster="), "## Scope must set $roster first")
-        with tempfile.TemporaryDirectory() as tmp:
-            fixture = os.path.join(tmp, "ADDONS.md")
-            with open(fixture, "w", encoding="utf-8") as f:
-                f.write(ROSTER_FIXTURE)
-            got = run_sh("roster='%s'\n%s" % (fixture, "\n".join(lines[1:])))
-        self.assertEqual(got, EXPECTED)
+        self.assertEqual(scope_roster(read(self.SPEC)), EXPECTED)
 
     def test_fetches_the_living_standard(self):
         text = read(self.SPEC)
@@ -890,13 +863,13 @@ class ReadmeSpec(unittest.TestCase):
                      "Every entry in the table should appear in the README"):
             self.assertNotIn(gone, overlay)
 
-    def test_pre_release_check_runs_it_as_b16(self):
-        text = read("commands/wow-pre-release-check.md")
+    def test_release_checklist_runs_it_as_b16(self):
+        text = read("commands/wow-release-checklist.md")
         self.assertIn("- **releasing-§2.B16 — the README passes `/dev-copilot:wow-readme check`.**", text)
         self.assertIn("`<root>/commands/wow-readme.md` and run its `check` mode for the addon, Steps 0 to 2, **read-only**", text)
         self.assertIn("fix: `/dev-copilot:wow-readme apply`", text)
         self.assertIn("each B16 README finding with its `file:line`", text)
-        self.assertIn("Blockers releasing-§2.B1 to B16", text)
+        self.assertIn("Blockers releasing-§2.B1 to B17", text)
         self.assertIn("anti-pattern #148", text)
         self.assertNotIn("an over-budget sub-section, a catch-all or task-phrase heading", text)
         b13 = text[text.index("- **releasing-§2.B13"):text.index("- **releasing-§2.B14")]
@@ -906,12 +879,12 @@ class ReadmeSpec(unittest.TestCase):
 
     def test_one_part_editors_point_at_it(self):
         for path in ("profiles/wow/bump-version.md", "commands/wow-screenshot-showcase.md",
-                     "commands/wow-revendor-libka0s.md", "commands/wow-new-addon.md",
+                     "commands/wow-revendor-libka0s.md", "commands/wow-scaffold.md",
                      "commands/wow-update-curseforge-project.md"):
             self.assertIn("`/dev-copilot:wow-readme`", read(path), path)
 
     def test_registered(self):
-        self.assertIn("| `/dev-copilot:wow-readme [", read("README.md"))
+        self.assertIn("| `wow-readme [", read("docs/wow-skills.md"))
         self.assertIn("`wow-readme`", read("docs/ARCHITECTURE.md"))
         for manifest in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
             self.assertIn("README rules", read(manifest))
