@@ -396,9 +396,13 @@ and return the result block. What is particular to this command:
   shows them as one group with one answer.
 - A question saved on an earlier run whose failure is gone is removed from the attempt file (`questions applied
   --id <id> --gone`) and that change is committed.
-- **Stop after a green trial**, with no bundle, when the version is `none`, or when a question that would change files
-  is still open in the attempt file (`prerelease.py questions list --open`, any step's, with `changes_files` true): the answers would outdate the bundle at once.
-  Return `done` and say in `summary` that the battery is waiting for the owner's answers, and which ids.
+- **Stop after a green trial**, with no bundle, when the version is `none`, or when the attempt file holds an open
+  question (`prerelease.py questions list --open`, any step's) with `blocks_release` or `waiting` true: the release
+  cannot go out before that work is done, and the work would outdate the bundle.
+  Return `done` and say in `summary` what the battery is waiting for, and which ids.
+- **A harmless question never holds the battery back**, even with `changes_files` true. Record the run and name the
+  open ids in `summary`. A `no` or `leave` keeps the bundle good; a yes changes code, and the next pass records a
+  new one.
 - When the recorded run fails after a green trial, its failures come back as questions too, and the bundle is still
   written up and committed.
 - **In `release=` mode `failed`** is for a run that measured nothing it should have: no runner, a refused `--release`, an exit of 124 or

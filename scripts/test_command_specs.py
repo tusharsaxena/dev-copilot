@@ -781,6 +781,18 @@ class ReleaseChecklistSpec(unittest.TestCase):
             self.assertRegex(text, r"which the main session does")
             self.assertRegex(text, r"`changes_files` (?:is )?false|`changes_files: false`")
 
+    def test_only_a_release_blocker_holds_the_battery_back(self):
+        # Search Master, 2026-12-28: every pass found a few more harmless cleanups, and each one held
+        # the recorded battery back, so the run could go round without end.
+        tests = self.flat("commands/wow-automated-tests.md")
+        self.assertIn("with `blocks_release` or `waiting` true", tests)
+        self.assertIn("**A harmless question never holds the battery back**", tests)
+        self.assertNotIn("a question that would change files is still open", tests)
+        checklist = self.flat("commands/wow-release-checklist.md")
+        self.assertNotIn("held back because questions that change files are open", checklist)
+        self.assertIn("never holds the battery back", self.flat("orchestration/CONTRACT.md"))
+        self.assertIn("never hold the battery back", self.flat("commands/wow-pre-release.md"))
+
     def test_the_other_chain_words_are_known_where_they_land(self):
         cf = read("commands/wow-update-curseforge-project.md")
         step1 = cf[cf.index("## Step 1"):cf.index("## Step 2")]
