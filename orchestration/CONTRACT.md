@@ -162,6 +162,9 @@ step carries an answer out, decides what is open, and starts a new file once a r
 4. **Second pass.** Run the same chain again. A step with an answer waiting always runs. The others ask whether
    their last result still holds, and return `unchanged` when it does.
 5. **No second stop.** What the second pass finds is saved and goes in the end report. The next run asks it.
+   A new finding that does not block the release never holds the battery back. Show those apart in the end report, as
+   small leftovers, and recommend `leave` unless a player would notice. When the owner leaves them all, save and commit
+   the answers and run the chain again: no code changed, so the battery still holds and only the checklist has work.
 
 **A finding that belongs in LibKa0s** (its question says that a yes reports it upstream) is the main session's work,
 because no step may write to GitHub. On a yes, file the issue in LibKa0s before the second pass, then mark the question

@@ -56,7 +56,8 @@ without asking.
 | | The version, when the addon has no release tag yet |
 
 Show functions over the complexity limit as one group with one answer. The answers are committed, and the chain
-runs once more. What that second pass finds goes in the end report, not in a second stop.
+runs once more. What that second pass finds goes in the end report, not in a second stop. Findings that do not block
+the release never hold the battery back.
 
 Smoke checks are never marked passed here, only listed. New seeds, debug lines, sim data or library changes can add smoke
 rows with a blank Result, and those block, so expect a second run after the owner has tested in game.
@@ -65,6 +66,6 @@ rows with a blank Result, and those block, so expect a second run after the owne
 
 - "Ready. Proposed version X.Y.Z." With the reason for the number, the warnings, and "Next: `/dev-copilot:wow-release`".
 - "Here is what only you can clear." Smoke rows with `file:line`, the capture, unanswered questions that block, open
-  high bugs. Then: "Run `/dev-copilot:wow-pre-release` again when they are done."
+  high bugs, and apart from them the small leftovers, which a `leave` closes. Then: "Run `/dev-copilot:wow-pre-release` again when they are done."
 - "Stopped at `<step>`", with the real output and what is already committed. The battery ends here only when it is
   still red after the second pass.

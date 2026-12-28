@@ -254,8 +254,9 @@ write its record after an earlier step failed and left edits behind.
   `python3 "<root>/scripts/prerelease.py" holds --repo <path> --step tests --version X.Y.Z` prints `holds` and exits 0, else
   quote its reason. For a dual-client addon, its `ANALYSIS.md` records the Forever pass at 0 failed.
   No such bundle: `block`, with the fix `/dev-copilot:wow-automated-tests release=X.Y.Z commit`
-  (`/dev-copilot:wow-pre-release` runs it). When the battery was held back because questions that change
-  files are open, or its trial was red, say "waiting for your answers" and name the question ids.
+  (`/dev-copilot:wow-pre-release` runs it). When the battery was held back because a question that blocks
+  the release is open, accepted work is not done, or its trial was red, say what it is waiting for and name the
+  question ids.
   **Never** run `tests/_kit/run-automated-tests.sh` here: it writes a bundle into the tree.
 - **releasing-§2.B5 — each Interface number is current.** The TOC line's shape matches the roster's Clients
   value (`interface.tocs[].clients` against `roster.clients`); the Forever number equals clients-§1's table
