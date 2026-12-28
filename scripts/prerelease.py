@@ -1,21 +1,39 @@
 #!/usr/bin/env python3
-"""The mechanical facts behind /dev-copilot:wow-pre-release-check, as JSON (releasing-§2, §3).
+"""The mechanical facts behind /dev-copilot:wow-release-checklist, as JSON (releasing-§2, §3), and the
+exact questions a release asks.
 
 Usage: prerelease.py [--repo <addon checkout>] [--roster <ADDONS.md>]
                      [--libka0s-remote <url or path>] [--standard-version X.Y.Z | --standard-url <url>]
                      [--no-network]
+       prerelease.py ready --repo P [--version X.Y.Z] [--after-bump]     exit 0 `ready`, 1 `not ready` + reasons
+       prerelease.py holds --repo P --step ID                            exit 0 `holds`, 1 the reason it does not
+       prerelease.py state --repo P                                      one word, then a reason line
+       prerelease.py readme-after-bump --repo P --version X.Y.Z [--date D]   the whole README
+       prerelease.py smoke-dirt --repo P                                 exit 0 when only the owner's results changed
+       prerelease.py questions add|answer|applied|list --repo P ...      (questions --help gives the forms)
+       prerelease.py waive --repo P --id B11 --reason "..."
+       prerelease.py set-version --repo P --version X.Y.Z [--notes "..." | --notes-file F]
+       prerelease.py set-interface --repo P [--retail N] [--forever N] [--by owner|command]
 
-Read-only: it runs git reads and, unless --no-network, one `git ls-remote` (the newest LibKa0s tag)
-and one HTTP GET (the standard's index title). It never fetches, writes, commits or tags. It answers
-the checks a script can answer the same way every time; the judgment calls (doc drift, the CurseForge
-page, the upgrade test, the bugs, whether a diff touches a hot path) stay in the command.
+Without a subcommand it is read-only: it runs git reads and, unless --no-network, one `git ls-remote`
+(the newest LibKa0s tag) and one HTTP GET (the standard's index title). It answers the checks a script
+can answer the same way every time; the judgment calls (doc drift, the CurseForge page, the upgrade
+test, the bugs, whether a diff touches a hot path) stay in the command. Every section is computed from
+HEAD, not the working tree (the release is cut from HEAD; a dirty tree is releasing-§2.B1's business,
+read without the check's own docs/pre-release-checklist/ record). A section that cannot be computed
+carries "error" instead of guessing.
 
-Every section is computed from HEAD, not the working tree (the release is cut from HEAD; a dirty tree
-is releasing-§2.B1's business, read without the check's own docs/pre-release-checklist/ record). A section that cannot be computed carries "error" instead of guessing.
-Exit 0 with the JSON on stdout; exit 2 when --repo is not a git checkout with a root TOC.
+`ready`, `holds` and `state` are reads too; `ready` also asks origin and `gh`. Anything they cannot read
+counts as "no", never as "yes". `questions`, `waive`, `set-version` and `set-interface` are the only
+writers of docs/pre-release-checklist/attempt.json, and write nothing else. Nothing here ever fetches,
+commits, tags or pushes.
+
+Exit 0 with the JSON on stdout; exit 2 when --repo is not a git checkout with a root TOC, or when a
+subcommand's input cannot be used.
 """
 
 import argparse
+import datetime
 import fnmatch
 import json
 import os
@@ -838,10 +856,1203 @@ def collect(repo, roster=None, libka0s_remote=LIBKA0S_REMOTE, standard_version=N
         "screenshots": screenshots_section(repo, tag, ignores),
         "pkgmeta": pkgmeta_section(repo, tag, ignores),
         "curseforge": curseforge_section(repo, tocs),
+        "audit": audit_section(repo),
+        "attempt": attempt_section(repo),
     }
 
 
+# ------------------------------------------------------------- the release state (subcommands)
+#
+# The exact questions the orchestrators ask (docs/superpowers/specs/2026-12-28-wow-orchestrators-design.md,
+# 6.4, 7.1, 7.4, 9.2 and 4.10): is it ready, does a finished step still hold, where does an unfinished
+# release stand. All of them read git; only `questions`, `waive`, `set-version` and `set-interface` write,
+# and they write one file, the attempt file. Nothing here commits, tags or pushes.
+
+ATTEMPT = RECORD_DIR + "attempt.json"
+CF_JSON = "docs/curseforge.json"
+BLOCKERS = ["B%d" % n for n in range(1, 18)]     # releasing-§2: every one needs a state in the record
+OWED_BEFORE_BUMP = ("B12", "B14")                # read what the bump writes
+WAIVABLE = ("B11", "B17")                        # releasing-§2, *Waivers*
+NO_WORK = ("no", "not now", "never", "leave")    # answers that ask for nothing to be done
+KINDS = ("code", "library-feature", "seed", "docs", "readme", "sim", "interface", "other")
+STEPS = ("libka0s", "standard", "interface", "audit", "fixes", "seeds", "sim", "docs", "readme",
+         "version", "tests", "checklist")
+ROOT_DOCS = ("README.md", "CLAUDE.md", "DEPENDENCIES.md")
+SIM_PATHS = ["core", "modules", "settings", "defaults", "locales", ":(glob)*.toc"]
+# The dated or generated records under docs/. What is written there is never documentation drift.
+RECORD_STORES = re.compile(r"^docs/(?:audits|automated-tests|perf-analysis|pre-release-checklist|revendor|"
+                           r"reviews|seed-research|settings|settings-coverage|settings-review|"
+                           r"settings-rework|superpowers|test-sim)/")
+DATED_DIR = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:-(\d+))?$")
+RUN_DIR = re.compile(r"^\d{8}-\d{6}$")
+RELEASE_SUBJECT = re.compile(r"^Release (\d+\.\d+\.\d+)$")
+STANDARD_LINE = re.compile(r"^[\s>|*_-]*(?:Ka0s WoW Addon )?Standard\b.{0,80}?\bv(\d+\.\d+\.\d+)", re.I)
+STANDARD_ANY = re.compile(r"\bstandard\b.{0,80}?\bv(\d+\.\d+\.\d+)", re.I)
+DEVIATION_ID = re.compile(r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[a-z]?\b")
+
+
+class Unreadable(Exception):
+    """A file or an argument this helper cannot use. The message is for the caller."""
+
+
+def today():
+    return datetime.date.today().isoformat()
+
+
+def rev(repo, ref):
+    return (git(repo, "rev-parse", "--verify", "-q", ref + "^{commit}") or "").strip() or None
+
+
+def short(sha):
+    return (sha or "")[:10]
+
+
+def blob(repo, ref, path):
+    """The file's bytes at ref, or None. Bytes, so a binary file compares and never fails to decode."""
+    try:
+        r = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (ref, path)], capture_output=True,
+                           timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def tree_diff(repo, a, b="HEAD"):
+    """Every path whose content differs between two commits, both ends of a rename included. The
+    trees are compared, not the commit lists, so a merge or a record's own commit changes nothing.
+    None when either commit is not here."""
+    out = git(repo, "diff", "--name-only", "--no-renames", "-z", a, b) if a and b else None
+    return None if out is None else [p for p in out.split("\0") if p]
+
+
+def is_doc(path):
+    return path.startswith("docs/") or path in ROOT_DOCS
+
+
+def dirty_paths(repo):
+    out = git(repo, "status", "--porcelain", "--no-renames", "-z")
+    return [e[3:] for e in (out or "").split("\0") if e]
+
+
+def commits_since(repo, base):
+    """[{sha, chain, files}] for base..HEAD. A merge lists only what it changed itself."""
+    out = git(repo, "log", "-c", "--name-only", "--no-renames",
+              "--format=%x1e%H%x1f%(trailers:key=Wow-Chain,valueonly,separator=%x2C)%x1f",
+              "%s..HEAD" % base)
+    rows = []
+    for rec in (out or "").split("\x1e")[1:]:
+        sha, chain, files = (rec.split("\x1f") + ["", ""])[:3]
+        rows.append({"sha": sha, "chain": chain.strip(),
+                     "files": [f for f in files.splitlines() if f.strip()]})
+    return rows
+
+
+def dated_bundles(repo, store, ref="HEAD"):
+    """The dated folders under store at ref, oldest first; `-2` sorts after the plain date."""
+    names = [os.path.basename(p) for p in git_lines(repo, "ls-tree", "-d", "--name-only", ref, store)]
+    hits = [(m.group(1), int(m.group(2) or 1), n) for n in names for m in [DATED_DIR.match(n)] if m]
+    return [store + n for _, _, n in sorted(hits)]
+
+
+def last_commit(repo, path):
+    return (git(repo, "log", "-1", "--format=%H", "--", path) or "").strip() or None
+
+
+def toc_version(repo, ref="HEAD"):
+    for t in toc_files(repo):
+        v = toc_field(show(repo, ref, t), "Version")
+        if v:
+            return v
+    return None
+
+
+# ---- the attempt file
+
+def new_attempt(after):
+    return {"after": after, "questions": [], "version": None, "waivers": [], "interface": None}
+
+
+def eol_of(repo, path):
+    out = git(repo, "check-attr", "eol", "--", path) or ""
+    if out.strip().endswith(": crlf"):
+        return "\r\n"
+    if out.strip().endswith(": lf"):
+        return "\n"
+    return "\r\n" if (git(repo, "config", "core.autocrlf") or "").strip() == "true" else "\n"
+
+
+def parse_attempt(text, where):
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        raise Unreadable("%s is not valid JSON: %s" % (where, e))
+    if not isinstance(data, dict):
+        raise Unreadable("%s does not hold an object" % where)
+    out = new_attempt(None)
+    out.update(data)
+    return out
+
+
+def load_attempt(repo, released=False):
+    """The attempt file of the release now being prepared, from the working tree. It ends with the
+    release: once a release tag carries this same attempt (the same `after`), a new one starts. With
+    released=True it is returned even so, for the moment between creating a tag and pushing it."""
+    path = os.path.join(repo, ATTEMPT)
+    tag = last_tag(repo)
+    if not os.path.isfile(path):
+        return new_attempt(tag["name"] if tag else None)
+    with open(path, encoding="utf-8") as f:
+        data = parse_attempt(f.read(), ATTEMPT)
+    if released:
+        return data
+    for name in git_lines(repo, "tag", "--list", "*-release"):
+        if not RELEASE_TAG.match(name):
+            continue
+        text = show(repo, name, ATTEMPT)
+        if text is not None and parse_attempt(text, "%s:%s" % (name, ATTEMPT))["after"] == data["after"]:
+            return new_attempt(name)
+    return data
+
+
+def save_attempt(repo, data):
+    path = os.path.join(repo, ATTEMPT)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    clean = dict(data, questions=[{k: v for k, v in q.items() if k not in ("open", "waiting")}
+                                  for q in data["questions"]])
+    with open(path, "w", encoding="utf-8", newline=eol_of(repo, ATTEMPT)) as f:
+        json.dump(clean, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+def asks_for_work(answer):
+    return bool(answer) and answer.strip().rstrip(".").lower() not in NO_WORK
+
+
+def waiting(q):
+    """An answer that asks for work which is not done yet."""
+    return asks_for_work(q.get("answer")) and not q.get("applied")
+
+
+def waived(q, waivers):
+    ids = {w.get("id") for w in waivers}
+    return q["id"] in ids or ("B17" in ids and q.get("asked_by") == "audit" and q.get("kind") == "code")
+
+
+def is_open(q, waivers=()):
+    """Open until answered; an answer that asks for work, until the work is done. A question that
+    blocks the release closes only by the work or by a waiver: `no` or `leave` does not close it."""
+    if waived(q, waivers):
+        return False
+    if q.get("applied"):
+        return False
+    return not q.get("answer") or waiting(q) or bool(q.get("blocks_release"))
+
+
+def add_questions(attempt, step, items):
+    """Merge a step's questions by id. An answer is kept, with two exceptions that ask again: `leave`
+    when the evidence changed, and an answer already carried out (the finding is still there)."""
+    def evidence(q):
+        # A line number moves with every edit above it; that is not new evidence.
+        return re.sub(r":\d+(?:-\d+)?\b", "", str(q.get("evidence") or "")).strip()
+
+    by_id = {q["id"]: q for q in attempt["questions"]}
+    for item in items:
+        if not isinstance(item, dict) or not str(item.get("id") or "").strip() or not item.get("question"):
+            raise Unreadable("each question needs an id and a question: %s" % json.dumps(item)[:200])
+        kind = item.get("kind", "other")
+        if kind not in KINDS:
+            raise Unreadable("%s: kind %r is not one of %s" % (item["id"], kind, ", ".join(KINDS)))
+        q = {"id": str(item["id"]).strip(), "asked_by": step,
+             "apply_in": "fixes" if kind == "code" else step, "kind": kind}
+        for key in ("question", "evidence", "before", "after", "recommendation"):
+            if item.get(key) is not None:
+                q[key] = item[key]
+        q["changes_files"] = bool(item.get("changes_files", True))
+        q["blocks_release"] = bool(item.get("blocks_release", False))
+        q.update(answer=None, date=None, applied=False)
+        old = by_id.get(q["id"])
+        if old and old.get("answer") and not old.get("applied"):
+            left = old["answer"].strip().rstrip(".").lower() == "leave"
+            if not left or evidence(old) == evidence(q):
+                q.update(answer=old["answer"], date=old.get("date"))
+        if old:
+            old.clear()
+            old.update(q)
+        else:
+            attempt["questions"].append(q)
+            by_id[q["id"]] = q
+
+
+def find_question(attempt, qid):
+    for q in attempt["questions"]:
+        if q["id"] == qid:
+            return q
+    raise Unreadable("no question %s in %s: nothing was changed" % (qid, ATTEMPT))
+
+
+# ---- the record, the battery and the version
+
+def newest_record(repo, ref="HEAD"):
+    """(folder, result.json as an object, None) for the newest record at ref, or (folder, None, why)."""
+    folders = dated_bundles(repo, RECORD_DIR, ref)
+    if not folders:
+        return None, None, "there is no release checklist record under %s" % RECORD_DIR
+    text = show(repo, ref, folders[-1] + "/result.json")
+    if text is None:
+        return folders[-1], None, "the newest record, %s, has no result.json" % folders[-1]
+    try:
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+    except ValueError as e:
+        return folders[-1], None, "%s/result.json cannot be read: %s" % (folders[-1], e)
+    return folders[-1], data, None
+
+
+def record_version(result):
+    return ((result or {}).get("version") or {}).get("value")
+
+
+def record_problems(result, attempt, after_bump, version):
+    """Why a record does not clear the release: the states are read, not only the verdict."""
+    out = []
+    want = "after-bump" if after_bump else "check"
+    if result.get("moment") != want:
+        out.append("the newest record's moment is %s, not %s" % (result.get("moment"), want))
+    if result.get("verdict") != "ready":
+        out.append("the newest record's verdict is %s" % result.get("verdict"))
+    if version and record_version(result) != version:
+        out.append("the newest record is for version %s, not %s" % (record_version(result), version))
+    states = result.get("states") or {}
+    waivers = {w.get("id") for w in attempt["waivers"]}
+    ids = BLOCKERS + sorted(k for k in states if re.match(r"^B\d+$", k) and k not in BLOCKERS)
+    for bid in ids:
+        state = states.get(bid)
+        if state in ("pass", "n/a") or (bid in waivers and bid in WAIVABLE):
+            continue
+        if state == "owed" and not after_bump and bid in OWED_BEFORE_BUMP:
+            continue
+        out.append("releasing-§2.%s is %s in the newest record" % (bid, state or "missing"))
+    return out
+
+
+def closed_deviation_problems(repo, result):
+    """B17: a commit that names a deviation does not close it. The rule must have been read as met
+    at a line that is there."""
+    out = []
+    audits = dated_bundles(repo, "docs/audits/")
+    since = last_commit(repo, audits[-1]) if audits else None
+    head = result.get("evaluated_head")
+    for row in result.get("closed_deviations") or []:
+        did = row.get("id")
+        sha = rev(repo, str(row.get("commit") or "-"))
+        subject = git(repo, "log", "-1", "--format=%s", sha) if sha else ""
+        if did not in prefix_ids(subject or ""):
+            out.append("deviation %s: its closing commit %s does not start with that id"
+                       % (did, row.get("commit")))
+        elif not is_ancestor(repo, sha, "HEAD") or (since and is_ancestor(repo, sha, since)):
+            out.append("deviation %s: %s is not a commit made after the newest audit" % (did, short(sha)))
+        m = re.match(r"^(.+?):(\d+)", str(row.get("read_at") or ""))
+        text = show(repo, head, m.group(1)) if m and head else None
+        if text is None or not 1 <= int(m.group(2)) <= len(text.splitlines()):
+            out.append("deviation %s: a commit names it, but no line was read to see the rule met" % did)
+    return out
+
+
+def version_swapped(old_text, new_text, old, new):
+    """True when new_text is old_text with the version number old replaced by new, and nothing else."""
+    if old_text == new_text:
+        return True
+    if not (old_text and new_text and old and new):
+        return False
+    try:
+        a, b = old_text.decode("utf-8").split("\n"), new_text.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        return False
+    number = re.compile(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(old))
+    return len(a) == len(b) and all(x == y or number.sub(new, x) == y for x, y in zip(a, b))
+
+
+def beyond_a_bump(repo, base, head, old, new):
+    """The paths that differ between two commits by more than a version bump explains: anything that
+    is not a document, unless swapping the version number explains it. libs/ and the kit are never a
+    bump's. None when a commit is missing."""
+    paths = tree_diff(repo, base, head)
+    if paths is None:
+        return None
+    return [p for p in paths if not is_doc(p) and (
+        p.startswith(("libs/", "tests/_kit/"))
+        or not version_swapped(blob(repo, base, p), blob(repo, head, p), old, new))]
+
+
+def battery_problem(repo, version, allow_bump):
+    """None when the newest release battery passes, is for this version and still covers HEAD; else why
+    not. version=None takes the battery's own number, which must be newer than the last release."""
+    store = "docs/automated-tests/"
+    runs = sorted(os.path.basename(p) for p in git_lines(repo, "ls-tree", "-d", "--name-only", "HEAD", store)
+                  if RUN_DIR.match(os.path.basename(p)))
+    m = run = None
+    for name in reversed(runs):
+        try:
+            data = json.loads(show(repo, "HEAD", "%s%s/manifest.json" % (store, name)) or "")
+        except ValueError:
+            continue
+        if data.get("release") and (version is None or data["release"] == version):
+            m, run = data, store + name
+            break
+    if m is None:
+        return "there is no release battery%s under %s" % (" for %s" % version if version else "", store)
+    if version is None:
+        tag = last_tag(repo)
+        if tag and (vkey(m["release"]) or (0,)) <= vkey(tag["version"]):
+            return "the newest release battery, %s, is for %s, which is already released" % (run, m["release"])
+        version = m["release"]
+    sha = rev(repo, str((m.get("git") or {}).get("sha") or "-"))
+    if not sha:
+        return "%s ran on a commit that is not in this repo" % run
+    if (m.get("git") or {}).get("dirty"):
+        return "%s ran on a dirty tree" % run
+    bad = manifest_failures(m, blob(repo, sha, "tests/perf.lua") is None)
+    if bad:
+        return "%s does not pass: %s" % (run, "; ".join(bad))
+    bumped = allow_bump and toc_version(repo) == version
+    changed = beyond_a_bump(repo, sha, "HEAD", toc_version(repo, sha) if bumped else None,
+                            version if bumped else None)
+    if changed is None:
+        return "%s cannot be compared with HEAD" % run
+    if changed:
+        return "%s no longer covers the tree; changed since: %s" % (run, listed(changed))
+    return None
+
+
+def manifest_failures(m, no_perf_file):
+    """The release gate of automated-tests-§3, read from the manifest. A suite that did not run is
+    not a pass, except perf where there is nothing to run."""
+    suites = m.get("suites") or {}
+    out = []
+    for name in ("lint", "tests", "perf", "complexity"):
+        status = (suites.get(name) or {}).get("status")
+        if status != "pass" and not (name == "perf" and status == "skip" and no_perf_file):
+            out.append("%s is %s" % (name, status or "missing"))
+    if (suites.get("tests") or {}).get("failed") != 0:
+        out.append("tests.failed is %s" % (suites.get("tests") or {}).get("failed"))
+    cx = suites.get("complexity") or {}
+    for key in ("warnings", "blindFiles"):
+        if cx.get(key) != 0:
+            out.append("complexity.%s is %s" % (key, cx.get(key)))
+    if cx.get("crashedFiles", 0) != 0:
+        out.append("complexity.crashedFiles is %s" % cx["crashedFiles"])
+    return out
+
+
+def listed(paths, limit=8):
+    return ", ".join(paths[:limit]) + (" and %d more" % (len(paths) - limit) if len(paths) > limit else "")
+
+
+# ---- origin
+
+def origin_refs(repo, network, *refs):
+    """{ref: sha} as origin has them now, or None when origin cannot be read."""
+    if not network:
+        return None
+    out = git(repo, "ls-remote", "origin", *refs)
+    if out is None:
+        return None
+    return {l.split("\t")[1]: l.split("\t")[0] for l in out.splitlines() if "\t" in l}
+
+
+def origin_default(repo, network):
+    """(default branch, origin's sha for it, or None)."""
+    default = branch_state(repo)["default"]
+    refs = origin_refs(repo, network, "refs/heads/" + default)
+    if refs is None and not network:
+        return default, rev(repo, "refs/remotes/origin/" + default)
+    return default, (refs or {}).get("refs/heads/" + default)
+
+
+def open_bugs(repo, roster):
+    """(open critical and high bugs, None), or (None, why they could not be read)."""
+    info, _ = roster_row(repo, os.path.basename(os.path.realpath(repo)), roster)
+    if not info.get("slug"):
+        return None, info.get("error") or "the roster names no repository"
+    found = []
+    for sev in ("critical", "high"):
+        cmd = ["gh", "issue", "list", "--repo", info["slug"], "--state", "open", "--label", "bug",
+               "--label", "severity:" + sev, "--json", "number,title"]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                return None, r.stderr.strip()[:200] or "gh failed"
+            found += ["#%s %s" % (i["number"], i["title"]) for i in json.loads(r.stdout)]
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+            return None, str(e)
+    return found, None
+
+
+def current_standard(a):
+    """The standard's current version, or raise Unreadable."""
+    if a.standard_version:
+        return a.standard_version
+    if a.no_network:
+        raise Unreadable("the current standard version was not read (--no-network)")
+    try:
+        return fetch_standard_version(a.standard_url)
+    except Exception as e:  # noqa: BLE001  (any fetch failure means "not known", never "current")
+        raise Unreadable("the current standard version cannot be read: %s" % e)
+
+
+# ---- ready
+
+def ready_reasons(repo, a):
+    out = []
+    after = a.after_bump
+    folder, result, why = newest_record(repo)
+    dirty = dirty_paths(repo)
+    if any(p.startswith(RECORD_DIR) for p in dirty):
+        out.append("the release checklist record or the attempt file is not committed")
+    if dirty:
+        out.append("the tree is not clean: %s" % listed(dirty))
+    if result is None:
+        return out + [why]
+    version = a.version or record_version(result)
+    # Between creating a tag and pushing it, the attempt it ends is still the one that counts.
+    at_tag = after and version and rev(repo, "refs/tags/%s-release" % version) == rev(repo, "HEAD")
+    attempt = load_attempt(repo, released=at_tag)
+    out += record_problems(result, attempt, after, version)
+    out += closed_deviation_problems(repo, result)
+    changed = tree_diff(repo, rev(repo, str(result.get("evaluated_head") or "-")))
+    if changed is None:
+        out.append("the commit the record evaluated, %s, is not here" % result.get("evaluated_head"))
+    else:
+        changed = [p for p in changed if not p.startswith(RECORD_DIR)]
+        if changed:
+            out.append("changed since the record was made: %s" % listed(changed))
+    chosen = attempt["version"] or {}
+    if not after and chosen.get("chosen") and version != chosen["chosen"]:
+        out.append("the owner chose version %s, not %s" % (chosen["chosen"], version))
+    if chosen.get("notes") and chosen["notes"] != (result.get("version") or {}).get("notes"):
+        out.append("the owner's release notes are not the ones in the record")
+    if version:
+        problem = battery_problem(repo, version, after)
+        if problem:
+            out.append(problem)
+    else:
+        out.append("the record names no version")
+    for q in attempt["questions"]:
+        if (q.get("changes_files") or q.get("blocks_release")) and is_open(q, attempt["waivers"]):
+            state = "its accepted work is not done" if waiting(q) else \
+                "answered %r, but it blocks the release" % q["answer"] if q.get("answer") else "not answered"
+            out.append("question %s is open (%s): %s" % (q["id"], state, q.get("question")))
+    return out + (after_bump_reasons(repo, a, version) if after else fresh_reasons(repo, a, result))
+
+
+def fresh_reasons(repo, a, result):
+    """What may have moved outside the repo since the record: read again now (design 9.2, point 4)."""
+    out = []
+    lib = libka0s_section(repo, a.libka0s_remote, not a.no_network)
+    if not lib["newest"]:
+        out.append("the newest LibKa0s tag cannot be read: %s" % lib.get("newest_error"))
+    elif lib["newest"] != str(result.get("libka0s") or "").lstrip("v") or not lib["current"]:
+        out.append("LibKa0s v%s is out; the record has %s and the addon carries v%s"
+                   % (lib["newest"], result.get("libka0s"), lib["vendored"]))
+    try:
+        std = current_standard(a)
+        if std != str(result.get("standard_version") or "").lstrip("v"):
+            out.append("the standard is at v%s; the record was made against %s"
+                       % (std, result.get("standard_version")))
+    except Unreadable as e:
+        out.append(str(e))
+    bugs, why = (None, "not read (--no-network)") if a.no_network else open_bugs(repo, a.roster)
+    if bugs is None:
+        out.append("open critical and high bugs cannot be read: %s" % why)
+    elif bugs:
+        out.append("open critical or high bugs: %s" % listed(bugs))
+    return out
+
+
+def after_bump_reasons(repo, a, version):
+    out = []
+    if version and toc_version(repo) != version:
+        out.append("the TOC says %s, not %s" % (toc_version(repo), version))
+    default, remote = origin_default(repo, not a.no_network)
+    here = (git(repo, "branch", "--show-current") or "").strip()
+    if here != default:
+        out.append("HEAD is on %s, not on the default branch %s" % (here or "no branch", default))
+    if not remote:
+        out.append("origin's %s cannot be read" % default)
+    elif remote != rev(repo, "HEAD"):
+        out.append("HEAD is not what origin has on %s" % default)
+    return out
+
+
+# ---- holds
+
+def hold_problem(repo, step, a):
+    """None when the step's last result still holds, else the reason it does not (design 6.4)."""
+    # First of all, for every step: an answer waiting for it. Without this an accepted library feature
+    # would never be built, because the vendored tag is already the newest.
+    held = [q["id"] for q in load_attempt(repo)["questions"] if q.get("apply_in") == step and waiting(q)]
+    if held:
+        return "the owner's answers are waiting for this step: %s" % ", ".join(held)
+    return {
+        "libka0s": hold_libka0s, "standard": hold_standard, "interface": hold_interface,
+        "audit": hold_audit, "fixes": lambda *_: None, "sim": hold_sim, "docs": hold_docs,
+        "tests": hold_tests,
+        "seeds": lambda *_: "only the contract's own Status can say; run the specialist's status check",
+        "readme": lambda *_: "never skipped: it is cheap",
+        "version": lambda *_: "never skipped", "checklist": lambda *_: "never skipped",
+    }[step](repo, a)
+
+
+def hold_libka0s(repo, a):
+    lib = libka0s_section(repo, a.libka0s_remote, not a.no_network)
+    if lib["current"]:
+        return None
+    return lib.get("error") or lib.get("newest_error") or \
+        "the addon carries LibKa0s v%s and v%s is out" % (lib["vendored"], lib["newest"])
+
+
+def hold_standard(repo, a):
+    version = current_standard(a)
+    _, clients = roster_row(repo, os.path.basename(os.path.realpath(repo)), a.roster)
+    std = standard_section(repo, toc_files(repo), clients, version, a.standard_url, False)
+    missing = [k for k, ok in std["places"].items() if not ok]
+    if missing:
+        return "references to the standard are missing: %s" % ", ".join(missing)
+    for q in std["quirks"]:
+        if q["expected"] and not q["present"]:
+            return "%s is missing" % q["file"]
+        if q["present"] and q["expected"] is False:
+            return "%s is for a client the addon does not ship" % q["file"]
+        if q["present"] and q["stamp"] != version:
+            return "%s is stamped v%s and the standard is at v%s" % (q["file"], q["stamp"], version)
+    return None if std["stamps_current"] else "no quirks catalog carries the standard's version"
+
+
+def hold_interface(repo, a):
+    saved = load_attempt(repo)["interface"] or {}
+    want = {"retail": a.retail or saved.get("retail"), "forever": a.forever or saved.get("forever")}
+    _, clients = roster_row(repo, os.path.basename(os.path.realpath(repo)), a.roster)
+    need = {"retail+forever": ["retail", "forever"], "forever": ["forever"],
+            "retail": ["retail"], "retail-pending": ["retail"]}.get(clients)
+    facts = interface_section(repo, toc_files(repo))
+    for row in facts["tocs"]:
+        if row["clients"] != (need or row["clients"]) or not row["numbers"]:
+            return "%s: the Interface line names %s, and the addon ships %s" % (
+                row["file"], ", ".join(row["clients"]) or "nothing", clients)
+        for number, client in zip(row["numbers"], row["clients"]):
+            if not str(want[client] or "").isdigit():
+                return "no confirmed %s number to compare with" % client
+            if number != int(want[client]):
+                return "%s: the %s number is %d, not %s" % (row["file"], client, number, want[client])
+    return None if facts["badges_match"] else "the README's Interface badges do not match the TOC"
+
+
+def bundle_standard(repo, folder):
+    """The standard version a bundle names, from its own Standard line; an earlier one it mentions
+    in passing ("Prior audit: ... against v2.64.0") does not count."""
+    texts = [show(repo, "HEAD", p) or "" for p in
+             git_lines(repo, "ls-tree", "--name-only", "HEAD", folder + "/") if p.endswith(".md")]
+    for rx in (STANDARD_LINE, STANDARD_ANY):
+        for text in texts:
+            for line in text.splitlines():
+                m = rx.search(line)
+                if m and not re.search(r"\b(?:prior|previous|earlier|last)\b", line[:m.end()], re.I):
+                    return m.group(1)
+    return None
+
+
+def hold_audit(repo, a):
+    bundles = dated_bundles(repo, "docs/audits/")
+    if not bundles:
+        return "there is no audit yet"
+    named, version = bundle_standard(repo, bundles[-1]), current_standard(a)
+    if named != version:
+        return "%s names standard %s and the standard is at v%s" % (
+            bundles[-1], "v" + named if named else "no version", version)
+    for c in commits_since(repo, last_commit(repo, bundles[-1])):
+        code = [f for f in c["files"] if not is_doc(f) and not f.startswith("media/screenshots/")]
+        if code and not c["chain"]:
+            return "%s changed code outside a chain since the audit: %s" % (short(c["sha"]), listed(code))
+    return None
+
+
+def preview_mode_at(checkout, ref):
+    return show(checkout, ref, "standards/standards/preview-mode.md")
+
+
+def hold_sim(repo, a):
+    bundles = dated_bundles(repo, "docs/test-sim/")
+    if not bundles:
+        return "there is no test and sim data bundle yet"
+    since = "%s..HEAD" % last_commit(repo, bundles[-1])
+    touched = git_lines(repo, "log", "-1", "--format=%h %s", since, "--", *SIM_PATHS)
+    if touched:
+        return "changed since %s: %s" % (bundles[-1], touched[0])
+    named, version = bundle_standard(repo, bundles[-1]), current_standard(a)
+    if not named:
+        return "%s names no standard version" % bundles[-1]
+    if named == version:
+        return None
+    # Not every version has a tag, so the old text is found through the commit that set the version.
+    roster = a.roster or roster_clients.default_roster(repo)
+    checkout = a.standard_repo or (os.path.dirname(os.path.dirname(os.path.abspath(roster))) if roster else None)
+    if not checkout or not rev(checkout, "HEAD"):
+        return "no checkout of the standard to compare preview-mode v%s with" % named
+    default = branch_state(checkout)["default"]
+    now = next((r for r in ("refs/remotes/origin/" + default, "HEAD") if rev(checkout, r)), "HEAD")
+    title = "Ka0s WoW Addon Standard (v%s"
+    if (title % version) not in (show(checkout, now, "standards/STANDARDS.md") or "").split("\n", 1)[0]:
+        return "the standard's checkout is not at v%s" % version
+    commits = git_lines(checkout, "log", "--reverse", "--format=%H", "-S", title % (named + ","), now,
+                        "--", "standards/STANDARDS.md")
+    old = preview_mode_at(checkout, commits[0]) if commits else None
+    if old is None:
+        return "the text of preview-mode at v%s was not found" % named
+    return None if old == preview_mode_at(checkout, now) else \
+        "the standard's preview-mode section changed since v%s" % named
+
+
+def hold_docs(repo, a):
+    # The last sync: its commit trailer, or what the last record says, whichever is later.
+    base = None
+    for line in git_lines(repo, "log", "--format=%H%x1f%(trailers:key=Wow-Chain,valueonly,separator=%x2C)"):
+        sha, chain = line.split("\x1f")
+        if any(c.strip().endswith("/docs") for c in chain.split(",")):
+            base = sha
+            break
+    _, result, _ = newest_record(repo)
+    for step in (result or {}).get("steps") or []:
+        sha = rev(repo, str(step.get("head") or "-"))
+        if step.get("id") == "docs" and step.get("status") in ("done", "unchanged") and sha \
+                and is_ancestor(repo, sha, "HEAD") and (not base or is_ancestor(repo, base, sha)):
+            base = sha
+    if not base:
+        return "no docs sync is on record"
+    changed = [p for p in tree_diff(repo, base) or [] if p != "README.md" and not RECORD_STORES.match(p)]
+    if SMOKE in changed and results_only(show(repo, base, SMOKE), show(repo, "HEAD", SMOKE))[0]:
+        changed.remove(SMOKE)
+    return "changed since the last docs sync (%s): %s" % (short(base), listed(changed)) if changed else None
+
+
+def hold_tests(repo, a):
+    version = a.version or (load_attempt(repo)["version"] or {}).get("chosen")
+    return battery_problem(repo, version, True)
+
+
+# ---- the owner's smoke results
+
+def results_only(old, new):
+    """(True, changed ids) when two texts of docs/smoke-tests.md differ only in Result text; else
+    (False, the first line that differs otherwise). Same lines, same checks: a line added, removed
+    or reworded is not a result."""
+    a, b = (old or "").splitlines(), (new or "").splitlines()
+    if len(a) != len(b):
+        return False, "lines were added or removed"
+    cols, checks = [], parse_smoke(new)
+    starts = sorted((c["line"], cid) for cid, c in checks.items())
+    ids = []
+    for n, (x, y) in enumerate(zip(a, b), 1):
+        cells = [re.split(r"(?<!\\)\|", t.strip().strip("|")) for t in (x, y)]
+        if not y.startswith("|"):
+            cols = []
+        elif n < len(b) and TABLE_SEPARATOR.match(b[n]) and not TABLE_ROW.match(y):
+            cols = [i for i, _ in result_columns([c.strip() for c in cells[1]])]
+        if x.rstrip() == y.rstrip():
+            continue
+        same = False
+        if x.startswith("|") and TABLE_ROW.match(x) and len(cells[0]) == len(cells[1]):
+            same = all(i in cols or p.strip() == q.strip() for i, (p, q) in enumerate(zip(*cells)))
+        elif not x.startswith("|"):
+            heads = []
+            for t in (x, y):
+                hit = next((h for h in RESULT.finditer(t) if not ARTICLE_BEFORE.search(t[:h.start()])), None)
+                heads.append(t[:hit.start(2)].rstrip() if hit else None)
+            same = heads[0] is not None and heads[0] == heads[1]
+        if not same:
+            return False, "line %d changed outside its Result: %s" % (n, y.strip()[:120])
+        owner = [cid for line, cid in starts if line <= n]
+        if owner and owner[-1] not in ids:
+            ids.append(owner[-1])
+    return True, ids
+
+
+# ---- state
+
+def release_state(repo, a):
+    """(word, reason): where an unfinished release stands (design 7.4), read from git alone."""
+    toc = (toc_files(repo) or [None])[0]
+    version = toc_version(repo)
+    dirty = dirty_paths(repo)
+    on_disk = {}
+    for name in ([toc] if toc else []) + ["README.md"]:
+        try:
+            with open(os.path.join(repo, name), encoding="utf-8") as f:
+                on_disk[name] = f.read()
+        except OSError:
+            on_disk[name] = ""
+    edited = toc in dirty and toc_field(on_disk.get(toc), "Version") != version
+    if not edited and "README.md" in dirty:
+        top, _ = history_top(show(repo, "HEAD", "README.md"))
+        now, _ = history_top(on_disk["README.md"])
+        edited = now != top
+    if edited:
+        return "bump-uncommitted", "the version is edited and not committed: %s" % listed(dirty)
+
+    tag = last_tag(repo)
+    network = not a.no_network
+    default, remote = origin_default(repo, network)
+    head = rev(repo, "HEAD")
+    name = "%s-release" % version
+    tagged = rev(repo, "refs/tags/" + name)
+    if tagged:
+        ref = "refs/tags/" + name
+        refs = origin_refs(repo, network, ref)
+        if refs is not None and ref in refs:
+            return "unbumped", "%s is released, tag %s is on origin" % (version, name)
+        if tagged == head:
+            return "tag-unpushed", "tag %s is on HEAD and %s" % (
+                name, "not on origin" if refs is not None else "origin could not be asked for it")
+        return "unbumped", "tag %s exists here and not on origin, and HEAD has moved past it" % name
+
+    span = "%s..HEAD" % tag["name"] if tag else "HEAD"
+    bump_sha = None
+    for line in git_lines(repo, "log", "--no-merges", "--format=%H%x1f%s", span):
+        sha, subject = line.split("\x1f", 1)
+        m = RELEASE_SUBJECT.match(subject)
+        if m and m.group(1) == version:
+            bump_sha = sha
+            break
+    if not bump_sha:
+        if tag and version != tag["version"]:
+            return "stale", "the TOC says %s, the last tag is %s, and no `Release %s` commit follows it" % (
+                version, tag["name"], version)
+        return "unbumped", "no bump since %s" % (tag["name"] if tag else "the first commit")
+    problem = bump_problem(repo, bump_sha, version)
+    if problem:
+        return "stale", problem
+
+    label = "Release %s (%s)" % (version, short(bump_sha))
+    if not remote:
+        return "publish", "%s is committed, and origin has no %s that can be read" % (label, default)
+    if not is_ancestor(repo, bump_sha, remote):
+        return "publish", "%s is not on origin's %s" % (label, default)
+    pushed = is_ancestor(repo, "HEAD", remote)
+    folder, result, _ = newest_record(repo)
+    why = record_problems(result, load_attempt(repo), True, version) if result else ["no record"]
+    if result and not why:
+        moved = [p for p in tree_diff(repo, rev(repo, str(result.get("evaluated_head") or "-"))) or ["?"]
+                 if not p.startswith(RECORD_DIR)]
+        why = ["changed since the record: %s" % listed(moved)] if moved else []
+    if why:
+        if not pushed:
+            return "publish", "HEAD has commits origin's %s does not, and no clean after-bump record: %s" % (
+                default, why[0])
+        return "curseforge", "%s is pushed; no clean after-bump record: %s" % (label, why[0])
+    if not pushed:
+        return "record", "the clean after-bump record %s is not pushed" % folder
+    return "tag", "the record %s is clean and pushed; there is no tag %s" % (folder, name)
+
+
+def bump_problem(repo, sha, version):
+    """Why a `Release X.Y.Z` commit no longer counts as this release's bump, or None (design 7.4)."""
+    before = sha + "^"
+    folder, result, why = newest_record(repo, before)
+    if result is None:
+        return "no ready record came before the bump: %s" % why
+    if result.get("verdict") != "ready" or result.get("moment") != "check" or \
+            record_version(result) != version:
+        return "the record before the bump, %s, does not say ready for %s" % (folder, version)
+    drift = tree_diff(repo, rev(repo, str(result.get("evaluated_head") or "-")), before)
+    drift = ["?"] if drift is None else [p for p in drift if not p.startswith(RECORD_DIR)]
+    if drift:
+        return "changed between the ready record and the bump: %s" % listed(drift)
+    more = beyond_a_bump(repo, before, sha, toc_version(repo, before), version)
+    if more:
+        return "the bump commit changed more than a bump does: %s" % listed(more)
+    since = [p for p in tree_diff(repo, sha) if p != CF_JSON and not p.startswith(RECORD_DIR)]
+    return "changed since the bump: %s" % listed(since) if since else None
+
+
+# ---- the README after the bump
+
+def history_top(text):
+    """((version, whole line), index) of the first Version History row, or (None, None)."""
+    lines = (text or "").split("\n")
+    inside = False
+    for i, line in enumerate(lines):
+        if line.startswith("## "):
+            inside = line.strip() == "## Version History"
+        elif inside and re.match(r"^\|\s*v?\d+\.\d+\.\d+\s*\|", line):
+            return (re.match(r"^\|\s*v?([\d.]+)", line).group(1), line.rstrip()), i
+    return None, None
+
+
+def readme_after_bump(repo, version, date=None):
+    """The whole README as the bump will leave it: the new Version History row (or the row of a bump
+    that was never tagged, retitled), and a version badge or line above the first section."""
+    if not vkey(version):
+        raise Unreadable("%r is not X.Y.Z" % version)
+    text = show(repo, "HEAD", "README.md")
+    if text is None:
+        raise Unreadable("no README.md at HEAD")
+    folder, result, why = newest_record(repo)
+    if result is None:
+        raise Unreadable(why)
+    if record_version(result) != version:
+        raise Unreadable("the newest record, %s, is for version %s, not %s"
+                         % (folder, record_version(result), version))
+    info = result["version"]
+    notes = str(info.get("notes") or "").strip()
+    if not notes:
+        raise Unreadable("%s/result.json holds no release notes" % folder)
+    parts = [l.strip() for l in (notes + "\n" + str(info.get("perf_note") or "")).splitlines() if l.strip()]
+    cell = re.sub(r"(?<!\\)\|", r"\\|", "<br>".join(parts))
+    row = "| %s | %s | %s |" % (version, date or today(), cell)
+
+    lines = text.split("\n")
+    top, at = history_top(text)
+    if at is not None:
+        have = top[0]
+        tag = last_tag(repo)
+        if rev(repo, "refs/tags/%s-release" % version):
+            raise Unreadable("%s is already tagged; its row is history" % version)
+        untagged = not rev(repo, "refs/tags/%s-release" % have) and (
+            not tag or vkey(have) > vkey(tag["version"]))
+        if untagged:
+            lines[at] = row
+        else:
+            lines.insert(at, row)
+    else:
+        head = next((i for i, l in enumerate(lines) if l.strip() == "## Version History"), None)
+        rule = next((i for i in range(head, len(lines)) if TABLE_SEPARATOR.match(lines[i])
+                     and "|" in lines[i]), None) if head is not None else None
+        if rule is None:
+            raise Unreadable("the README has no Version History table")
+        at = rule + 1
+        lines.insert(at, row)
+    header = next((l for l in reversed(lines[:at]) if l.startswith("|") and not TABLE_SEPARATOR.match(l)
+                   and not re.match(r"^\|\s*v?\d", l)), "")
+    if len(header.strip().strip("|").split("|")) != 3:
+        raise Unreadable("the Version History table does not have the columns Version, Date, Highlights")
+    old = toc_version(repo)
+    for i, line in enumerate(lines):
+        if line.startswith("## "):
+            break
+        if old and re.search(r"badge/version-|^\W*version\W", line, re.I):
+            lines[i] = re.sub(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(old), version, line)
+    return "\n".join(lines)
+
+
+# ---- audit facts for B17
+
+def prefix_ids(subject):
+    m = ID_PREFIX.match(subject)
+    return [p.strip() for p in m.group(0).rstrip().rstrip(":").split("+")] if m else []
+
+
+def audit_section(repo):
+    """The newest audit and the commits that name one of its deviations. A commit alone never closes
+    a row (releasing-§2.B17): the checklist reads the cited lines."""
+    bundles = dated_bundles(repo, "docs/audits/")
+    if not bundles:
+        return {"bundle": None, "note": "no audit under docs/audits/"}
+    sha = last_commit(repo, bundles[-1])
+    ids = set(DEVIATION_ID.findall(show(repo, "HEAD", bundles[-1] + "/02_DEVIATIONS.md") or ""))
+    claimed = []
+    for line in git_lines(repo, "log", "--reverse", "--no-merges", "--format=%H%x1f%s", "%s..HEAD" % sha):
+        commit, subject = line.split("\x1f", 1)
+        claimed += [{"id": i, "commit": short(commit), "subject": subject}
+                    for i in prefix_ids(subject) if i in ids]
+    return {"bundle": bundles[-1], "commit": sha, "standard_version": bundle_standard(repo, bundles[-1]),
+            "claimed": claimed,
+            "note": "claimed = a commit after the audit starts with the id. That alone never closes a "
+                    "deviation: read its cited lines at HEAD and find the rule met (releasing-§2.B17)"}
+
+
+def attempt_section(repo):
+    try:
+        d = load_attempt(repo)
+    except Unreadable as e:
+        return {"error": str(e)}
+    return {"file": ATTEMPT, "version": d["version"], "interface": d["interface"], "waivers": d["waivers"],
+            "open_questions": [q["id"] for q in d["questions"] if is_open(q, d["waivers"])]}
+
+
+# ---- the subcommands
+
+def print_reasons(word, reasons):
+    print("\n".join([word] + reasons))
+    return 1
+
+
+def cmd_ready(repo, a):
+    reasons = ready_reasons(repo, a)
+    if reasons:
+        return print_reasons("not ready", reasons)
+    print("ready")
+    return 0
+
+
+def cmd_holds(repo, a):
+    try:
+        reason = hold_problem(repo, a.step, a)
+    except Unreadable as e:
+        reason = str(e)
+    print(reason or "holds")
+    return 1 if reason else 0
+
+
+def cmd_state(repo, a):
+    print("%s\n%s" % release_state(repo, a))
+    return 0
+
+
+def cmd_readme(repo, a):
+    text = readme_after_bump(repo, a.version, a.date)
+    sys.stdout.buffer.write(text.replace("\n", eol_of(repo, "README.md")).encode("utf-8"))
+    sys.stdout.flush()
+    return 0
+
+
+def cmd_smoke_dirt(repo, a):
+    dirty = dirty_paths(repo)
+    if dirty != [SMOKE]:
+        print("not only %s: %s" % (SMOKE, listed(dirty) or "the tree is clean"))
+        return 1
+    try:
+        with open(os.path.join(repo, SMOKE), encoding="utf-8") as f:
+            ok, what = results_only(show(repo, "HEAD", SMOKE), f.read())
+    except OSError as e:
+        ok, what = False, str(e)
+    if not ok:
+        print(what)
+        return 1
+    return print_reasons("results only", what) and 0
+
+
+def read_json_input(path):
+    try:
+        if path == "-":
+            return json.load(sys.stdin)
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise Unreadable("cannot read %s: %s" % (path, e))
+
+
+def cmd_questions(repo, a):
+    d = load_attempt(repo)
+    if a.action == "list":
+        rows = [dict(q, open=is_open(q, d["waivers"]), waiting=waiting(q)) for q in d["questions"]]
+        d["questions"] = [q for q in rows if (not a.open or q["open"])
+                          and (not a.step or a.step in (q["apply_in"], q["asked_by"]))]
+        json.dump(d, sys.stdout, indent=2, ensure_ascii=False)
+        print()
+        return 0
+    if a.action == "add":
+        if not a.step:
+            raise Unreadable("questions add needs --step, the step that asks")
+        items = read_json_input(a.file or "-")
+        if isinstance(items, dict):
+            items = items["needs_ruling"] if "needs_ruling" in items else [items]
+        if not isinstance(items, list):
+            raise Unreadable("questions add wants a JSON list")
+        add_questions(d, a.step, items)
+        done = [str(i["id"]).strip() for i in items]
+    elif a.action == "answer":
+        answers = read_json_input(a.file) if a.file else {i: a.answer for i in a.id or []}
+        if not isinstance(answers, dict) or not answers or not all(
+                isinstance(v, str) and v.strip() for v in answers.values()):
+            raise Unreadable("questions answer needs --id and --answer, or --file with {\"<id>\": \"<answer>\"}")
+        for qid in answers:
+            find_question(d, qid)           # every id is checked before anything is written
+        for qid, text in answers.items():
+            find_question(d, qid).update(answer=text.strip(), date=a.date or today(), applied=False)
+        done = list(answers)
+    else:
+        if not a.id:
+            raise Unreadable("questions applied needs --id")
+        for qid in a.id:
+            q = find_question(d, qid)
+            if not a.gone and not asks_for_work(q.get("answer")):
+                raise Unreadable("%s has no answer that asks for work: nothing to mark" % qid)
+        if a.gone:
+            d["questions"] = [q for q in d["questions"] if q["id"] not in a.id]
+        for q in d["questions"]:
+            if q["id"] in a.id:
+                q["applied"] = True
+        done = a.id
+    save_attempt(repo, d)
+    left = sum(is_open(q, d["waivers"]) for q in d["questions"])
+    print("%s: %s; %d open in %s" % (a.action, ", ".join(done) or "none", left, ATTEMPT))
+    return 0
+
+
+def cmd_waive(repo, a):
+    d = load_attempt(repo)
+    if a.id not in WAIVABLE:
+        q = next((q for q in d["questions"] if q["id"] == a.id), None)
+        if not q or q["asked_by"] != "audit" or q["kind"] != "code":
+            raise Unreadable("%s cannot be waived: only %s, or one audit deviation asked about by its id, can"
+                             % (a.id, " and ".join(WAIVABLE)))
+    if not a.reason.strip():
+        raise Unreadable("a waiver needs the owner's reason")
+    d["waivers"] = [w for w in d["waivers"] if w.get("id") != a.id] + [
+        {"id": a.id, "by": "owner", "date": a.date or today(), "reason": a.reason.strip()}]
+    save_attempt(repo, d)
+    print("waived %s in %s" % (a.id, ATTEMPT))
+    return 0
+
+
+def cmd_set_version(repo, a):
+    if not vkey(a.version):
+        raise Unreadable("%r is not X.Y.Z" % a.version)
+    tag = last_tag(repo)
+    if tag and vkey(a.version) <= vkey(tag["version"]):
+        raise Unreadable("%s is not newer than the last release, %s" % (a.version, tag["version"]))
+    notes = a.notes
+    if a.notes_file:
+        try:
+            with open(a.notes_file, encoding="utf-8") as f:
+                notes = f.read().strip()
+        except OSError as e:
+            raise Unreadable("cannot read %s: %s" % (a.notes_file, e))
+    d = load_attempt(repo)
+    chosen = {"chosen": a.version, "by": "owner", "date": a.date or today()}
+    notes = notes or (d["version"] or {}).get("notes")
+    if notes:
+        chosen["notes"] = notes
+    d["version"] = chosen
+    for q in d["questions"]:
+        if q["id"] == "VERSION":            # the first version of an addon with no release tag
+            q.update(answer=a.version, date=chosen["date"], applied=True)
+    save_attempt(repo, d)
+    print("version %s, chosen by the owner, in %s" % (a.version, ATTEMPT))
+    return 0
+
+
+def cmd_set_interface(repo, a):
+    for value, size, name in ((a.retail, 6, "--retail"), (a.forever, 5, "--forever")):
+        if value and not re.match(r"^\d{%d}$" % size, value):
+            raise Unreadable("%s %r is not a %d-digit Interface number" % (name, value, size))
+    if not a.retail and not a.forever:
+        raise Unreadable("set-interface needs --retail, --forever or both")
+    d = load_attempt(repo)
+    row = dict(d["interface"] or {})
+    row.update({k: v for k, v in (("retail", a.retail), ("forever", a.forever)) if v})
+    row.update(confirmed_by=a.by, date=a.date or today())
+    d["interface"] = row
+    save_attempt(repo, d)
+    print("interface %s, confirmed by the %s, in %s" % (
+        " and ".join(row[k] for k in ("retail", "forever") if row.get(k)), a.by, ATTEMPT))
+    return 0
+
+
+ADD_FORM = """add reads JSON from --file or stdin: a list of needs_ruling items, one item, or a result block:
+  [{"id": "LIB-02", "kind": "%s",
+    "question": "...", "evidence": "path:line", "before": "...", "after": "...",
+    "recommendation": "...", "changes_files": true, "blocks_release": false}]
+apply_in is set here: code goes to `fixes`, everything else back to the step that asked. A question
+already there keeps its answer; one the owner left is asked again only when its evidence changed.
+
+examples:
+  prerelease.py questions add --repo P --step libka0s --file items.json
+  prerelease.py questions answer --repo P --id LIB-02 --answer yes
+  prerelease.py questions answer --repo P --file answers.json      {"LIB-02": "yes", "SEED-7": "leave"}
+  prerelease.py questions applied --repo P --id LIB-02             the work is done
+  prerelease.py questions applied --repo P --id LIB-02 --gone      the finding is gone: remove it
+  prerelease.py questions list --repo P [--open] [--step libka0s]  the attempt file as JSON
+""" % " | ".join(KINDS)
+
+
+def sub_parser():
+    ap = argparse.ArgumentParser(prog="prerelease.py", description="The exact release questions.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    outside = argparse.ArgumentParser(add_help=False)
+    outside.add_argument("--repo", default=".")
+    outside.add_argument("--roster")
+    outside.add_argument("--libka0s-remote", default=LIBKA0S_REMOTE)
+    outside.add_argument("--standard-version")
+    outside.add_argument("--standard-url", default=STANDARD_URL)
+    outside.add_argument("--standard-repo", help="a WowAddonStandards checkout; default: the roster's")
+    outside.add_argument("--no-network", action="store_true")
+    writes = argparse.ArgumentParser(add_help=False)
+    writes.add_argument("--repo", default=".")
+    writes.add_argument("--date", help="YYYY-MM-DD; default today")
+
+    p = sub.add_parser("ready", parents=[outside], help="may this addon be bumped, or tagged?")
+    p.add_argument("--version")
+    p.add_argument("--after-bump", action="store_true", help="the test before the tag")
+    p.set_defaults(run=cmd_ready)
+    p = sub.add_parser("holds", parents=[outside], help="does a finished step still hold?")
+    p.add_argument("--step", required=True, choices=STEPS)
+    p.add_argument("--version", help="tests: the proposed version")
+    p.add_argument("--retail", help="interface: the confirmed Retail number")
+    p.add_argument("--forever", help="interface: the confirmed Forever number")
+    p.set_defaults(run=cmd_holds)
+    p = sub.add_parser("state", parents=[outside], help="where does an unfinished release stand?")
+    p.set_defaults(run=cmd_state)
+    p = sub.add_parser("readme-after-bump", parents=[writes], help="print the README the bump writes")
+    p.add_argument("--version", required=True)
+    p.set_defaults(run=cmd_readme)
+    p = sub.add_parser("smoke-dirt", parents=[writes],
+                       help="are the owner's smoke results the only uncommitted change?")
+    p.set_defaults(run=cmd_smoke_dirt)
+    p = sub.add_parser("questions", parents=[writes], epilog=ADD_FORM, help="the attempt file's questions",
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("action", choices=("add", "answer", "applied", "list"))
+    p.add_argument("--step", help="add: the step that asks; list: only that step's")
+    p.add_argument("--file", help="add, answer: a JSON file, or - for stdin")
+    p.add_argument("--id", action="append", help="answer, applied: the question; repeatable")
+    p.add_argument("--answer", help="yes | no | not now | never | leave | free text")
+    p.add_argument("--gone", action="store_true", help="applied: the finding is gone, remove the question")
+    p.add_argument("--open", action="store_true", help="list: only the open ones")
+    p.set_defaults(run=cmd_questions)
+    p = sub.add_parser("waive", parents=[writes], help="record the owner's waiver of B11, B17 or a deviation")
+    p.add_argument("--id", required=True)
+    p.add_argument("--reason", required=True)
+    p.set_defaults(run=cmd_waive)
+    p = sub.add_parser("set-version", parents=[writes], help="record the owner's version, or their notes")
+    p.add_argument("--version", required=True)
+    p.add_argument("--notes")
+    p.add_argument("--notes-file")
+    p.set_defaults(run=cmd_set_version)
+    p = sub.add_parser("set-interface", parents=[writes], help="record confirmed Interface numbers")
+    p.add_argument("--retail")
+    p.add_argument("--forever")
+    p.add_argument("--by", choices=("owner", "command"), default="owner")
+    p.set_defaults(run=cmd_set_interface)
+    return ap
+
+
+SUBCOMMANDS = ("ready", "holds", "state", "readme-after-bump", "smoke-dirt", "questions", "waive",
+               "set-version", "set-interface")
+
+
+def addon_root(path):
+    """(top level, None), or (None, why it is not an addon checkout)."""
+    repo = os.path.abspath(path)
+    top = (git(repo, "rev-parse", "--show-toplevel") or "").strip()
+    if not top:
+        return None, "not a git checkout: %s" % repo
+    if not toc_files(top):
+        return None, "no root .toc at HEAD in %s: not an addon checkout" % top
+    return top, None
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in SUBCOMMANDS:
+        a = sub_parser().parse_args(argv)
+        top, why = addon_root(a.repo)
+        try:
+            if why:
+                raise Unreadable(why)
+            return a.run(top, a)
+        except Unreadable as e:
+            print(e, file=sys.stderr)
+            return 2
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--repo", default=".")
     ap.add_argument("--roster")
@@ -850,13 +2061,9 @@ def main(argv=None):
     ap.add_argument("--standard-url", default=STANDARD_URL)
     ap.add_argument("--no-network", action="store_true")
     a = ap.parse_args(argv)
-    repo = os.path.abspath(a.repo)
-    top = (git(repo, "rev-parse", "--show-toplevel") or "").strip()
-    if not top:
-        print("not a git checkout: %s" % repo, file=sys.stderr)
-        return 2
-    if not toc_files(top):
-        print("no root .toc at HEAD in %s: not an addon checkout" % top, file=sys.stderr)
+    top, why = addon_root(a.repo)
+    if why:
+        print(why, file=sys.stderr)
         return 2
     facts = collect(top, a.roster, a.libka0s_remote, a.standard_version, a.standard_url,
                     not a.no_network)
