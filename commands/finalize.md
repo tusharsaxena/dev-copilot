@@ -1,6 +1,6 @@
 ---
 description: Finish a changeset — sync docs, commit, merge any feature branch to the default branch, push, and delete the branch. Works on the current repo alone or on several sibling repos in dependency order; establishes which by evidence and asks when the scope is not certain.
-argument-hint: [repo names or paths, space-separated | "here" for this repo only]  |  omit to establish scope
+argument-hint: [repo names or paths, space-separated | "here" for this repo only] [no-sync]  |  omit to establish scope
 allowed-tools: [Bash, Read, Glob, Grep, Edit, Write, Task, Skill]
 ---
 
@@ -19,6 +19,8 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
 Per repo, in this order: `/dev-copilot:sync-docs` → gate → `/dev-copilot:commit` → merge any feature branch to the repo's default branch → push to origin → delete the branch. When more than one repo is in scope, repos that depend on another repo wait for it.
 
 `$ARGUMENTS` is optional. It may name the repos to finalize (names relative to the parent directory, or paths), or be `here` to mean the current repo and nothing else. Omit it and the scope is established in Step 1.
+
+The word `no-sync`, anywhere in `$ARGUMENTS`, skips Step 3a in every repo of the run. It is an option, never a repo name, and it says nothing about scope: with nothing else beside it, Step 1 establishes the scope as usual. Use it when the docs were already synced and read, because a second sync could rewrite text someone has approved. Everything else, the gate above all, runs as it always does. Without the word, the docs are synced.
 
 ## Step 1 — Establish the scope
 
@@ -69,7 +71,9 @@ Run the stages below **in the repo's own root**. When several repos are independ
 <!-- overlay: doc-sync -->
 ### 3a. Sync the docs
 
-Run `/dev-copilot:sync-docs` for that repo. One binding that matters when the scope is more than one repo:
+**With `no-sync`, skip this step**: run no doc sync, change no document, and write "skipped (`no-sync`)" in the report's *Docs synced* column, so it does not read as "nothing to sync".
+
+Otherwise, run `/dev-copilot:sync-docs` for that repo. One binding that matters when the scope is more than one repo:
 
 - **Content sync only.** That command asks the user to confirm before scaffolding, creating or restructuring documents. In a multi-repo run — especially a parallel one — nobody is there to answer per repo. Do not create or move documents; record what you would have proposed and surface it in the final report. In a **single-repo** run the user is right there: ask, as that command normally would.
 

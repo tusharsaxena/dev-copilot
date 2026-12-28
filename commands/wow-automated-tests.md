@@ -1,5 +1,6 @@
 ---
-description: Run the addon's full automated-test battery through the vendored runner and record it — lint, headless tests, offline perf scenarios and lizard complexity — writing a frozen bundle to docs/automated-tests/<YYYYMMDD-HHMMSS>/, rolling the run into RESULTS.md, and writing the ANALYSIS.md write-up. Fetches the living AUTOMATED_TESTS.md playbook from the standards repo.
+description: Run the addon's full automated-test battery through the vendored runner and record it — lint, headless tests, offline perf scenarios and lizard complexity — writing a frozen bundle to docs/automated-tests/<YYYYMMDD-HHMMSS>/, rolling the run into RESULTS.md, and writing the ANALYSIS.md write-up. trial runs the four suites and writes nothing. release=X.Y.Z makes an addon's release bundle: a trial first, then the recorded run judged against the release gate (all four suites pass, zero functions above CCN 15), with the sample data re-look in its write-up. Commits its bundle only with commit. Fetches the living AUTOMATED_TESTS.md playbook from the standards repo.
+argument-hint: [trial | release=X.Y.Z] [clients=<value>] [commit] [suite or label, in words]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch]
 ---
 
@@ -7,6 +8,21 @@ Run and **record** the addon at the cwd's automated tests.
 
 This is the recorded, four-suite run. For the fast green gate — lint and tests only, writing nothing
 — use `/dev-copilot:run-tests`, or the runner's own `--suite lint --suite tests --no-bundle`.
+
+`$ARGUMENTS`, every part optional:
+
+- **Nothing:** the recorded run, Steps 0 to 5 as written. It gates on nothing but lint and tests.
+- **`trial`:** all four suites, nothing written: no bundle, no `RESULTS.md` row, no write-up (*Trial*, below).
+- **`release=X.Y.Z`:** the release battery of an addon, for the version it is about to become
+  (*Release mode*, below). It runs before the bump, on the commit the release is cut from.
+- **`clients=<value>`** (`retail`, `retail+forever`, `forever`): the addon's Clients value, used **only** when
+  the roster has no row for it, as for a new addon. When the roster has one, the roster wins; say so when
+  they differ.
+- **`commit`:** commit the bundle and the `RESULTS.md` change, alone and by name, on the current branch. Without
+  it they stay uncommitted for the user to review.
+- A subset of suites or a label may be asked for in words (Step 2). Neither goes with `trial` or `release=`.
+
+`trial` and `release=` do not go together.
 
 Everything here runs **outside** the game client. An **in-game** capture — the report and the JSON
 dump a player copied out of the client after a `/<slash> perf` run — is `/dev-copilot:wow-perf-analysis`'s,
@@ -96,7 +112,7 @@ From the repo root:
 
 **A `retail+forever` addon is tested under both client profiles** (`clients-§6`). Resolve the Clients
 value with `python3 "<plugin root>/scripts/roster_clients.py" <AddonFolder>` (the plugin root is the
-detector's `root=`). When it prints `retail+forever`, the runs above are the Retail profile (the kit's
+detector's `root=`); with no roster row, take `clients=<value>` when it was given. When it prints `retail+forever`, the runs above are the Retail profile (the kit's
 default, `KA0S_KIT_CLIENT=retail`), and the headless suite is then run once more under Forever, bounded:
 
 ```sh
@@ -132,6 +148,104 @@ from the log.
 
 If the user asked for a subset, pass `--suite` and say in the report which suites were **not** run.
 A partial run that reads as a full one is the same failure as a skipped suite reported as a pass.
+
+### Trial
+
+`trial` is Steps 0 to 2 with nothing written, then the console part of Step 5:
+
+```sh
+~/.claude/dev-copilot/bin/ka0s-bounded tests/_kit/run-automated-tests.sh --no-bundle
+```
+
+Capture its output as above and read the figures from that log, because there is no manifest. The Forever pass of a
+`retail+forever` addon runs too, and a `forever` addon runs under its own profile. Report **every** failing
+case, lint finding, function above CCN 15, blind file and crashed file, never the first one only. The trial fails
+when lint or the tests fail; perf and complexity are reported, not gated. Steps 3 and 4 do not run.
+
+### Release mode
+
+`release=X.Y.Z` makes the bundle an addon's release rests on (`automated-tests-§3`, *The release gate*). It binds
+**addons only**: for `kind=library`, say that a library's release battery is `/dev-copilot:bump-version`'s own
+Step 2, and stop. It is a gate, unlike the recorded run: **all four suites** plus **zero functions above CCN 15**,
+measured sighted. That is right here because a release has no `--no-verify`, and wrong at a commit, which is why
+the threshold is read from the manifest and never put into the runner.
+
+1. **Is a run needed?** `python3 "<plugin root>/scripts/prerelease.py" holds --repo . --step tests --version X.Y.Z` prints
+   `holds` when the newest release bundle already covers this version and this tree. Say which bundle that is and stop: a second bundle for one version forks the trend line.
+2. **The sample data first.** The write-up records the release's look at the test-mode data and simulator
+   scenarios (`preview-mode`, *Kept current at every release*). By hand, run the same helper with `--step sim`; when
+   it does not hold, stop before the battery and name `/dev-copilot:wow-test-sim-mode-data release`: that
+   command can change the tree, and the battery has to run on the tree that ships. In a chain, the sim step has
+   just run, and its result is the answer.
+3. **Trial.** Run the *Trial* above. Judge it by the table in item 5, not by lint and tests alone. **Red: write no
+   bundle.** Report every failure in that shape and stop; nothing was recorded and nothing was modified.
+4. **The release run**, on a clean tree. The runner refuses `--release` when anything at all is uncommitted,
+   untracked files included, so everything is committed first. Never stash to get there; say what is dirty and stop.
+
+   ```sh
+   ~/.claude/dev-copilot/bin/ka0s-bounded tests/_kit/run-automated-tests.sh --release X.Y.Z
+   ```
+
+   Then the Forever pass of a `retail+forever` addon, as in Step 2. Both profiles must show 0 failed.
+5. **Judge the gate from `docs/automated-tests/<stamp>/manifest.json`** — read the file, do not infer from console
+   text. All six conditions must hold:
+
+   | Gate | Condition |
+   |---|---|
+   | Lint | `suites.lint.status == "pass"` — which already means **0 warnings and 0 errors**, since `luacheck` exits non-zero on either |
+   | Tests | `suites.tests.status == "pass"` **and** `suites.tests.failed == 0` |
+   | Perf | `suites.perf.status == "pass"` |
+   | Complexity | `suites.complexity.status == "pass"` |
+   | CCN | `suites.complexity.warnings == 0` — no function above CCN 15 (from kit revision 35 the runner passes `lizard` `-L 1500`, so a warning is a CCN finding and never a length one: `automated-tests-§3`, *What a complexity warning means*) |
+   | Sighted | `suites.complexity.blindFiles == 0` and, where present, `suites.complexity.crashedFiles == 0` — `lizard` saw every function and did not raise (`automated-tests-§3`, *The complexity gate is sighted*) |
+
+   A `retail+forever` addon has a seventh row, **Forever tests**: `0 failed` from the second run.
+
+   - **Print `blindFiles` whatever it is**, on a pass as well as a refusal: it is the figure that says the CCN row
+     measured every function. Above 0, name every blind file (the console line `lizard blind in N file(s): …`,
+     and the **Not sighted** line at the top of `RESULTS.md`'s watch list). A manifest with **no** `blindFiles`
+     field is from a kit older than revision 35: its figures are **unsighted**, the Sighted row is **NOT
+     EVALUATED**, and the remedy is `/dev-copilot:wow-revendor-libka0s`, never a local scanner.
+   - **A crashed run** (kit revision 41+) makes the **CCN** and **Sighted** rows **NOT EVALUATED**, never PASS: the
+     runner zeroes the CCN figures and skips the parity check, so those zeroes were not measured. Print
+     `crashedFiles N` with the names from the console line `lizard raised on N file(s): …` and the
+     `Not measured — lizard raised` line in `RESULTS.md`. A whole-tree crash that no single file reproduces leaves
+     `crashedFiles` 0 with the status still `fail`: equally NOT EVALUATED. A manifest without the field predates
+     kit 41: print `crashedFiles —`; the remedy is a re-vendor. The usual fix is to hoist a keyed function literal
+     out of a multi-line `for`/`while` header table into a local first, never a local scanner.
+   - **A `skip` is not a pass.** It is **NOT EVALUATED**, visibly distinct from FAILED, with the tool and its install
+     command from `DEPENDENCIES.md` (`pipx install lizard`, `sudo luarocks install luacheck`, a Lua 5.1
+     interpreter). **One narrow exception:** `perf` skipped for one of the two reasons `automated-tests-§3`
+     sanctions, no `tests/perf.lua` or a ratified `performance-§12` exemption. That passes, and the report says so
+     plainly: three suites covered this release, not four. The release notes must say it too;
+     `/dev-copilot:wow-release-checklist` reads the reason from this manifest and writes that sentence.
+   - **Report every failed gate, not the first**, in this shape:
+
+     ```
+     RELEASE GATE FAILED — X.Y.Z is not covered
+
+     | Gate       | Result       | Detail                                          |
+     |------------|--------------|-------------------------------------------------|
+     | Lint       | PASS         | 0 warnings / 0 errors in 24 files                |
+     | Tests      | FAIL         | 3 failed of 689                                  |
+     | Perf       | PASS         | 6 scenarios                                      |
+     | Complexity | PASS         | ran; lizard 1.17.31                              |
+     | CCN <= 15  | FAIL         | 14 functions over 15, max CCN 33                 |
+     | Sighted    | PASS         | blindFiles 0, crashedFiles 0                     |
+
+     Failing tests:
+       - <case name>  (tests/test_ledger.lua:212)
+     Functions over CCN 15 (worst first):
+       - Database:QueryList  CCN 33  core/Database.lua:90
+     Bundle: docs/automated-tests/<stamp>/, or "none, the trial was red"
+     ```
+
+     Name **every** failing case and **every** function over CCN 15 with its file:line and CCN. A count alone sends
+     the reader back to the log. A pass prints a one-line `RELEASE GATE PASSED` with the same table.
+6. **Write up the bundle, pass or fail:** Steps 3 and 4, with their release parts. A release bundle without an
+   `ANALYSIS.md` breaches `automated-tests-§5`, and a refusal is a record too. Nothing is re-run for it.
+
+There is no "release ungated" option. A failed gate changes nothing but this record: no version, no README.
 
 ## Step 3 — Write `<bundle>/ANALYSIS.md`
 
@@ -169,6 +283,28 @@ Write tool there, or `cat > "$scratch/ANALYSIS.md" <<'EOF'`), then `cp` it to
 names `lizard` or `luacheck` passes; never set `KA0S_BOUNDED_HOOK=off` to get a write through. The
 same route applies to any other file in this command that Write refuses.
 
+**In release mode** the write-up is a MUST and carries more:
+
+- the gate's verdict and its table, and for a refused bundle, that it does not cover a release;
+- the template's **`## Preview and simulation data`** section, taken from the newest `docs/test-sim/<date>/`
+  bundle and never from the owner:
+  - **Answer**, exactly one of `preview-mode`'s four. **Current:** the look found nothing to change.
+    **Refreshed:** it changed data or scenarios. **Deferred:** it left a P1 or P2 row for later. **Not
+    applicable:** the addon has no positionable display and no simulator. A P3 left for later does not make the
+    answer Deferred; name it in the Note. A P1 left open is Deferred here and blocks the release at
+    `releasing-§2.B15`.
+  - **Asked:** today's date, by `/dev-copilot:wow-test-sim-mode-data release`, naming the bundle, and whether it was
+    made for this release or still held from an earlier look.
+  - **Files reviewed:** the files the bundle's inventory lists.
+  - **Commits since `<since>` touching them:** the count. `<since>` is `git describe --tags --abbrev=0` or, with no
+    tag, the date of the README's top `## Version History` row (or the first commit when that row has no date).
+  - **Note:** the commits for Refreshed; each row's id and reason from `03_FIX_LIST.md` for Deferred; for Not
+    applicable, what in the code shows it (the TOC's files, no `CreateFrame` display, no `LibKa0s-Sim-1.0`). An
+    empty file list alone is not that evidence.
+
+Nothing of this section goes into the README. The showcase staleness line is not part of this write-up; the release
+checklist prints and records it.
+
 ## Step 4 — Refresh the `RESULTS.md` standing sections
 
 Below the table, describe the **current** state — four sections, one per suite (the playbook gives
@@ -195,6 +331,17 @@ Lua a run of `t.k = rec.k or D.k` defaulting lines scores high with no visible b
 whether a warned function is dense **defaulting/guarding** or genuinely tangled control flow. The two
 want different fixes and carry different risk.
 
+**On a release bundle**, two more things hold:
+
+- **The first sighted run is not a regression report.** On the first release after the re-vendor to kit revision
+  35, a function the sighted suite lists and the old record never did was there all along, unseen: mark it **newly
+  measured**, not *newly crossed*. Method names change once, from `a` to `a.b`, and a disposition carried under the
+  old name does not follow it: re-rule it (`automated-tests-§3`).
+- After a passing gate the **functions** table reads **"None."** by construction. That is a result: write "None."
+  rather than dropping the heading. The **files** table is unaffected, because the 1000–1500 LOC band is not part of
+  the gate: each file in it still needs its disposition. A refresh that gives no disposition to what newly crossed
+  has performed the ritual and skipped the point (anti-pattern #51).
+
 Do not let the complexity watch list be the only prose. It came first, and a record whose only
 narrative is about complexity teaches the reader that the other three suites are pass/fail lights.
 
@@ -206,7 +353,8 @@ nothing to report — that is a **result**, not a reason to drop the heading.
 Print:
 
 - One line per suite: name — status — headline figure. Tag `perf` and `complexity`
-  **`(recorded, non-gating)`** so nobody reads a complexity count as a gate.
+  **`(recorded, non-gating)`** so nobody reads a complexity count as a gate. In release mode they do gate:
+  print the gate table instead.
 - The verdict (`green` / `amber` / `red`) and the bundle path.
 - Anything that newly crossed a threshold, with its disposition.
 - `blindFiles`, and every blind file the run named, when it is above 0: complexity did not pass. On a
@@ -216,21 +364,59 @@ Print:
 - Every **skipped** suite, with what is missing and its install hint (`sudo luarocks install luacheck`,
   `pipx install lizard`, a Lua 5.1 interpreter). Never let a skip pass silently — recording skips is
   the whole reason a green run can be trusted.
-- A reminder that the bundle and `RESULTS.md` are uncommitted changes for the user to review.
+- The bundle's commit, or, without `commit`, a reminder that the bundle and `RESULTS.md` are uncommitted
+  changes for the user to review. A release bundle counts only once it is committed.
+
+**With `commit`,** stage `docs/automated-tests/<stamp>/` and `docs/automated-tests/RESULTS.md` (and
+`docs/test-cases.md` when the run regenerated it) by name and commit those paths alone, with the session's
+attribution trailers. Subject: `Record automated tests <stamp>`, with ` for X.Y.Z` in release mode. The commit
+comes straight after the write-up and before the pre-release record, because the bundle names the commit it
+measured. In a CRLF working copy, `rm` the new files and `git checkout -- <paths>` afterwards, so the working copy
+matches the attributes. Never push.
+
+## Orchestrated mode
+
+With `orchestrated` in the arguments, a chain runs this command in a subagent, alone on the machine, because the
+offline perf numbers move with load. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` and follow it,
+and return the result block. What is particular to this command:
+
+- **Running the chain is the owner's ask to commit the bundle** on the work branch, so `commit` is implied where a
+  bundle is written. It is never an ask to push.
+- **`trial`** (`/dev-copilot:wow-update`): `failed` when lint or the tests fail, with every failure and the real
+  output. Functions above CCN 15 and perf go into `summary`; they do not fail an update.
+- **`release={version}`** (`/dev-copilot:wow-pre-release`): run the `holds` test of *Release mode* first and return
+  `unchanged` when it holds. **A red suite is not `failed`.** Return `done` with one `needs_ruling` item of kind
+  `code` for **every** failure, `changes_files` and `blocks_release` true, with its `file:line` as evidence and your
+  recommended fix, and save them with `prerelease.py questions add --step tests` in the attempt file. Commit the attempt file
+  when it changed. The ids are stable from run to run: `TEST:<suite>:<case>`, `LINT:<file>:<code>`,
+  `CCN:<file>:<function>`, `BLIND:<file>`, `CRASH:<file>`. One item per function above CCN 15; the owner's list
+  shows them as one group with one answer.
+- A question saved on an earlier run whose failure is gone is removed from the attempt file (`questions applied
+  --id <id> --gone`) and that change is committed.
+- **Stop after a green trial**, with no bundle, when the version is `none`, or when a question that would change files
+  is still open in the attempt file (`prerelease.py questions list --open`, any step's, with `changes_files` true): the answers would outdate the bundle at once.
+  Return `done` and say in `summary` that the battery is waiting for the owner's answers, and which ids.
+- When the recorded run fails after a green trial, its failures come back as questions too, and the bundle is still
+  written up and committed.
+- **`failed`** is for a run that measured nothing it should have: no runner, a refused `--release`, an exit of 124 or
+  137, a missing tool. Name the tool and its install hint; no code change fixes those.
+- Put the bundle's path in `evidence`.
 
 ## Hard rules
 
-- **Don't commit.** This command records; committing is the user's call (`/dev-copilot:commit`).
+- **Don't commit unless asked.** This command records; committing is the user's call: the word `commit`, or a chain
+  they started.
 - **Never edit a frozen bundle.** A bundle is evidence. If a reading was wrong, the *next* run's
   analysis says so; this one stands as what was believed at the time.
 - **Never edit `tests/_kit/`.** It is vendored. A runner problem is fixed in `LibKa0s` and
   re-vendored; a local patch is reverted silently by the next re-vendor, and the behavior it fixed
   returns as a regression with no cause anywhere in this repo's history.
-- **Never make this command gate on perf or complexity**, and never present a run as failed because of
+- **Never make the recorded run gate on perf or complexity**, and never present a run as failed because of
   them. They are measured and recorded; a complexity warning count does not fail a run. The **release**
-  gate — all four suites plus zero functions above CCN 15 — belongs to `/dev-copilot:bump-version`, which
-  reads this run's `manifest.json` before it edits anything. Do not implement it here, and never edit
-  the vendored runner's exit code to implement it: the same script is the commit gate.
+  gate — all four suites plus zero functions above CCN 15 — applies only with `release=X.Y.Z` (and in
+  `/dev-copilot:bump-version` for a library), read from this run's `manifest.json`. Never edit the vendored
+  runner's exit code to implement it: the same script is the commit gate, and a threshold there is the
+  `--no-verify` failure the standard refuses (`automated-tests-§3`).
 - **Never hand-write a number into a bundle.** Everything in it came from a tool. A hand-edited
   record is worse than an absent one, because it reads as measured.
 - **A missing tool is a skip, not a failure** — report it as skipped with an install hint, never as a
