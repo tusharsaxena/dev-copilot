@@ -24,6 +24,7 @@ const RESULT = {
     summary: { type: 'string', description: 'one or two plain sentences; for failed, the reason and the real output' },
     changes: { type: 'array', items: TEXT, description: 'what changed, one line each; after a failure, the files left edited' },
     commits: { type: 'array', items: TEXT, description: '"<sha> <subject>" of each commit you made' },
+    head: { type: 'string', description: 'full sha of HEAD as you return, commit or not; empty when there is no repo' },
     needs_ruling: {
       type: 'array',
       description: 'every question for the owner, with an id that stays the same on the next run',
@@ -48,7 +49,7 @@ const RESULT = {
     notes: { type: 'string', description: 'the drafted release notes, only from the version step' },
     evidence: { type: 'array', items: TEXT, description: 'path of the bundle or log that proves it' },
   },
-  required: ['status', 'summary', 'changes', 'commits', 'needs_ruling', 'owner_only', 'evidence'],
+  required: ['status', 'summary', 'changes', 'commits', 'head', 'needs_ruling', 'owner_only', 'evidence'],
 }
 
 // The steps `prerelease.py holds` can answer for. The others are never skipped.
@@ -61,6 +62,14 @@ const AGENT_NOTES = {
 - A finding that the addon is "missing" a debug console, an options toolkit, a slash dispatcher, a performance harness or a test framework. Those are LibKa0s modules. The addon owns a descriptor and a degradation stub in its setup file; audit those.
 - A clean disabled-state result (slash-commands-§7), above all one that rests on an earlier bundle. Disable is total: events unregistered, timers canceled, owned frames hidden at the source, no SavedVariables write from a game event. A draw gate is not that. The reserved verbs, \`config\`, the bare slash and the schema CLI still answer while disabled, so an addon that refuses them is the one at fault. A gap here is overdue work, never "blocked upstream".
 Also look for a private copy of art that libs/LibKa0s/media/ already ships, and for a control that draws a word, a Unicode glyph or a Blizzard atlas where the catalog has a mark. The settings panel is out of scope for that check. On a LibKa0s older than v1.9.0 that is a re-vendor item, and you name the tag.`,
+}
+
+// What this run already knows and `holds` would otherwise read from the attempt file.
+const holdFlags = (s, step) => {
+  const known = { ...vars, ...s.repo.vars }
+  const number = client => /^\d+$/.test(known[client] || '') ? ` --${client} ${known[client]}` : ''
+  if (step.id === 'interface') return number('retail') + number('forever')
+  return step.id === 'tests' && s.version ? ` --version ${s.version}` : ''
 }
 
 const promptFor = (s, step, argv) => {
@@ -78,7 +87,7 @@ ${AGENT_NOTES[step.agent] || ''}`
     : `Read ${root}/commands/${step.skill}.md in full and follow it, with its \`## Orchestrated mode\` section when it has one. For a shared command that section is in the WoW overlay its Step 0 names.
 You read the file raw, so put these in yourself: \`$ARGUMENTS\` is the arguments line above, and \`\${CLAUDE_PLUGIN_ROOT}\` is ${root}. If \`dev-copilot-profile\` or \`ka0s-bounded\` is not on PATH, use ${root}/bin/.`
   const holds = HOLDS.includes(step.id)
-    ? `Before anything else run \`python3 ${root}/scripts/prerelease.py holds --repo ${repo.path} --step ${step.id}\`. If it prints \`holds\`, return \`unchanged\` with that reason and do no work. Otherwise go on.`
+    ? `Before anything else run \`python3 ${root}/scripts/prerelease.py holds --repo ${repo.path} --step ${step.id}${holdFlags(s, step)}\`. If it prints \`holds\`, return \`unchanged\` with that reason and do no work. Otherwise go on.`
     : `This step is never skipped as already done, except where the spec itself says so.`
 
   return `You run one step of the /dev-copilot:${chain} chain, for one addon. Step: ${step.id}. Skill: ${step.skill}. Today is ${date}.
@@ -133,7 +142,7 @@ if (!launch.length) {
 if (launch.length) throw new Error(`wow-chain: ${launch.join('; ')}`)
 
 const failed = summary => ({
-  status: 'failed', summary, changes: [], commits: [], needs_ruling: [], owner_only: [], evidence: [],
+  status: 'failed', summary, changes: [], commits: [], head: '', needs_ruling: [], owner_only: [], evidence: [],
 })
 const state = repos.map(repo => ({ repo, results: [], skipped: [], version: null, stopped: null }))
 

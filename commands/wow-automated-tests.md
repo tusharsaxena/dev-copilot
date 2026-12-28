@@ -293,8 +293,8 @@ same route applies to any other file in this command that Write refuses.
     applicable:** the addon has no positionable display and no simulator. A P3 left for later does not make the
     answer Deferred; name it in the Note. A P1 left open is Deferred here and blocks the release at
     `releasing-§2.B15`.
-  - **Asked:** today's date, by `/dev-copilot:wow-test-sim-mode-data release`, naming the bundle, and whether it was
-    made for this release or still held from an earlier look.
+  - **Asked:** today's date, by `/dev-copilot:wow-pre-release` when orchestrated, else by hand, as the template
+    writes it. Then name the bundle, and say whether it was made for this release or still held from an earlier look.
   - **Files reviewed:** the files the bundle's inventory lists.
   - **Commits since `<since>` touching them:** the count. `<since>` is `git describe --tags --abbrev=0` or, with no
     tag, the date of the README's top `## Version History` row (or the first commit when that row has no date).

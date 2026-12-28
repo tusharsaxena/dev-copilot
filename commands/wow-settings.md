@@ -550,7 +550,7 @@ Lenses: coverage, layout, words
   and "nobody asked" are not reasons. *Re-open when* is something someone could notice.
 - **Upstream items** each name the token, spec field or composed row the library needs, and the proposed words.
 - **The documentation map.** Register `docs/settings/` once in `docs/ARCHITECTURE.md` → `## Documentation map` as a
-  repo-own frozen store, named as a directory, never per bundle. Leave the lines for the three old folders.
+  frozen store (documentation-§3), named as a directory, never per bundle. Leave the lines for the three old folders.
 - **The prose test reads this folder** until the vendored test kit's skip list names `docs/settings/`
   (`tests/_kit/prose_lists.lua`). Run the suite after writing, and fix the bundle's wording, never the kit.
 - **Commit** only with `commit`: the bundle and the map line, on the current branch. Commit again once the rulings are

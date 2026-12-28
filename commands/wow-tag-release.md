@@ -85,8 +85,12 @@ One of:
   `/dev-copilot:wow-tag-release X.Y.Z push`.
 - "No tag was made", with every reason. Say whether the version is already public on the default branch.
 
-As a chain step it runs in the main session and also returns the result block of
-`<root>/orchestration/CONTRACT.md`: `done`, or `failed` with the reasons.
+## Orchestrated mode
+
+This command is a main-session step of `/dev-copilot:wow-release`: read *Main-session rows* in
+`<root>/orchestration/CONTRACT.md`. The confirmation of that command is the ask (Step 3), and every other stop here
+stays. With `orchestrated` in the arguments it also returns the result block, `done` or `failed` with the reasons. In a
+subagent it tags nothing and returns `failed`: nobody is there to say yes.
 
 ## Hard rules
 

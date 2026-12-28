@@ -34,8 +34,9 @@ Work out once, in the main session, what is the same for every addon:
 3. The standard's version, read from its remote.
 4. The two Live Interface numbers, worked out as `wow-bump-interface` says. They are `{retail}` and `{forever}`.
    Pass one you are not sure of as `unsure`, unless the owner already confirmed it in that addon's attempt
-   file. Never guess. Keep who confirmed each number: the owner, or the command that read it. The helper's
-   `set-interface` saves a confirmed number; `confirmed_by: owner` needs the owner's own word.
+   file. Never guess, and never save `unsure`. A number a command read travels only as an argument. A number the
+   owner confirmed is saved with `set-interface --by owner` and committed with their answers (section 7);
+   `--by owner` needs the owner's own word.
 5. When the chain has a `libka0s` step: the pre-flight of `wow-revendor-libka0s` (Step 0, every roster addon's
    newest bundle), once. Put an addon's own mismatch in its `notes`.
 
@@ -43,9 +44,9 @@ Then, in each addon:
 
 **The tree must be clean.** A dirty tree stops that addon and lists its files. Read them and ask the owner.
 Never reset, stash, discard or clean. **One exception:** when the only uncommitted file is
-`docs/smoke-tests.md` and only `Result:` text changed, the owner has filled in results. Read the diff to be
-sure. List those rows, commit them as the owner's results, and go on. Any other changed line, and it stops.
-Claude never writes a result itself.
+`docs/smoke-tests.md` and only its results changed, the owner has filled them in. The helper's `smoke-dirt`
+decides, not your reading: exit 0 says `results only` and lists the checks. List those rows, commit the file as
+the owner's results, and go on. Any other exit, and the addon stops. Claude never writes a result itself.
 
 **The branch.**
 
@@ -144,7 +145,11 @@ step carries an answer out, decides what is open, and starts a new file once a r
    as *decide* (each with its evidence and a recommendation) and *do in game* (smoke rows, a capture, load
    checks). The first choice is "take all recommendations". The owner may leave any item. With no questions,
    there is no stop.
-3. **Save the answers** with `questions answer` and commit the attempt file **before** the second pass. An answer
+3. **Save the answers** and commit the attempt file **before** the second pass. `questions answer --file` takes a
+   JSON object of id to answer; one unknown id and it saves nothing. Three kinds have their own command as well.
+   `VERSION`: `set-version`, which also closes the question, so do not `answer` it. `INTERFACE:<retail|forever>`: `answer`,
+   then `set-interface --by owner`, and put the number in that repo's `vars` for the second pass. A waiver:
+   `waive`, only for an id the standard lets the owner waive. An answer
    is the owner's own word. Never fill one in for them. An item they left is saved as `leave` when it does not
    block the release. One that blocks stays open: neither `leave` nor `no` closes it, only the work or a waiver
    the standard allows. Smoke rows are never waived.
@@ -209,6 +214,8 @@ stays the same.
 - `id` stays the same from run to run, or an answer cannot be matched. Use the bundle's own id. Otherwise build it
   from the thing itself: `TEST:<suite>:<case>`, `CCN:<file>:<function>`, `B10`.
 - `version` and `notes` come from the `version` step only.
+- `head` is the commit the step ended at. The checklist copies it into its record, and the next run measures "changed
+  since the last docs sync" from it.
 
 ## 10. A release
 
@@ -236,7 +243,9 @@ the version is public. The bump will add a row to the README, and the page's des
 So write the output of `readme-after-bump --version X.Y.Z` to a scratch file and run
 `wow-update-curseforge-project check ref=<branch> readme=<file> orchestrated`. Its `approved.json` holds the rows
 that will change; it approves nothing until the owner has seen them and said yes. After the bump is committed,
-leave `readme=` out. The description is always listed as a row that will change. An addon that was never published there is `n/a`.
+leave `readme=` out. The description is always listed as a row that will change. An addon that was never published
+there (no TOC has an `## X-Curse-Project-ID:`) is `n/a`: open no browser, skip `curseforge` and `logo`, and pass
+`none` as `{curseforge}`.
 
 **Tag free.** `X.Y.Z-release` exists neither locally nor on origin, unless `state` says `tag-unpushed`.
 

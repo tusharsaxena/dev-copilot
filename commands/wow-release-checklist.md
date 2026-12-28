@@ -37,8 +37,9 @@ the tree without it.
   evidence for every target of this run, and the report says who confirmed them. The value `unsure` is
   allowed and means nobody has. Any value that is neither a number of the right length (six digits for
   Retail, five for Forever) nor `unsure` is refused by name.
-- **`curseforge=<file>`**: the result of a CurseForge `check` another session just ran for this addon. It is
-  B14's evidence with `after-bump`.
+- **`curseforge=<file>`**: the `check.json` that `/dev-copilot:wow-update-curseforge-project check` just wrote for
+  this addon. It is B14's evidence with `after-bump`. `curseforge=none` says there is no such file, because
+  the addon is not published there; B14 then has to read `n/a` from the TOC, or it is `not evaluated`.
 - **`rulings=<file>`**: the addon's attempt file, passed by a chain (*Orchestrated mode*).
 - **`commit`**: after writing each addon's record, commit it alone (*The record*, below). Without it the
   record is left uncommitted and listed, and an uncommitted record does not count as ready.
@@ -313,8 +314,11 @@ write its record after an earlier step failed and left edits behind.
   and its `# X-Curse-Project-ID:` comment (Ka0s Skin Tester's says "never published on CurseForge"); a TOC
   with no field and no comment is still `n/a`. *With `after-bump`,* the bump must be on the default branch and
   pushed (`branch.current` is `branch.default`, `branch.ahead` and `branch.behind` are `0`); when it is not,
-  the row is `not evaluated`, which blocks. Then read `curseforge=<file>` when it was given: it must be this
-  addon's, taken after the bump was pushed and after the last CurseForge save. Without the file, by hand, run
+  the row is `not evaluated`, which blocks. Then read `curseforge=<file>` when it was given. It must be this
+  addon's (`addon`), of the merged page (`preview` is `false`, and `commit` is on the default branch and holds the
+  bump), taken after the last CurseForge save. Any row whose `action` is `update` is a difference. A row that
+  is `unread`, or a file that fails one of these tests, makes B14 `not evaluated`. A `refused` row is reported and
+  read on its reason: a repo value that cannot be written is a difference, a live slug off the usual form is not. Without the file, by hand, run
   the `check` of `/dev-copilot:wow-update-curseforge-project` for the addon, reading its spec from
   `<root>/commands/`: it reads the live project through the browser and writes nothing to CurseForge. Any
   difference in the description or the settings: `block`, with the fix: that command's `apply`. No browser, the
@@ -499,7 +503,8 @@ never says more than the other files do:
   `not evaluated`. A waived blocker stays `block` there; the waiver is in `waivers`.
 - `waivers` and `questions` are copies of the attempt file's, so the frozen record shows what the verdict rested
   on. The attempt file stays the one place they are kept.
-- `steps` lists the chain's earlier steps from the results it passed; by hand it is `[]`.
+- `steps` lists the chain's earlier steps from the results it passed, each with that result's own `head`; by hand
+  it is `[]`. The next run's docs step measures from the `docs` row's `head`, so copy it and never fill in another.
 - A value nobody could read is `null`, never a guess. After writing the file, parse it
   (`python3 -m json.tool`): a record the helper cannot read is no record.
 

@@ -49,6 +49,8 @@ Read each item from its source, and read the source in full before the code:
 | A function above CCN 15 | `CCN:<file>:<function>` | the function |
 | A file `lizard` misread or raised on | `BLIND:<file>`, `CRASH:<file>` | the file; the usual fix hoists a keyed function literal out of a multi-line `for`/`while` header table into a local |
 | A missing upgrade test | `B10` | the schema change since the last release tag |
+| A test or sim data row | `SIM:<bundle date>:<TS-n>` | that row in `docs/test-sim/<date>/03_FIX_LIST.md` |
+| A dead export | `DEAD:<file>:<symbol>` | the question's evidence. Search for uses by name and by string once more before you remove it |
 
 With `rulings=`, list them with `python3 "<root>/scripts/prerelease.py" questions list --repo . --step fixes`
 (`<root>` is the detector's `root=`) and take the accepted ones filed under `fixes`. An answer of `no`,
@@ -73,6 +75,8 @@ For each item, in order, finish it before starting the next:
      version and shaped like that tag's defaults (`git show <tag>:<defaults file>`), runs the migration runner and
      asserts that the player's values arrive at their new paths (`savedvariables-§1`). When it shows a value lost, the
      migration is broken: that fix is a new question, not part of this item.
+   - *A dead export:* the suite passing before and after is the test. Remove the symbol and any case that exists only
+     to call it.
    - *A documentation-only row:* there may be nothing to test. Say so in the commit body.
 2. **The fix.** The smallest change that meets the row, in the addon's own style. When the row cites the standard,
    read that section as it reads now (fetch it from the WowAddonStandards `master`; the session scratchpad holds

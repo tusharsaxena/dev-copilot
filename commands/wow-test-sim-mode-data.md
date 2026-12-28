@@ -422,7 +422,9 @@ Show it in chat in this order:
    owed. Say that the next `/dev-copilot:wow-pre-release` reuses this
    bundle while no later commit changes the addon's code, and runs this command again otherwise.
    - Commit only with `commit` or `release`: one commit per approved fix, each updating the ledger, or one commit for
-     the run when the fixes are small and touch the same files. Never push or merge without the owner's
+     the run when the fixes are small and touch the same files. **The commit that updates the `docs/test-sim/`
+     bundle comes last**, or carries the last fix: a later run counts changes from the last commit that touched the
+     bundle, so a code commit after it makes the bundle look outdated. Never push or merge without the owner's
      word.
 
 ## Pitfalls seen in practice

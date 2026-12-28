@@ -27,7 +27,7 @@ const fs = require('fs')
 const { script, args, plan } = JSON.parse(fs.readFileSync(0, 'utf8'))
 const body = script.replace(/^export const meta/, 'const meta')
 const calls = [], events = [], logs = []
-const base = { status: 'done', summary: 'ok', changes: [], commits: [], needs_ruling: [], owner_only: [], evidence: [] }
+const base = { status: 'done', summary: 'ok', changes: [], commits: [], head: 'abc', needs_ruling: [], owner_only: [], evidence: [] }
 const agent = async (prompt, opts) => {
   calls.push({ prompt, ...opts })
   events.push(['start', opts.label])
@@ -209,6 +209,21 @@ class ChainTest(unittest.TestCase):
             self.assertRegex(prompt, rf"(?m)^{n}\. ")
         self.assertNotIn("undefined", prompt)
         self.assertNotIn("--step version", self.prompt(self.go(), "KickCD: version"))
+
+    def test_holds_gets_the_numbers_and_the_version_this_run_knows(self):
+        repos = [{"name": "A", "path": "/git/A", "vars": {"retail": "unsure"}}, {"name": "B", "path": "/git/B"}]
+        out = self.go(chain_args(repos=repos), {"B: version": {"version": "2.3.0"}})
+        self.assertIn("--step interface --forever 16001`", self.prompt(out, "A: interface"))
+        self.assertIn("--step interface --retail 120107 --forever 16001`", self.prompt(out, "B: interface"))
+        self.assertIn("--step tests`", self.prompt(out, "A: tests"))
+        self.assertIn("--step tests --version 2.3.0`", self.prompt(out, "B: tests"))
+        self.assertIn("--step libka0s`", self.prompt(out, "A: libka0s"))
+
+    def test_every_result_carries_the_head_it_ended_at(self):
+        # The release record keeps it, and `prerelease.py holds --step docs` measures from it.
+        out = self.go(plan={"KickCD: libka0s": "nothing"})
+        self.assertIn("head", out["calls"][0]["schema"]["required"])
+        self.assertEqual([r["head"] for r in out["result"][0]["results"]], ["", "abc"])
 
     def test_an_agent_step_uses_that_agent_and_the_wrapper_duties(self):
         out = self.go()
