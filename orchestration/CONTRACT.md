@@ -234,8 +234,9 @@ end and leave the addon out. With `all`, list the addons left out before the que
 **CurseForge.** Skip this when that step is already done. Open the browser and check the login now, not after
 the version is public. The bump will add a row to the README, and the page's description is a copy of the README.
 So write the output of `readme-after-bump --version X.Y.Z` to a scratch file and run
-`wow-update-curseforge-project check ref=<branch> readme=<file>`. After the bump is committed, leave `readme=`
-out. The description is always listed as a row that will change. An addon that was never published there is `n/a`.
+`wow-update-curseforge-project check ref=<branch> readme=<file> orchestrated`. Its `approved.json` holds the rows
+that will change; it approves nothing until the owner has seen them and said yes. After the bump is committed,
+leave `readme=` out. The description is always listed as a row that will change. An addon that was never published there is `n/a`.
 
 **Tag free.** `X.Y.Z-release` exists neither locally nor on origin, unless `state` says `tag-unpushed`.
 
@@ -249,11 +250,10 @@ the next run asks again.
 
 **After the yes**, addon by addon. One addon failing does not stop the others.
 
-- `approved=<file>` holds exactly the rows shown at the question with their expected values, in the form the
-  check wrote them. A new difference is left alone and reported, and the re-check then stops the tag.
+- `approved=<file>` is that `approved.json`, unchanged: exactly the rows shown at the question. A new difference is left alone and reported, and the re-check then stops the tag.
 - `logo` runs only if `curseforge` made a commit. Unpushed, the page check would stay `owed`.
-- Before `recheck`, read the page again with `wow-update-curseforge-project check`, after the last save. Save that
-  result and pass its path as `{curseforge}`.
+- Before `recheck`, read the page again with `wow-update-curseforge-project check orchestrated`, without
+  `ref=` or `readme=`, after the last save. Pass the path of its `check.json` as `{curseforge}`.
 - After `recheck`, read `verdict` and `states` in the record's `result.json`. If it is not `ready`, or any blocker
   is `owed`, stop there. `wow-tag-release` tests it again.
 - Every stop says whether the version is public, and that no tag was made.
