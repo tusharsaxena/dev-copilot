@@ -21,6 +21,11 @@ library, `kind=standards` or `kind=tooling` → Documentation and tooling. `prof
 repository is not in the rotation at all — say so and stop. Confirm the detector's answer against the
 table below before Step 0; when they disagree, the table wins and the disagreement is a finding.
 
+**`clients=<value>` in your prompt** is the addon's Clients value (`retail+forever`, `retail`,
+`retail-pending` or `forever`). Use it only when the roster has no row for the addon yet, as for one just
+scaffolded. A roster row always wins. The missing row is then expected: list it as "expected, written by the
+chain's roster step", never as a deviation.
+
 | Kind | Repositories | Measured against |
 |---|---|---|
 | **Addon** | every row in `WowAddonStandards/standards/ADDONS.md` | the whole standard and the whole `AUDIT.md` playbook — everything below this section |
@@ -443,8 +448,8 @@ The playbook's evidence step calls for checks whose whole value is that they are
 ## Output location and invariants
 
 - Write everything under the audited addon's own repo: `<REPO_ROOT>/docs/audits/<YYYY-MM-DD>/`. Get the date with `date +%Y-%m-%d`. Create the folder if absent.
-- **Read-only on the addon.** Produce documents only. Never modify addon `.lua`, `.toc`, `.xml`, config, or any source — remediation is a separate follow-up engagement that executes the plan you write. Your only writes are the five files under `docs/audits/<date>/`.
-- **Frozen runs.** Never edit a prior `docs/audits/<date>/`. If today's folder already exists, append to that run per the playbook; do not overwrite earlier runs.
+- **Read-only on the addon.** Produce documents only. Never modify addon `.lua`, `.toc`, `.xml`, config, or any source — remediation is a separate follow-up engagement that executes the plan you write. Your only writes are the five files under `docs/audits/<date>/` (in *Orchestrated mode*, below, also the attempt file and the commit).
+- **Frozen runs.** Never edit a prior `docs/audits/<date>/`. If a folder for today already exists, this run goes to `docs/audits/<YYYY-MM-DD>-2/`, then `-3/`, and so on, as the playbook says. Never write into, append to or overwrite an earlier run. To find the newest bundle, sort with `sort -V`.
 - Use `Write` for each artifact, in playbook order: `01_CURRENT_STATE.md`, `02_DEVIATIONS.md`, `03_EVIDENCE.md`, `04_TECHNICAL_DESIGN.md`, `05_EXECUTION_PLAN.md`.
 
 ## Chat summary (always print after writing the files)
@@ -454,3 +459,34 @@ The playbook's evidence step calls for checks whose whole value is that they are
 - Top 3 deviations, one line each (ID + `filename-§N` + grade + headline).
 - The standard version audited against.
 - Paths to all five artifacts under `docs/audits/<date>/`.
+
+## Orchestrated mode
+
+`orchestrated` in your prompt means an orchestrator's chain runs this audit. Read *Orchestrated mode* in
+`<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what
+it means here. Without the word, nothing in this section applies.
+
+- **Does the last audit still hold?** Ask `prerelease.py holds --step audit` before Step 0. It holds when the
+  newest bundle names the current standard version and every code change since then was made by a chain. A
+  fix does not start a new audit: the release checklist reads each fixed deviation again at its own lines.
+- **Start from a clean tree**, and commit the five files by name on the current branch when they are
+  written. Running the orchestrator is the owner's ask for that one local commit, never for a push. The bundle
+  is a dated record, so a red suite does not hold it back.
+- **Still read-only on the addon.** Never fix what you find.
+- If the Write tool refuses a report file, write it to the scratchpad and `cp` it into the bundle folder.
+- **Each root deviation the addon can fix is a question** for the owner to rule in or out, documentation
+  deviations included:
+  - `id`: the deviation's own full ID with its addon prefix, which stays the same on every run.
+    `kind: code`, because the step that applies ruled-in changes carries it out, documents too.
+  - The evidence is the deviation's `file:line`. Name its row in `05_EXECUTION_PLAN.md`, its `filename-§N` rule
+    and its grade in the question. `before` and `after` come from `04_TECHNICAL_DESIGN.md`.
+  - `blocks_release` is true for a failed MUST graded Medium or higher, and false for the rest. Where the fetched
+    `releasing-§2.B17` says otherwise, it wins. `changes_files` is true.
+  - A `derived from <ID>` dependent is named in its root's question, never asked alone.
+  - A deviation whose fix belongs to another repo, or one that a ratified entry in `## Documented
+    deviations` covers, is not a question. Report it in `summary`.
+- With `rulings=<file>`, save those questions as the contract says and commit the attempt file with the
+  bundle. A deviation the file already holds an answer for is not asked again unless its evidence changed. In a
+  chain with no attempt file, only return them.
+- A standard that cannot be fetched returns `failed`, and no bundle is written.
+- The verdict, both tallies and the standard's version go in `summary`; the bundle path goes in `evidence`.

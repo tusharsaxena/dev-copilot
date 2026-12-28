@@ -29,6 +29,7 @@ In a WoW repo the default is the **whole addon**, not the current changes. Inter
 
 - **empty / unspecified** → review the full addon at cwd.
 - **a path** that exists, **`all` / `repo` / `full`**, or **`branch`** → resolve it exactly as the generic Step 0a does (subtree; whole repository; current branch against its base).
+- **`orchestrated`** and **`rulings=<file>`** → not scope. Take them out first; see *Orchestrated mode* in the last `extra` section.
 - **anything else** → pass it through as additional context for the review, and review the full addon.
 
 Step 0b's measurement always runs over the whole addon whatever the scope — the suites measure the addon, not a diff. State the resolved scope in one line at the top of the chat summary and in `01_FINDINGS.md`.
@@ -174,7 +175,7 @@ The consolidated record of the four out-of-game suites (`automated-tests`). It i
 - **Cite the fresh numbers.** The committed report describes the code as of its header date; you are reviewing the code as of now. Where a function has crossed a threshold *since* that report, that is exactly the finding worth having — and it is invisible if you read only the file on disk.
 - **Report the drift explicitly.** Name any function or file the fresh run flags that the committed watch list does not, and any watch-list entry the fresh run no longer flags. The bundle's `manifest.json` carries the run stamp, the tool versions, the git SHA and the addon version — quote the stamp when you call it stale. Stale is stale, not non-compliant.
 - **Cite it for structural findings** — a function the report warns on, a file in layout-§1's 1000–1500 LOC on-notice band, or one your proposed change would push over a threshold. Where a split or extraction you recommend is motivated by an entry, say which.
-- **Never write the report into the repo, never hand-edit it, never propose gating on it.** Regeneration in place belongs to **release** (`/dev-copilot:bump-version`) — your scratch run informs the review and is thrown away. A complexity gate on commits is a documented anti-pattern rather than a remedy: it teaches a collection to reach for `--no-verify`. A hand-edited report is worse than an absent one, because it reads as measured.
+- **Never write the report into the repo, never hand-edit it, never propose gating on it.** Regeneration in place belongs to **release** (`/dev-copilot:wow-automated-tests`) — your scratch run informs the review and is thrown away. A complexity gate on commits is a documented anti-pattern rather than a remedy: it teaches a collection to reach for `--no-verify`. A hand-edited report is worse than an absent one, because it reads as measured.
 - If `lizard` is absent, say so: the committed report is then the only complexity evidence you have, you cite it **as dated**, and every complexity claim beyond it is *unverified*.
 - **A blind file is complexity not passing.** A `blindFiles` above 0 means `lizard` was still blind in the files the runner named, and their functions went unmeasured whatever the warnings count says: report it as a finding, name every file, and cite the usual fix (a function literal hoisted out of a `for ... in` header). A vendored kit below revision 35 (`Kit.VERSION` at the top of `tests/_kit/framework.lua`) has no shadow, so its run and the committed record are **unsighted**: say so beside every complexity figure, and make the remedy a re-vendor (`[upstream]`), never a local scanner. A function the first sighted run reports above CCN 15 was always there: call it **newly measured**, not a regression. **A crashed run is complexity not passing too.** A `crashedFiles` above 0 (kit revision 41+) means `lizard` raised on the files the runner named (its console line `lizard raised on N file(s): …`): report each file and the hoist (a keyed function literal moved out of a multi-line `for`/`while` header table into a local first), and do not read the run's zeroed figures as a measurement or as drift against the committed watch list.
 - Where a proposed change plainly moves a watch-list entry, note the expected direction in `02_PROPOSED_CHANGES.md` as something the next release's regeneration should confirm — a note for the release, never a task to run the tool now.
@@ -699,7 +700,7 @@ In a WoW repo, the general-engineering list below refines the base's *Technical 
 
 ## output-path — replaces
 
-Write five artifacts to `docs/reviews/<YYYY-MM-DD>/` under the addon root (create the directory if it does not exist; use today's date — get it via `date +%Y-%m-%d`). Use `Write` for the files, in this order: `01_FINDINGS.md`, `02_PROPOSED_CHANGES.md`, `03_SMOKE_TESTS.md`, `04_EXECUTION_PLAN.md`, `05_FINAL_SUMMARY.md`. After writing, print a chat summary (see end of section).
+Write five artifacts to `docs/reviews/<YYYY-MM-DD>/` under the addon root (create the directory if it does not exist; use today's date — get it via `date +%Y-%m-%d`). **If a folder for today already exists, this run goes to `docs/reviews/<YYYY-MM-DD>-2/`**, then `-3/`, and so on: never write into, append to or overwrite an earlier run (`audit-review-history`). Use `Write` for the files, in this order: `01_FINDINGS.md`, `02_PROPOSED_CHANGES.md`, `03_SMOKE_TESTS.md`, `04_EXECUTION_PLAN.md`, `05_FINAL_SUMMARY.md`. After writing, print a chat summary (see end of section).
 
 ## findings — replaces
 
@@ -796,3 +797,17 @@ Write five artifacts to `docs/reviews/<YYYY-MM-DD>/` under the addon root (creat
 - If any `[upstream]` findings were raised: one line naming them and the library repo they belong to, so the cross-repo work isn't lost in the artifact.
 - Paths to all five artifacts.
 - The resolved scope (one line), first — as in the base.
+
+## extra — adds
+
+### Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain (`/dev-copilot:wow-health`) runs this review. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Without the word, nothing in this section applies.
+
+- **Start from a clean tree.** Then the bundle is the only thing in your commit.
+- **Commit the bundle**, its five files by name, on the current branch. Running the orchestrator is the owner's ask for that one local commit, never for a push. The bundle is a dated record, so a red suite does not hold it back: the red suite is a finding.
+- **Change nothing else.** The review stays read-only on code.
+- If the Write tool refuses a report file, write it to the scratchpad and `cp` it into the bundle folder.
+- **Findings are not questions here.** The chain's next steps read `04_EXECUTION_PLAN.md` and offer its rows as issues, so return an empty `needs_ruling`. Say plainly in each finding whether it is wrong behavior: that decides whether its issue blocks a release.
+- The manual rows of `03_SMOKE_TESTS.md` have blank results and go under `owner_only` as one line with the path. You never mark one.
+- Put the chat summary's verdict, measurement line and counts in `summary`, and the bundle path in `evidence`.

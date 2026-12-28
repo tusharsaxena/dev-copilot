@@ -49,4 +49,21 @@ Print a summary table: `TOC | Old value | New value | Status (updated / unchange
 
 List the README badge lines you changed under the table. The badges are the only README part this command edits; the rest of the README's shape is `/dev-copilot:wow-readme`'s.
 
-Do **not** commit or stage anything — the user reviews the diff themselves.
+Do **not** commit or stage anything — the user reviews the diff themselves. (The one exception is *Orchestrated mode*, below.)
+
+## Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for the addon at the cwd. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this section applies.
+
+**The arguments are `<retail> <forever> orchestrated rulings=<file>`.** Both slots are always passed, whatever the addon carries, and either may be the word `unsure`. So two rules of *Resolve the target interface numbers* change here:
+
+- Take only the slot or slots the Clients value calls for and ignore the other number. Being passed a Retail number for a Forever-only addon, or a Forever number for a Retail-only one, is not a mistake here. Never add a slot because its number was passed.
+- Never work out a number yourself. The main session did that once for every addon. A number in the wrong format counts as `unsure`.
+
+**`unsure`** leaves that slot's line and badge alone. First look for the owner's answer in the attempt file, and use it when it is there. Otherwise save the question: `id: INTERFACE:<retail|forever>`, `kind: interface`, the TOC line as evidence, `changes_files: true`, `blocks_release: true`. A sure slot beside it is still bumped. When nothing changed, return `unchanged`, with the question.
+
+**Does the last run still hold?** The step holds when the TOC matches the confirmed numbers and no answer is waiting (`prerelease.py holds --step interface`).
+
+**`failed`:** the TOC's shape contradicts its Clients value (a two-number line in a one-client addon, a single number of the wrong kind), there is no top-level TOC, or the roster cannot say which clients the addon has. Nothing is rewritten; the finding goes in `summary`. A forbidden per-client TOC is reported as skipped, as by hand.
+
+**Commit** the TOC and the README badge lines together, by name, once the addon's gate is green, and mark an answer you used as applied in that commit.

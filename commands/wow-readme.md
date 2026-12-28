@@ -25,6 +25,10 @@ fetched section every run.
 - **Scope.** Nothing means the repo at the cwd. **Addon folder names** (as the roster writes them, e.g.
   `SearchMaster`) mean those sibling checkouts. **`all`** means every addon in the roster's *In-scope
   addons* table.
+- **`clients=<value>`** is the Clients value (`retail+forever`, `retail`, `retail-pending` or `forever`) to use when the
+  roster has no row for the addon yet, as for one just scaffolded. A roster row always wins.
+- **`orchestrated`** and **`rulings=<file>`** mean a chain is running this command; see *Orchestrated mode* at
+  the end.
 - **`commit`** (with `apply` only) commits `README.md` on the current branch at the end. Without it nothing
   is staged or committed: Ka0s addon CLAUDE.md files forbid committing unasked. `commit` with `check` is
   refused by name.
@@ -36,7 +40,7 @@ part of every sync, in `apply` mode, against the repo the sync runs in, with **n
 findings join the sync's drift inventory under `README.md`, and its report goes into the sync's Step 6
 report. Arguments are not parsed then; the sync's repo is the scope.
 
-**Run from `wow-pre-release-check`.** Its releasing-§2.B16 (the README passes this check) runs `check`
+**Run from `wow-release-checklist`.** Its releasing-§2.B16 (the README passes this check) runs `check`
 mode, Steps 0 to 2, read-only, against the documentation-§1 that run already fetched, and lists each
 finding with its `file:line` under B16; its fix is `apply`. B13 (doc drift) leaves the README to B16.
 
@@ -49,7 +53,7 @@ finding with its `file:line` under B16; its fix is `apply`. B13 (doc drift) leav
 | `/dev-copilot:wow-bump-interface` | **Moving the Interface numbers** and the `[wow]` badges with them. This command reports a badge that disagrees with the TOC and, in `apply`, brings the badge to the TOC; it never edits the TOC. |
 | `/dev-copilot:wow-screenshot-showcase` | **The hero image line below the badges and the `## Screenshots` section.** The hero is the showcase WebP; an addon published before it still has a GIF there until its next upload, which writes the WebP. This command accepts either, checks that they are where the standard puts them and that their links resolve; it never writes an image line or a caption. |
 | `/dev-copilot:wow-revendor-libka0s` | **The `LibKa0s icons:` declaration** and the Credits lines a re-vendor changes. This command checks the Credits against the declaration and, in `apply`, fixes a mismatch the same way; it never edits the declaration. |
-| `/dev-copilot:wow-new-addon` | **The first README**, scaffolded in this shape. |
+| `/dev-copilot:wow-new-addon` | **The first README.** Its `wow-scaffold` step writes it in this shape, and its next step runs this command over it. |
 | `/dev-copilot:wow-update-curseforge-project` | **Publishing the merged README** as the CurseForge description. It never edits the README. |
 | `/dev-copilot:wow-standards-audit` | **Grading.** The audit flags a README that departs from documentation-§1. This command finds and fixes; it does not grade. |
 
@@ -147,7 +151,8 @@ Per target, read and keep for the checks:
 - Every root `*.toc`: `## Title`, `## Version`, `## Interface` (Retail first, a lone `16xxx` is Forever),
   `## X-Curse-Project-ID` (present means published on CurseForge).
 - The roster row: the Clients value (`python3 "<root>/scripts/roster_clients.py" <AddonFolder>`) and the
-  Repository column (the Issues section's link).
+  Repository column (the Issues section's link). With no row, take the Clients value from `clients=` and the
+  repository from the `origin` remote. With neither, record the checks that need it **not evaluated**.
 - `docs/test-cases.md`, for the passed and total counts behind the `[tests]` badge. Never regenerate it
   here; a stale inventory is a finding for `/dev-copilot:sync-docs` and the addon's gate.
 - The root `CLAUDE.md`'s `LibKa0s icons:` line (the next non-blank line after the provenance line), for the
@@ -420,3 +425,35 @@ or "not committed".
 - **No version bump**: the TOC `## Version:`, the code's version constant and any version badge stay as
   they are.
 - **No commit without `commit`, and never a push, merge, tag or stash.**
+
+## Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for the
+addon at the cwd. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the
+detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the
+owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this
+section applies.
+
+The arguments are `apply commit orchestrated`, with `rulings=<file>` or `clients=<value>` when the chain has
+them.
+
+- **This step is never skipped** as already done. When nothing changed, return `unchanged` and make no
+  commit.
+- **The README's facts are checked here too.** By hand, `sync-docs` checks them in its own run. In a chain
+  its `docs` step runs with `no-readme` and leaves the whole README to this step. So also compare with the
+  code: counts, file paths, commands, setting names, defaults, Interface numbers, and links to deleted files
+  (`<root>/commands/sync-docs.md`, *Stale facts* and *Orphaned references*).
+  - A wrong fact with one right answer is corrected, inside the de-AI pass.
+  - A player-facing feature the README never mentions is a question.
+- **Everything Step 3 lists under *What needs the owner's confirmation* is a question**, one per item, and
+  the text stays as it was until the answer comes. `kind: readme`; `id: README:<the claim, verb or section in
+  a few words>`, with no line number in it. Give the README line as evidence, the code's `file:line` where
+  there is one, and the drafted text as `after`. `changes_files` is true, `blocks_release` is false.
+- **Answers** filed under this step are applied first, then the checks run on the result.
+- **A question left open** does not make the step fail. List the finding as still open in `summary`; the
+  checklist judges it (releasing-§2.B16).
+- **An addon with no roster row** that was given `clients=` is not refused, and the missing row is not a
+  finding: the chain writes it later.
+- **What another command owns** (a missing Screenshots section, a Version History row, a stale case
+  inventory) goes in `summary` with that command's name.
+- **A standard that cannot be fetched, or a red gate,** returns `failed`.

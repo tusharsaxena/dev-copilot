@@ -24,6 +24,10 @@ Replaces only the `all` and repo-name bullets; the base's `absent, or here` defa
 
 **What each row gets depends on its kind.** Upstream rows (`library`, `standards`, `tooling`) get the base sweep only: on them `repo-check`'s addon check and `code-scope`'s Lua sweep do not run, and the base's generic text for those two steps applies instead. The addon-specific checks run on `addon` rows only. The collection label set, the severity ladder, the plan-bundle sweep and the hard rules apply to every row.
 
+**`plans` is one more source to narrow to**, beside `code`, `docs`, `issues` and `memory`: the sweep runs `plan-bundles`' first paragraph and nothing else. That is the newest audit plan and the newest review plan, with every row checked against the code. No markers, docs, git or memory sweep. Everything after the sweep runs as usual.
+
+**`file=<list>[,<list>…]`** skips the sweep and files lists that an earlier `plans orchestrated` run wrote. `orchestrated` and `file=` are described in *Orchestrated mode*, in the last section.
+
 If the cwd is not an addon repo and no scope was given, **ask** which scope to use rather than guessing — sweeping the wrong repo wastes a run, and sweeping `all` when the user meant one repo files issues on ten repos they weren't thinking about.
 
 The roster is the confirmation: the base's "show the resolved list and confirm it" step is not run separately for a roster read from `ADDONS.md` — the per-repo approval in Step 4 stands. An *inferred* roster is shown with the warning that it was inferred.
@@ -57,7 +61,7 @@ In the Step 4 filing example, the record reads like a Lua find: `**Location:** m
 
 ## plan-bundles — replaces
 
-Then the high-value one: **unexecuted plan items.** Find the newest `docs/audits/<YYYY-MM-DD>/05_EXECUTION_PLAN.md` (written by `/dev-copilot:wow-standards-audit`) and the newest `docs/reviews/<YYYY-MM-DD>/04_EXECUTION_PLAN.md` (written by `/dev-copilot:review` in a WoW repo). For each step or deviation ID, check the current code to see whether it was carried out. Report executed / not executed / partially executed **with the evidence you used to decide** — a plan row is a pending item only if the code still shows the pre-remediation state. Carry the original deviation ID into the evidence so it stays traceable to the frozen bundle.
+Then the high-value one: **unexecuted plan items.** Find the newest `docs/audits/<YYYY-MM-DD>/05_EXECUTION_PLAN.md` (written by `/dev-copilot:wow-standards-audit`) and the newest `docs/reviews/<YYYY-MM-DD>/04_EXECUTION_PLAN.md` (written by `/dev-copilot:review` in a WoW repo). A second run on one day has a `-2` folder, then `-3`, so take the newest with `sort -V`, not by plain name order. For each step or deviation ID, check the current code to see whether it was carried out. Report executed / not executed / partially executed **with the evidence you used to decide** — a plan row is a pending item only if the code still shows the pre-remediation state. Carry the original deviation ID into the evidence so it stays traceable to the frozen bundle.
 
 The `docs/` sweep's Known Limitations live in **`docs/ARCHITECTURE.md`** in a Ka0s repo.
 
@@ -67,3 +71,38 @@ The `docs/` sweep's Known Limitations live in **`docs/ARCHITECTURE.md`** in a Ka
 
 - **Don't touch `libs/`** (or `Libs/`, or `tests/_kit/`) — vendored copies are re-vendored from their source, never edited in place.
 - **Don't edit frozen artifacts.** `docs/audits/<date>/` and `docs/reviews/<date>/` are history — and so are `docs/revendor/` and `docs/automated-tests/` bundles. This command reads the audit and review execution plans to find unexecuted rows but never edits them.
+
+## extra — adds
+
+### Orchestrated mode
+
+`/dev-copilot:wow-health` runs this command twice: once in a subagent to find, once in the main session to file. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Without `orchestrated` or `file=`, nothing in this section applies.
+
+**`plans orchestrated`: find, and write nothing.** Run Steps 1 to 3 for the repo at the cwd, reading GitHub only.
+
+- **Make no GitHub write.** The base creates labels and repairs stray issues before it asks. Here list those writes instead: each label that is missing or drifted, and each stray issue with the labels it would gain and the title it would lose.
+- In a repo that has never used these labels, do not ask about its old issues. Record `"adopting": true` with the open and closed counts. The strays are then left alone unless the owner asks for them.
+- If `gh` cannot read the store, return `failed`. An unreconciled list would file duplicates.
+- Reconcile by evidence hash as Step 3 says. Count what is already tracked and what was dropped as terminal.
+- **The `bug` label decides whether an issue blocks a release** (releasing-§2.B9 reads `bug` with critical or high). Set `"bug": true` for a review finding that is wrong behavior. A standard deviation from an audit never gets it, whatever its severity.
+- Write one JSON list to the scratchpad, never into the repo, and return its absolute path in `evidence`:
+
+```json
+{
+  "repo": "<owner/name>", "path": "<checkout>", "adopting": false,
+  "items": [{"id": "PLAN-01", "hash": "1a2b3c4d", "source": "<deviation or finding id>", "title": "...",
+             "severity": "high", "rationale": "...", "bug": false, "location": "<file:line>", "evidence": "<verbatim>"}],
+  "labels": ["severity:high"],
+  "strays": [{"number": 12, "add": ["state:untriaged"], "title": null}],
+  "tracked": 3, "terminal": 1
+}
+```
+
+- There is nothing to commit. Give the counts per severity in `summary`. With no new item, return `unchanged`; list any label or stray writes in `summary`.
+
+**`file=<list>[,<list>…]`: ask once, then file.** This runs in the main session, because it asks and it writes to GitHub. It may also be run by hand.
+
+- Show every list together, grouped by addon and then by severity: the count, the titles, which carry `bug`, the labels it would create and the stray issues it would repair. Then ask one question: "File these N issues?" That yes covers exactly what was shown. No, or no answer, files nothing.
+- After the yes, one repo at a time: the labels, the stray repairs that were shown, then the issues, as Step 4 writes them. Every one is `state:untriaged` with its severity, plus `bug` where the list says so.
+- **Read the store again just before filing** and match each hash. An item filed since then is skipped and reported as already tracked.
+- Space the writes out, as the base says. Then report as Step 5 does.
