@@ -102,7 +102,7 @@ The `docs/` sweep's Known Limitations live in **`docs/ARCHITECTURE.md`** in a Ka
 
 **`file=<list>[,<list>…]`: ask once, then file.** This runs in the main session, because it asks and it writes to GitHub. It may also be run by hand.
 
-- Show every list together, grouped by addon and then by severity: the count, the titles, which carry `bug`, the labels it would create and the stray issues it would repair. Then ask one question: "File these N issues?" That yes covers exactly what was shown. No, or no answer, files nothing.
+- Show every list together, grouped by addon and then by severity: the count, the titles, which carry `bug`, the labels it would create and the stray issues it would repair. Then ask one question: "File these N issues?" That yes covers exactly what was shown. No, or no answer, files nothing. When `wow-health` has just put this same question over these same lists in this session, the owner's yes there is the ask: do not ask twice, and file only the items they accepted.
 - After the yes, one repo at a time: the labels, the stray repairs that were shown, then the issues, as Step 4 writes them. Every one is `state:untriaged` with its severity, plus `bug` where the list says so.
 - **Read the store again just before filing** and match each hash. An item filed since then is skipped and reported as already tracked.
 - Space the writes out, as the base says. Then report as Step 5 does.
