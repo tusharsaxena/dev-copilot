@@ -58,9 +58,9 @@ recommendation and proposal in its section 16 is adopted.
 - `questions add|answer|applied|list --repo P`, `waive`, `set-version`, `set-interface`: the only writers of
   `docs/pre-release-checklist/attempt.json`, shape in 4.10.
 
-- [ ] Write the failing cases of design 13.3, all of them, over throwaway repos.
-- [ ] Implement until `python3 scripts/test_prerelease.py` passes, with the old cases still passing.
-- [ ] Commit.
+- [x] Write the failing cases of design 13.3, all of them, over throwaway repos.
+- [x] Implement until `python3 scripts/test_prerelease.py` passes, with the old cases still passing.
+- [x] Commit.
 
 ### Task 2: the frame
 
@@ -72,9 +72,9 @@ from its old text.
 **Consumes:** task 1's subcommands. **Produces:** the result block (4.5) and orchestrated-mode rules (4.4), named
 "Orchestrated mode" in `CONTRACT.md`, which every specialist's section points to.
 
-- [ ] Write `scripts/test_wow_chain.py` (13.2), running the script in `node` with stand-in agents.
-- [ ] Write the script (4.6), then the contract (4.2 to 4.10), then the six orchestrators (5 to 8) and the scaffold (9.4).
-- [ ] Commit.
+- [x] Write `scripts/test_wow_chain.py` (13.2), running the script in `node` with stand-in agents.
+- [x] Write the script (4.6), then the contract (4.2 to 4.10), then the six orchestrators (5 to 8) and the scaffold (9.4).
+- [x] Commit.
 
 ### Task 3: release specialists
 
@@ -82,8 +82,8 @@ from its old text.
 `wow-tag-release.md` (9.7) and `wow-apply-fixes.md` (9.3); modify `profiles/wow/bump-version.md` (9.5),
 `commands/finalize.md` and `profiles/wow/finalize.md` (9.6), `commands/wow-automated-tests.md` (6.5).
 
-- [ ] Rework each; no gate of today's release path is lost without a named new home.
-- [ ] Commit.
+- [x] Rework each; no gate of today's release path is lost without a named new home.
+- [x] Commit.
 
 ### Task 4: routine specialists
 
@@ -92,30 +92,30 @@ from its old text.
 `profiles/wow/sync-docs.md`, `profiles/wow/issue-audit.md`, `profiles/wow/agent-review.md`,
 `agents/wow-standards-audit.md` (9.10); drop `validate-seeds` from `SHARED` in `scripts/check_overlays.py`.
 
-- [ ] Add each `## Orchestrated mode` section and argument; the by-hand behavior stays.
-- [ ] Commit.
+- [x] Add each `## Orchestrated mode` section and argument; the by-hand behavior stays.
+- [x] Commit.
 
 ### Task 5: `wow-settings`
 
 **Files:** create `commands/wow-settings.md`; delete the three old settings specs (9.9).
 
-- [ ] Merge them; walk each old spec section by section and account for every unique instruction.
-- [ ] Commit.
+- [x] Merge them; walk each old spec section by section and account for every unique instruction.
+- [x] Commit.
 
 ### Task 6: CurseForge page
 
 **Files:** modify `commands/wow-update-curseforge-project.md`, `scripts/showcase/cfproject.py`,
 `scripts/showcase/cli.py`, `scripts/showcase/repo.py` and their tests (7.1, 13.4).
 
-- [ ] Failing tests for `ref=`, `readme=` and `approved=`, then the code, then the spec.
-- [ ] Commit.
+- [x] Failing tests for `ref=`, `readme=` and `approved=`, then the code, then the spec.
+- [x] Commit.
 
 ### Task 7: the standard
 
 **Files:** every file in design 10.1, in `../WowAddonStandards`, with changelog and version ripple.
 
-- [ ] Edit by section id; no id changes meaning; name the replaced rulings (10.2). `scripts/check-standard.sh` passes.
-- [ ] Commit.
+- [x] Edit by section id; no id changes meaning; name the replaced rulings (10.2). `scripts/check-standard.sh` passes.
+- [x] Commit.
 
 ### Task 8: integration (after 1 to 7)
 
@@ -123,8 +123,8 @@ from its old text.
 `CLAUDE.md`, `DEPENDENCIES.md`, `docs/ARCHITECTURE.md`, both manifests, `scripts/test_command_specs.py` (13.4),
 and leftover references (11).
 
-- [ ] Write the registry test, port the old spec tests, then the docs until everything passes.
-- [ ] Commit.
+- [x] Write the registry test, port the old spec tests, then the docs until everything passes.
+- [x] Commit.
 
 ### Task 10: `wow-debug-coverage` (added 2026-12-28 on the owner's ask, LibKa0s#173)
 
@@ -133,13 +133,13 @@ Runs after task 8 and before the review in task 9. It has its own builder; the i
 **Files:** create `commands/wow-debug-coverage.md`; modify `commands/wow-pre-release.md`, `wow-release-checklist.md`,
 `scripts/prerelease.py` and its tests, the registry test and the docs; `releasing-§2` in the standard.
 
-- [ ] The specialist, as the issue describes it: `check` (default, read-only on addon code, dated bundle
+- [x] The specialist, as the issue describes it: `check` (default, read-only on addon code, dated bundle
   `docs/debug-coverage/<YYYY-MM-DD>/`) and `fix` (approved rows only, test first), for one addon, several, `all`
   or LibKa0s, on both clients.
-- [ ] Pre-release step `debug`, between `seeds` and `sim`, because its fixes touch code the sim and docs steps
+- [x] Pre-release step `debug`, between `seeds` and `sim`, because its fixes touch code the sim and docs steps
   read. It checks and returns gaps as questions; approved ones go back to the same step.
-- [ ] The next free blocker: a main flow with no trace, or an unsafe line. The next free warning: noise.
-- [ ] One end-to-end run on BetterWho, the issue's own example, on a branch in that repo, with line counts before
+- [x] The next free blocker: a main flow with no trace, or an unsafe line. The next free warning: noise.
+- [x] One end-to-end run on BetterWho, the issue's own example, on a branch in that repo, with line counts before
   and after. Not merged. Smoke rows stay blank.
 
 ### Task 11: linked README badges (added 2026-12-28 on the owner's ask, LibKa0s#174)
@@ -148,20 +148,30 @@ Runs after task 8 and before the review in task 9. It has its own builder; the i
 and Tests badges are links; Interface and CurseForge Version badges, order, colors and the `<br>` stay. It joins the
 same unreleased standard version as task 7, so addons refresh once. The changelog records the owner's ruling.
 
-- [ ] Failing tests first: a linked row in `scripts/prerelease.py` and `scripts/showcase/readme.py`, relative
+- [x] Failing tests first: a linked row in `scripts/prerelease.py` and `scripts/showcase/readme.py`, relative
   targets inside a linked image made absolute in the CurseForge description, and the reversed spec assertion.
-- [ ] The standard, then every spec that repeats the old rule, `wow-scaffold` included. No live text still says
+- [x] The standard, then every spec that repeats the old rule, `wow-scaffold` included. No live text still says
   the badge is not a link.
 
 **11b, after the review and after both upstream branches are merged and pushed**, because addons read the standard
 from GitHub. All 22 addons, on branch `feat/2026-12-28-badge-links`:
 
-- [ ] Refresh to the new standard (`wow-revendor-standards`, which also fixes retired skill names) and link the
+- [x] Refresh to the new standard (`wow-revendor-standards`, which also fixes retired skill names) and link the
   three badges. No other README change. Fix an addon's own doc test only where it matches the bare badge form.
-- [ ] The addon's own gate is green, then commit. The addon branches are not merged or pushed, and no CurseForge
+- [x] The addon's own gate is green, then commit. The addon branches are not merged or pushed, and no CurseForge
   description is synced, without the owner's go-ahead.
 
 ### Task 9: review
 
-- [ ] Fresh reviewers on both branches: lost behavior, release safety, command and argument agreement, standard against plugin.
-- [ ] Fix what holds up, rerun every gate, commit.
+- [x] Fresh reviewers on both branches: lost behavior, release safety, command and argument agreement, standard against plugin.
+- [x] Fix what holds up, rerun every gate, commit.
+
+## Execution record
+
+Every task is done as of 2026-12-28. Both upstream branches are merged and pushed (dev-copilot 3.0.0, standard v2.151.0),
+and so are the 22 addon badge branches and BetterWho's debug branch, each on the owner's go-ahead.
+
+- **Task 11b** was applied with one script over all 22 addons, for the parts that had changed: the badge links, the
+  retired skill names and the quirks stamps. The full `wow-revendor-standards` sweep was not run in each addon.
+- **CurseForge descriptions** are synced for 20 addons. Search Master's waits for its next release, because its README
+  describes changes that are not released yet.
