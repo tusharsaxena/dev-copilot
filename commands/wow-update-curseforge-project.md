@@ -60,6 +60,7 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
   not answered, and never write or edit one by hand.
 - **`commit`:** commit the repo files this run writes (Step 9). Without it, leave them uncommitted and
   list them.
+- **`orchestrated`:** an orchestrator runs this command. See *Orchestrated mode*.
 
 **Refuse these, and stop before opening the browser:** `ref=` or `readme=` with `apply` ("`apply`
 publishes the default branch as merged; `ref=` and `readme=` are for `check`"); `approved=` with `check`,

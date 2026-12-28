@@ -752,6 +752,43 @@ class ReleaseChecklistSpec(unittest.TestCase):
         for bid in prerelease.WAIVABLE:
             self.assertRegex(waivers, r"waive[^.]*%s|%s[^.]*waive" % (bid, bid))
 
+    def flat(self, path):
+        return " ".join(read(path).split())
+
+    def test_only_one_deviation_of_b17_is_waived_at_a_time(self):
+        self.assertIn("There is no waiver for B17 as a whole.", self.flat(self.SPEC))
+
+    def test_the_recheck_repeats_the_version_that_was_bumped(self):
+        text = self.flat(self.SPEC)
+        for needed in ("**With `after-bump`, propose nothing and draft nothing.** The version is the TOC's.",
+                       "**After the bump, rows evaluated only at `check` are carried over**",
+                       "Evaluate B1, B4, B9, B12, B13 and B14 again."):
+            self.assertIn(needed, text)
+        self.assertIn('It is `"read"` for `wow-release`', self.flat("orchestration/CONTRACT.md"))
+
+    def test_a_docs_or_readme_finding_the_owner_ruled_on_does_not_block(self):
+        text = read(self.SPEC)
+        for bid, after in (("B13", "B14"), ("B16", "B17")):
+            row = text[text.index("- **releasing-§2.%s" % bid):text.index("- **releasing-§2.%s" % after)]
+            self.assertRegex(" ".join(row.split()), r"`no`, `never`, `not now` or `leave`")
+        self.assertIn("one they did not mention stays open", self.flat("orchestration/CONTRACT.md"))
+
+    def test_an_upstream_finding_has_somebody_to_file_it(self):
+        self.assertIn("**A finding that belongs in LibKa0s**", read("orchestration/CONTRACT.md"))
+        for path in ("commands/wow-apply-fixes.md", "commands/wow-test-sim-mode-data.md",
+                     "commands/wow-debug-coverage.md"):
+            text = self.flat(path)
+            self.assertRegex(text, r"which the main session does")
+            self.assertRegex(text, r"`changes_files` (?:is )?false|`changes_files: false`")
+
+    def test_the_other_chain_words_are_known_where_they_land(self):
+        cf = read("commands/wow-update-curseforge-project.md")
+        step1 = cf[cf.index("## Step 1"):cf.index("## Step 2")]
+        self.assertIn("**`orchestrated`:**", step1)
+        tests = self.flat("commands/wow-automated-tests.md")
+        self.assertIn("return `failed` when lint or the tests fail under any client profile", tests)
+        self.assertIn('`"no_commit": true` in the step', self.flat("orchestration/CONTRACT.md"))
+
     def test_b17_is_closed_by_the_code_and_not_by_a_commit_message(self):
         text = read(self.SPEC)
         b17 = " ".join(text[text.index("- **releasing-§2.B17"):text.index("- **releasing-§2.B18")].split())

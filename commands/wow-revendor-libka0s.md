@@ -574,7 +574,7 @@ In a multi-repo run, print a per-repo summary as each repo finishes rather than 
 
 `orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for one addon. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this section applies, and the interview of Step 6 stays.
 
-**Does the last run still hold?** The step holds when the vendored tag is the newest one and no answer is waiting (`prerelease.py holds --step libka0s`). When the tag is current but an answer is waiting, skip Steps 2 to 5 and go straight to the answers below.
+**Does the last run still hold?** The step holds when the vendored tag is the newest one and no answer is waiting, a refusal still to be written down included (`prerelease.py holds --step libka0s`). When the tag is current but an answer is waiting, skip Steps 2 to 5 and go straight to the answers below.
 
 **Step 0** runs once for the whole roster, in the main session, before the chain starts. Here run its comparison for this addon alone, because 3a's correction paragraph needs it.
 
@@ -602,7 +602,7 @@ In a multi-repo run, print a per-repo summary as each repo finishes rather than 
 - **A blocker, or a declaration line** → carry it out in the re-vendor it was holding up. For a changed icons or forever line on a payload that is already current, that is the line, the re-copied files (`media/icons`, or the files 3k (a) lists), the prunes, the TOC lines, the credits and the gate, in one commit.
 - **An accepted feature** → Step 7 as written, even when the vendored tag is already the newest: the characterization test, the code, the green gate, one commit each. The commit also marks the answer applied.
 - **An accepted feature that goes red** → take back your own edits for it by editing the files. Never use reset, checkout or stash. Keep the diff in the scratchpad, leave the answer unapplied, say what failed, and go on to the next.
-- **"Not now" or "never"** → record it in `03_DECISIONS.md` and mark it applied. **Never file the issue here.** The main session files it, in the form *Filing the declines* gives, once the owner has ruled. List each one to file in `summary`.
+- **"Not now" or "never"** → record it in `03_DECISIONS.md` and mark it applied (`questions applied`), so that it stays refused. **Never file the issue here.** The main session files it, in the form *Filing the declines* gives, once the owner has ruled. List each one to file in `summary`.
 - **"Leave"** → record it as left. Nothing is built and nothing is filed.
 
 Smoke rows an adoption adds have a blank Result, are listed under `owner_only`, and are never marked by you.

@@ -384,6 +384,9 @@ and return the result block. What is particular to this command:
   bundle is written. It is never an ask to push.
 - **`trial`** (`/dev-copilot:wow-update`): `failed` when lint or the tests fail, with every failure and the real
   output. Functions above CCN 15 and perf go into `summary`; they do not fail an update.
+- **Neither word** (`/dev-copilot:wow-new-addon`): the recorded run. Write up and commit the bundle either way, then
+  return `failed` when lint or the tests fail under any client profile, with every failure listed. Functions above
+  CCN 15 and perf go into `summary`.
 - **`release={version}`** (`/dev-copilot:wow-pre-release`): run the `holds` test of *Release mode* first and return
   `unchanged` when it holds. **A red suite is not `failed`.** Return `done` with one `needs_ruling` item of kind
   `code` for **every** failure, `changes_files` and `blocks_release` true, with its `file:line` as evidence and your
@@ -398,7 +401,7 @@ and return the result block. What is particular to this command:
   Return `done` and say in `summary` that the battery is waiting for the owner's answers, and which ids.
 - When the recorded run fails after a green trial, its failures come back as questions too, and the bundle is still
   written up and committed.
-- **`failed`** is for a run that measured nothing it should have: no runner, a refused `--release`, an exit of 124 or
+- **In `release=` mode `failed`** is for a run that measured nothing it should have: no runner, a refused `--release`, an exit of 124 or
   137, a missing tool. Name the tool and its install hint; no code change fixes those.
 - Put the bundle's path in `evidence`.
 

@@ -125,9 +125,9 @@ block. What is particular to this command:
 
 - With no accepted item waiting, return `unchanged`. The first pass of a run usually does.
 - Stay on the branch the chain chose.
-- A handed-back item is a **new** question with its own stable id (`<ID>:followup`), kind `code`, or `library-feature`
-  when it belongs in LibKa0s, saved with
-  `questions add --step fixes` and committed. The accepted one stays
+- A handed-back item is a **new** question with its own stable id (`<ID>:followup`), kind `code`, saved with
+  `questions add --step fixes` and committed. When it belongs in LibKa0s it is kind `other` with `changes_files` false,
+  and the question says that a yes means reporting it on LibKa0s, which the main session does. The accepted one stays
   open, because its work is not done: say so in both, so an item that blocks a release goes on blocking it.
 - An item whose finding is already gone is marked applied, with the line that shows it in `summary`.
 - `failed` is for a red gate it cannot clear. List the edited files in `changes`.

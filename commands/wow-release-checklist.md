@@ -190,17 +190,35 @@ it printed, or the `file:line` read. The states are releasing-§2's: `pass`, `bl
 `n/a` (with the reason) and `not evaluated` (with what failed). **A blocker that is `not evaluated` is
 reported as blocking.**
 
-**Waivers.** A blocker the fetched *Waivers* part lets the owner waive (B11 and B17), with a waiver in the
-attempt file (`prerelease.py waive`, dated, with the owner's reason), keeps its evaluated state and does not
-block: write `block (waived by the owner <date>: <reason>)` in the report. Never add a waiver yourself, and
+**Waivers.** The fetched *Waivers* part lets the owner waive two things, each with a waiver in the attempt file
+(`prerelease.py waive`, dated, with the owner's reason). A waived B11 keeps its evaluated state and does not
+block: write `block (waived by the owner <date>: <reason>)` in the report. In B17 only single deviations are waived,
+each by its own id: such a row counts as closed, and B17 is `pass` once no other row is open. There is no waiver
+for B17 as a whole. Never add a waiver yourself, and
 never read one from anywhere but the attempt file. Smoke rows are never waived; they are run or ruled.
 
 **Which moment.** At `check` (the default), B12 and B14 are `owed`: they read what the bump writes. Every
 other blocker is evaluated now, B4's battery and B15 included, because the battery runs before the bump
-(automated-tests-§3). With `after-bump`, everything is evaluated and **no blocker may stay `owed`**: a row that
+(automated-tests-§3). With `after-bump`, **no blocker may stay `owed`**: a row that
 cannot be evaluated then is `not evaluated`, which blocks. When the TOC version differs from the last tag's
 and `after-bump` was not said, note in one line that the addon was bumped and not tagged, and evaluate at
 `check`.
+
+**After the bump, rows evaluated only at `check` are carried over**, B2, B3, B5 and B6 among them: a LibKa0s tag or a
+standard version that lands between the bump and the tag waits for the next release. The **ready record** is the newest
+one in the tree just before the newest `Release X.Y.Z` commit for the TOC's version (a same-day run may have
+rewritten its folder since, so read it from git):
+
+```sh
+bump=$(git log -1 --format=%H --grep='^Release X\.Y\.Z$')
+git ls-tree --name-only "$bump^" docs/pre-release-checklist/      # the newest dated folder
+git show "$bump^:docs/pre-release-checklist/<YYYY-MM-DD>/result.json"
+```
+
+Copy each such row's state, with the evidence `carried from the ready record of <date>`, and its `closed_deviations`.
+This is sound only while nothing but the bump, the record folder and `docs/curseforge.json` changed since, which the
+helper's `state` checks: when it prints `stale` for another reason than an earlier re-check's own rows, evaluate every
+row. Evaluate B1, B4, B9, B12, B13 and B14 again.
 
 **A dirty tree.** Evaluate HEAD and go on; do not stop. B1 is `block` with each path, and B4's quick gate is
 `not evaluated`, because a gate run over uncommitted files says nothing about HEAD. This command may have to
@@ -300,7 +318,10 @@ write its record after an earlier step failed and left edits behind.
   comment citation, a doc that misdescribes the code) is listed with its `file:line` and nothing is edited.
   The overlay's README step (`/dev-copilot:wow-readme`) is not part of B13; B16 runs it, so a README
   finding is named there and never counted twice.
-  Any finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit. After the bump, look only at
+  **A finding the owner ruled on does not block.** When the attempt file holds its question (`DOCS:` or `DEAD:`, the
+  same finding on the same evidence) with the answer `no`, `never`, `not now` or `leave`, list it as `ruled by the owner
+  <date>: <answer>` and go on. An unanswered one blocks, and so does an accepted one whose work is not done.
+  Any other finding: `block`, with the fix: run `/dev-copilot:sync-docs` and commit. After the bump, look only at
   the files changed since the last record whose B13 was `pass` (`git diff --name-only <its evaluated_head>..HEAD`);
   with no such record, look at everything.
 - **releasing-§2.B14 — the CurseForge page matches the repo.** Evaluated `after bump` (owner ruling of
@@ -333,7 +354,8 @@ write its record after an earlier step failed and left edits behind.
   against the documentation-§1 of the standard this run already fetched (never a second fetch): every rule
   it runs, with the Usage shapes that fail named in full by documentation-§1 item 5 and anti-pattern #148,
   not by a list kept here. List each finding with its `file:line` (the counter's table rows included). No
-  finding: `pass`, naming the README's line count and the counter's rows. Any finding: `block`, with the
+  finding: `pass`, naming the README's line count and the counter's rows. A finding whose `README:` question the owner
+  answered `no`, `never`, `not now` or `leave` is listed as ruled and does not block, exactly as in B13. Any other finding: `block`, with the
   fix: `/dev-copilot:wow-readme apply` (or `/dev-copilot:sync-docs`, which runs it), then commit. A missing
   README.md at HEAD is a finding. When the skill cannot run at all: `not evaluated`, which blocks.
 - **releasing-§2.B17 — no open MUST deviation in the newest audit, at Medium or above.** Read the newest
@@ -386,6 +408,11 @@ write its record after an earlier step failed and left edits behind.
   a steady state, in the report). *Fix:* `/dev-copilot:wow-debug-coverage fix`, for the rows the owner wants.
 
 ## Step 3 — The version proposal and the release notes
+
+**With `after-bump`, propose nothing and draft nothing.** The version is the TOC's. Copy the whole `version` object
+(`value`, `chosen_by`, `level`, `why`, `notes`, `perf_note`) unchanged from the ready record before the
+`Release X.Y.Z` commit (Step 2, *Which moment*). That number and those words are public already. A ready record that names
+another version than the TOC is a finding: say so, and give B12 `block`.
 
 **The owner's word first.** When the attempt file holds a chosen version, or notes the owner edited, use them as
 they stand and say they are the owner's; print the proposal you would have made beside a number that
@@ -547,8 +574,11 @@ return the result block the chain asks for. What is particular to this command:
   files, by name. The record may be committed on a red gate: it is how a red gate is reported.
 - **It is never skipped** by the helper's `holds` test, in either form.
 - **`commit` is the owner's ask for this one local commit.** It is never an ask to push.
+- **With `after-bump`** the attempt file is read and never changed. Waivers, the owner's version and notes, the
+  confirmed Interface numbers and the open questions still come from it.
 - **It never opens the browser.** B14 reads `curseforge=<file>` or is `not evaluated`.
-- **It raises two kinds of question of its own**, saved with `prerelease.py questions add --step checklist`: `B10` (kind
+- **It raises two kinds of question of its own**, saved with `prerelease.py questions add --step checklist`
+  (with `after-bump` it returns them and saves nothing): `B10` (kind
   `code`, a missing upgrade test, `changes_files` and `blocks_release` true) and `VERSION` (an addon with no release
   tag and no number from the owner; `changes_files` false, `blocks_release` true). When the finding behind one is
   gone, remove it (`questions applied --id <id> --gone`). Commit the attempt file with the record. Blockers another

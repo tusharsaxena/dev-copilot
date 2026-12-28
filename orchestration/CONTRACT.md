@@ -93,9 +93,12 @@ Turn each table row into a step:
 | Runs in *always* | `"always": true`: it runs after a failure too |
 | Runs in *parent folder* | `"parent": true`: the repo does not exist yet |
 | Runs in *own check* | `"own_check": true`: the spec has its own rule for a dirty tree |
+| *(section 11, git refused)* | `"no_commit": true`: the agent runs no `git init` and makes no commit |
 | Skill that names an orchestrator | that orchestrator's own rows, in place. Never a workflow inside a workflow. |
 
-- `rulings` is `true` for `wow-update` and `wow-pre-release` only. It gives every step the attempt file.
+- `rulings` is `true` for `wow-update` and `wow-pre-release`: every step gets the attempt file and saves its questions
+  there. It is `"read"` for `wow-release`: its re-check reads the owner's version, notes, waivers and numbers from that
+  file and changes nothing in it. It is `false` for every other chain.
 - Rows that run in *main* are not steps of the script. Launch the subagent rows between two main rows as one
   workflow, and run the main rows yourself (section 6).
 - `{version}` is `none` until the `version` step has returned one.
@@ -151,11 +154,16 @@ step carries an answer out, decides what is open, and starts a new file once a r
    then `set-interface --by owner`, and put the number in that repo's `vars` for the second pass. A waiver:
    `waive`, only for an id the standard lets the owner waive. An answer
    is the owner's own word. Never fill one in for them. An item they left is saved as `leave` when it does not
-   block the release. One that blocks stays open: neither `leave` nor `no` closes it, only the work or a waiver
+   block the release. For a docs or README finding, `leave` has to be said about that item, because the checklist then
+   passes over it (releasing-§2.B13, B16); one they did not mention stays open. One that blocks stays open: neither `leave` nor `no` closes it, only the work or a waiver
    the standard allows. Smoke rows are never waived.
 4. **Second pass.** Run the same chain again. A step with an answer waiting always runs. The others ask whether
    their last result still holds, and return `unchanged` when it does.
 5. **No second stop.** What the second pass finds is saved and goes in the end report. The next run asks it.
+
+**A finding that belongs in LibKa0s** (its question says that a yes reports it upstream) is the main session's work,
+because no step may write to GitHub. On a yes, file the issue in LibKa0s before the second pass, then mark the question
+applied and commit that with the answers. The addon's own finding stays open until the library ships the fix.
 
 **A library feature the owner declines** becomes a public issue. Its item in the list says so. File it only after
 the owner rules "not now" or "never", the way `wow-revendor-libka0s` describes. An item they left files nothing.
@@ -200,7 +208,7 @@ the same rules.
 
 **Permission to commit.** Running an orchestrator is the owner's ask for local commits on the work branch. It is
 the named exception to "never commit" in a spec and to "no unasked commits" in an addon's `CLAUDE.md`. It is never
-an ask to push. An agent that is refused a commit returns `failed` with the file list.
+an ask to push. It does not hold where the owner said no to git (section 11). An agent that is refused a commit returns `failed` with the file list.
 
 For the shared commands and the `review` agent the mode is written in their WoW overlays. Their generic behavior
 stays the same.
@@ -234,7 +242,7 @@ pre-release run when one is needed.
 | `record` | `record` |
 | `tag` | `tag` |
 | `tag-unpushed` | Offer to push that tag |
-| `stale` | `wow-pre-release` first, as for a tree that was never bumped |
+| `stale` | `wow-pre-release` first, as for a tree that was never bumped. Then run `state` again and go on from what it prints: `stale` again means a new bump, so the ready test and the question. |
 
 **Ready?** Run the helper's `ready`. If it says no, run `wow-pre-release`. If that does not end "ready", print its
 end and leave the addon out. With `all`, list the addons left out before the question.
@@ -264,6 +272,8 @@ the next run asks again.
 - `logo` runs only if `curseforge` made a commit. Unpushed, the page check would stay `owed`.
 - Before `recheck`, read the page again with `wow-update-curseforge-project check orchestrated`, without
   `ref=` or `readme=`, after the last save. Pass the path of its `check.json` as `{curseforge}`.
+- The re-check is told the version by the TOC. It copies the version and the notes from the ready record before the
+  bump, and carries over the rows the bump cannot change.
 - After `recheck`, read `verdict` and `states` in the record's `result.json`. If it is not `ready`, or any blocker
   is `owed`, stop there. `wow-tag-release` tests it again.
 - Every stop says whether the version is public, and that no tag was made.
@@ -276,7 +286,8 @@ the next run asks again.
   `forever`), `retail`, `forever` and `description`. A number its clients do not need is `none`.
 - `clients=` is used only while the roster has no row for the addon. The audit then reports the missing row as
   "expected, step 5".
-- If the owner said no to `git init`, launch the scaffold row alone. The other rows need a clean commit.
+- If the owner said no to `git init`, launch the scaffold row alone, without the word `git` in its arguments and with
+  `"no_commit": true` in the step. The other rows need a clean commit.
 
 ## 12. The CurseForge journal
 

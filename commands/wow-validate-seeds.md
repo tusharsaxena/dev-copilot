@@ -261,7 +261,7 @@ section applies.
 - **Answers.** Record each one through the contract's own ruling command, never by hand, with the
   owner as the source of the reason. When the listing then reports nothing unruled, run Steps 6 to 8
   from the bundle already frozen, without deriving again, and mark the answers applied in the same
-  commit. An item answered `leave` gets no ruling. It stays unruled, so its flavor's apply waits; say
+  commit, the rejections too. An item answered `leave` gets no ruling. It stays unruled, so its flavor's apply waits; say
   so in `summary`.
 - **A source, coverage, sentinel or profile failure** returns `failed` with the real output. So do the
   stops of Step 1 (a flavor outside the client set, the wrong product) and a red gate.

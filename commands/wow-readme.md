@@ -455,7 +455,7 @@ them.
   there is one, and the drafted text as `after`. `changes_files` is true, `blocks_release` is false.
 - **Answers** filed under this step are applied first, then the checks run on the result.
 - **A question left open** does not make the step fail. List the finding as still open in `summary`; the
-  checklist judges it (releasing-§2.B16).
+  checklist judges it (releasing-§2.B16): one the owner answered `no` or `leave` is ruled, any other blocks.
 - **An addon with no roster row** that was given `clients=` is not refused, and the missing row is not a
   finding: the chain writes it later.
 - **What another command owns** (a missing Screenshots section, a Version History row, a stale case

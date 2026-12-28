@@ -853,6 +853,21 @@ class ReadyTest(ReleaseCase):
         out = self.not_ready("changed since the record was made: core/Bars.lua")
         self.assertIn("no longer covers the tree", out)
 
+    def test_a_default_branch_that_moved_since_the_record(self):
+        g(self.repo, "checkout", "-q", "-b", "feat")
+        self.prepared()
+        self.ready("--version", "1.1.0")
+        other = os.path.join(self.tmp.name, "other")
+        subprocess.run(["git", "clone", "-q", self.origin, other], check=True)
+        write(other, "core/Other.lua", "local b = 1\n")
+        commit(other, "somebody else's work")
+        g(other, "push", "-q", "origin", "HEAD:master")
+        self.not_ready("origin's master has commits this branch lacks")     # not even fetched here
+        g(self.repo, "fetch", "-q", "origin")
+        self.not_ready("origin's master has commits this branch lacks")
+        g(self.repo, "remote", "set-url", "origin", self.origin + ".gone")
+        self.not_ready("origin's master cannot be read")
+
     def test_even_a_document_after_the_record(self):
         self.prepared()
         self.change("docs/schema.md", "x\n")
@@ -893,6 +908,19 @@ class ReadyTest(ReleaseCase):
         self.ready()
         self.assertIn("cannot be waived", self.run_cmd("waive", "--id", "B8", "--reason", "x")[2])
         self.assertEqual(self.run_cmd("waive", "--id", "B11", "--reason", " ")[0], 2)
+
+    def test_b17_is_waived_one_deviation_at_a_time(self):
+        self.prepared()
+        self.ask("audit", {"id": "FIX-01", "kind": "code", "blocks_release": True})
+        self.assertIn("by its own id", self.run_cmd("waive", "--id", "B17", "--reason", "can wait")[2])
+        self.out("waive", "--id", "FIX-01", "--reason", "can wait")
+        commit(self.repo, "waive")
+        self.ready()
+        self.ask("audit", {"id": "FIX-09", "kind": "code", "blocks_release": True})
+        commit(self.repo, "a later audit")
+        self.not_ready("question FIX-09 is open")
+        self.record(states={"B17": "block"}, waivers=[{"id": "B17"}])
+        self.not_ready("B17 is block")
 
     def test_what_moved_outside_since_the_record(self):
         self.prepared()
@@ -1021,6 +1049,31 @@ class ReadyAfterBumpTest(ReleaseCase):
         self.ready("--after-bump", "--version", "1.1.0")
 
 
+    def test_a_bumped_version_whose_documents_changed_can_be_released(self):
+        # Bumped, never tagged, then only documents: the battery still covers the tree, and `holds` and
+        # `ready` say so with one voice.
+        self.prepared()
+        self.bump()
+        self.push()
+        self.change("docs/schema.md", "x\n", "fix the docs")
+        self.state("stale")
+        self.holds("tests", "--version", "1.1.0")
+        self.record()
+        self.ready("--version", "1.1.0")
+        g(self.repo, "commit", "-q", "--allow-empty", "-m", "Release 1.1.0")
+        self.state("publish")
+        self.push()
+        self.record("after-bump")
+        self.push()
+        self.state("tag")
+        self.ready("--after-bump", "--version", "1.1.0")
+        # A code change is never explained by the version swap.
+        self.change("core/Bars.lua", "local a = 9\n")
+        self.lost("tests", "core/Bars.lua", "--version", "1.1.0")
+        self.record()
+        self.not_ready("no longer covers the tree", "--version", "1.1.0")
+
+
 class HoldsTest(ReleaseCase):
     def test_battery_kept_and_lost(self):
         self.lost("tests", "no release battery")
@@ -1082,6 +1135,38 @@ class HoldsTest(ReleaseCase):
         self.holds("libka0s")
         g(self.lib, "tag", "v1.10.0")
         self.lost("libka0s", "v1.10.0 is out")
+
+    def test_a_refusal_is_written_down_by_its_step(self):
+        self.ask("libka0s", {"id": "LIB:Skin:x", "kind": "library-feature"})
+        self.answer("LIB:Skin:x", "not now")
+        self.assertEqual(self.questions("--open"), {})      # nothing for the owner, nothing for `ready`
+        self.lost("libka0s", "waiting for this step: LIB:Skin:x")
+        self.out("questions", "applied", "--id", "LIB:Skin:x")
+        self.holds("libka0s")
+        self.ask("libka0s", {"id": "LIB:Skin:x", "kind": "library-feature"})    # refused stays refused
+        self.assertEqual(self.questions("--open"), {})
+        self.holds("libka0s")
+        self.ask("libka0s", {"id": "LIB:Skin:y", "kind": "library-feature"})
+        self.answer("LIB:Skin:y", "leave")
+        self.holds("libka0s")               # `leave` rules nothing
+        self.ask("docs", {"id": "D-1", "kind": "docs"})
+        self.answer("D-1", "no")
+        self.assertNotIn("waiting", self.out("holds", "--step", "docs", code=1))
+
+    def test_accepted_and_rejected_seeds_are_marked_together(self):
+        self.ask("seeds", {"id": "SEED:retail:1", "kind": "seed"}, {"id": "SEED:retail:2", "kind": "seed"})
+        self.answer("SEED:retail:1", "accept")
+        self.answer("SEED:retail:2", "no")
+        self.lost("seeds", "SEED:retail:1, SEED:retail:2")
+        self.out("questions", "applied", "--id", "SEED:retail:1", "--id", "SEED:retail:2")
+        self.assertEqual(self.questions("--open"), {})
+        self.assertNotIn("waiting", self.out("holds", "--step", "seeds", code=1))
+
+    def test_a_refusal_never_closes_what_blocks_the_release(self):
+        self.ask("sim", {"id": "P1-1", "kind": "sim", "blocks_release": True})
+        self.answer("P1-1", "no")
+        self.assertIn("blocks the release", self.run_cmd("questions", "applied", "--id", "P1-1")[2])
+        self.assertEqual(list(self.questions("--open")), ["P1-1"])
 
     def test_standard_and_interface(self):
         self.holds("standard")
@@ -1173,6 +1258,29 @@ class HoldsTest(ReleaseCase):
         self.holds("debug")
         self.standard("2.102.0", "new preview rules\n", "new debug rules\n")
         self.lost("debug", "debug-logging section changed since v2.100.0")
+
+    def test_the_final_text_of_a_version_is_the_one_compared(self):
+        # The section was amended after the title already carried the version.
+        self.standard("2.100.0", "old rules\n", "debug rules, amended\n")
+        self.debug_bundle()
+        self.standard("2.101.0", "old rules\n", "debug rules, amended\n")
+        self.holds("debug")
+        self.standard("2.102.0", "old rules\n", "new debug rules\n")
+        self.lost("debug", "debug-logging section changed since v2.100.0")
+
+    def test_debug_over_a_corrected_comment(self):
+        self.change("core/Bars.lua", "-- see docs/old.md:3\nlocal a = \"x -- y\" -- why\n")
+        self.debug_bundle()
+        self.change("core/Bars.lua", "-- see docs/new.md\n-- (two lines)\nlocal a = \"x -- y\"\n", "Sync docs", "docs")
+        self.holds("debug")
+        self.change("core/Bars.lua", "local a = \"x -- z\"\n", "Sync docs", "docs")
+        self.lost("debug", "core/Bars.lua")
+
+    def test_lua_code(self):
+        f = prerelease.lua_code
+        self.assertEqual(f("a = 1 --[[ long\n]] b = 2\n\n--[==[ x ]] y\n]==]\nc()\n"), ["a = 1   b = 2", "c()"])
+        self.assertEqual(f("s = [[ -- kept ]]\nt = 'it\\'s -- kept'\n"), ["s = [[ -- kept ]]", "t = 'it\\'s -- kept'"])
+        self.assertEqual(f(None), [])
 
     def test_debug_over_the_bump_commit(self):
         self.prepared()
@@ -1352,6 +1460,21 @@ class StateTest(ReleaseCase):
         self.state("tag-unpushed")
         g(self.repo, "push", "-q", "origin", "1.1.0-release")
         self.state("unbumped")
+
+    def test_a_recheck_blocked_by_more_than_the_page_goes_back_to_pre_release(self):
+        self.prepared()
+        self.bump()
+        self.push()
+        for states in ({"B4": "block"}, {"B9": "block", "B14": "block"}, {}):
+            self.record("after-bump", verdict="blocked", states=states)
+            self.push()
+            self.state("stale")
+        self.record("after-bump", version="1.0.1")
+        self.push()
+        self.state("curseforge")
+        self.record()                       # pre-release ran again and only its record is new
+        self.push()
+        self.state("curseforge")
 
     def test_on_a_branch_and_merged(self):
         g(self.repo, "checkout", "-q", "-b", "feat")

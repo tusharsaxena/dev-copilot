@@ -872,7 +872,7 @@ ATTEMPT = RECORD_DIR + "attempt.json"
 CF_JSON = "docs/curseforge.json"
 BLOCKERS = ["B%d" % n for n in range(1, 19)]     # releasing-§2: every one needs a state in the record
 OWED_BEFORE_BUMP = ("B12", "B14")                # read what the bump writes
-WAIVABLE = ("B11", "B17")                        # releasing-§2, *Waivers*
+WAIVABLE = ("B11",)                              # releasing-§2, *Waivers*; B17 only one deviation at a time
 NO_WORK = ("no", "not now", "never", "leave")    # answers that ask for nothing to be done
 KINDS = ("code", "library-feature", "seed", "docs", "readme", "sim", "debug", "interface", "other")
 STEPS = ("libka0s", "standard", "interface", "audit", "fixes", "seeds", "debug", "sim", "docs", "readme",
@@ -1037,9 +1037,16 @@ def waiting(q):
     return asks_for_work(q.get("answer")) and not q.get("applied")
 
 
+def to_record(q):
+    """A refusal its step still has to write down: a declined library feature in the re-vendor bundle, a
+    rejected seed in the contract. `leave` rules nothing, so there is nothing to write."""
+    answer = (q.get("answer") or "").strip().rstrip(".").lower()
+    return q.get("kind") in ("library-feature", "seed") and answer in NO_WORK and answer != "leave" \
+        and not q.get("applied")
+
+
 def waived(q, waivers):
-    ids = {w.get("id") for w in waivers}
-    return q["id"] in ids or ("B17" in ids and q.get("asked_by") == "audit" and q.get("kind") == "code")
+    return q["id"] in {w.get("id") for w in waivers}
 
 
 def is_open(q, waivers=()):
@@ -1054,7 +1061,8 @@ def is_open(q, waivers=()):
 
 def add_questions(attempt, step, items):
     """Merge a step's questions by id. An answer is kept, with two exceptions that ask again: `leave`
-    when the evidence changed, and an answer already carried out (the finding is still there)."""
+    when the evidence changed, and accepted work already carried out (the finding is still there). A
+    refusal its step has written down stays a refusal."""
     def evidence(q):
         # A line number moves with every edit above it; that is not new evidence.
         return re.sub(r":\d+(?:-\d+)?\b", "", str(q.get("evidence") or "")).strip()
@@ -1075,10 +1083,10 @@ def add_questions(attempt, step, items):
         q["blocks_release"] = bool(item.get("blocks_release", False))
         q.update(answer=None, date=None, applied=False)
         old = by_id.get(q["id"])
-        if old and old.get("answer") and not old.get("applied"):
+        if old and old.get("answer") and not (old.get("applied") and asks_for_work(old["answer"])):
             left = old["answer"].strip().rstrip(".").lower() == "leave"
             if not left or evidence(old) == evidence(q):
-                q.update(answer=old["answer"], date=old.get("date"))
+                q.update(answer=old["answer"], date=old.get("date"), applied=bool(old.get("applied")))
         if old:
             old.clear()
             old.update(q)
@@ -1117,6 +1125,17 @@ def record_version(result):
     return ((result or {}).get("version") or {}).get("value")
 
 
+def blocking_states(result, attempt, after_bump):
+    """[(id, state)] of the blockers a record does not clear."""
+    states = result.get("states") or {}
+    waivers = {w.get("id") for w in attempt["waivers"]}
+    ids = BLOCKERS + sorted(k for k in states if re.match(r"^B\d+$", k) and k not in BLOCKERS)
+    return [(bid, states.get(bid) or "missing") for bid in ids
+            if states.get(bid) not in ("pass", "n/a")
+            and not (bid in waivers and bid in WAIVABLE)
+            and not (states.get(bid) == "owed" and not after_bump and bid in OWED_BEFORE_BUMP)]
+
+
 def record_problems(result, attempt, after_bump, version):
     """Why a record does not clear the release: the states are read, not only the verdict."""
     out = []
@@ -1127,16 +1146,8 @@ def record_problems(result, attempt, after_bump, version):
         out.append("the newest record's verdict is %s" % result.get("verdict"))
     if version and record_version(result) != version:
         out.append("the newest record is for version %s, not %s" % (record_version(result), version))
-    states = result.get("states") or {}
-    waivers = {w.get("id") for w in attempt["waivers"]}
-    ids = BLOCKERS + sorted(k for k in states if re.match(r"^B\d+$", k) and k not in BLOCKERS)
-    for bid in ids:
-        state = states.get(bid)
-        if state in ("pass", "n/a") or (bid in waivers and bid in WAIVABLE):
-            continue
-        if state == "owed" and not after_bump and bid in OWED_BEFORE_BUMP:
-            continue
-        out.append("releasing-§2.%s is %s in the newest record" % (bid, state or "missing"))
+    out += ["releasing-§2.%s is %s in the newest record" % row
+            for row in blocking_states(result, attempt, after_bump)]
     return out
 
 
@@ -1189,9 +1200,11 @@ def beyond_a_bump(repo, base, head, old, new):
         or not version_swapped(blob(repo, base, p), blob(repo, head, p), old, new))]
 
 
-def battery_problem(repo, version, allow_bump):
+def battery_problem(repo, version):
     """None when the newest release battery passes, is for this version and still covers HEAD; else why
-    not. version=None takes the battery's own number, which must be newer than the last release."""
+    not. version=None takes the battery's own number, which must be newer than the last release. Once the
+    TOC carries that version, the bump's own edits are explained; `ready`, `holds` and both moments ask
+    this one question, or a bumped and never tagged version could be neither re-tested nor cleared."""
     store = "docs/automated-tests/"
     runs = sorted(os.path.basename(p) for p in git_lines(repo, "ls-tree", "-d", "--name-only", "HEAD", store)
                   if RUN_DIR.match(os.path.basename(p)))
@@ -1219,7 +1232,7 @@ def battery_problem(repo, version, allow_bump):
     bad = manifest_failures(m, blob(repo, sha, "tests/perf.lua") is None)
     if bad:
         return "%s does not pass: %s" % (run, "; ".join(bad))
-    bumped = allow_bump and toc_version(repo) == version
+    bumped = toc_version(repo) == version
     changed = beyond_a_bump(repo, sha, "HEAD", toc_version(repo, sha) if bumped else None,
                             version if bumped else None)
     if changed is None:
@@ -1337,7 +1350,7 @@ def ready_reasons(repo, a):
     if chosen.get("notes") and chosen["notes"] != (result.get("version") or {}).get("notes"):
         out.append("the owner's release notes are not the ones in the record")
     if version:
-        problem = battery_problem(repo, version, after)
+        problem = battery_problem(repo, version)
         if problem:
             out.append(problem)
     else:
@@ -1353,6 +1366,12 @@ def ready_reasons(repo, a):
 def fresh_reasons(repo, a, result):
     """What may have moved outside the repo since the record: read again now (design 9.2, point 4)."""
     out = []
+    default, remote = origin_default(repo, not a.no_network)
+    if not remote:
+        out.append("origin's %s cannot be read" % default)
+    elif not is_ancestor(repo, remote, "HEAD"):
+        out.append("origin's %s has commits this branch lacks (%s): nobody checked the merge of the two"
+                   % (default, short(remote)))
     lib = libka0s_section(repo, a.libka0s_remote, not a.no_network)
     if not lib["newest"]:
         out.append("the newest LibKa0s tag cannot be read: %s" % lib.get("newest_error"))
@@ -1395,7 +1414,8 @@ def hold_problem(repo, step, a):
     """None when the step's last result still holds, else the reason it does not (design 6.4)."""
     # First of all, for every step: an answer waiting for it. Without this an accepted library feature
     # would never be built, because the vendored tag is already the newest.
-    held = [q["id"] for q in load_attempt(repo)["questions"] if q.get("apply_in") == step and waiting(q)]
+    held = [q["id"] for q in load_attempt(repo)["questions"]
+            if q.get("apply_in") == step and (waiting(q) or to_record(q))]
     if held:
         return "the owner's answers are waiting for this step: %s" % ", ".join(held)
     return {
@@ -1492,15 +1512,28 @@ def hold_sim(repo, a):
     return section_problem(repo, a, bundles[-1], "preview-mode")
 
 
+# A Lua comment, or a string that must not be read as holding one.
+LUA_COMMENT = re.compile(r"""--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]"""
+                         r"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.S)
+
+
+def lua_code(text):
+    """The file's lines without its comments and without the lines that held nothing else."""
+    bare = LUA_COMMENT.sub(lambda m: " " if m.group(0).startswith("--") else m.group(0), text or "")
+    return [l.rstrip() for l in bare.splitlines() if l.strip()]
+
+
 def hold_debug(repo, a):
     bundles = dated_bundles(repo, "docs/debug-coverage/")
     if not bundles:
         return "there is no debug coverage bundle yet"
     for c in commits_since(repo, last_commit(repo, bundles[-1])):
-        # The sim step after this one adds sample data only, and a bump changes the version number.
+        # The sim step after this one adds sample data only, the docs step corrects comments, and a bump
+        # changes the version number.
         if c["chain"].endswith("/sim"):
             continue
-        code = [f for f in c["files"] if f.endswith(".lua") and not NOT_TRACED.match(f)]
+        code = [f for f in c["files"] if f.endswith(".lua") and not NOT_TRACED.match(f)
+                and lua_code(show(repo, c["sha"] + "^", f)) != lua_code(show(repo, c["sha"], f))]
         if code and RELEASE_SUBJECT.match(c["subject"]):
             before = c["sha"] + "^"
             more = beyond_a_bump(repo, before, c["sha"], toc_version(repo, before), toc_version(repo, c["sha"]))
@@ -1519,7 +1552,8 @@ def section_problem(repo, a, bundle, section):
         return "%s names no standard version" % bundle
     if named == version:
         return None
-    # Not every version has a tag, so the old text is found through the commit that set the version.
+    # Not every version has a tag, so the old text is found through the commit that replaced the version:
+    # the one before it holds the final text, whatever was added after the number was first written.
     roster = a.roster or roster_clients.default_roster(repo)
     checkout = a.standard_repo or (os.path.dirname(os.path.dirname(os.path.abspath(roster))) if roster else None)
     if not checkout or not rev(checkout, "HEAD"):
@@ -1529,9 +1563,9 @@ def section_problem(repo, a, bundle, section):
     title = "Ka0s WoW Addon Standard (v%s"
     if (title % version) not in (show(checkout, now, "standards/STANDARDS.md") or "").split("\n", 1)[0]:
         return "the standard's checkout is not at v%s" % version
-    commits = git_lines(checkout, "log", "--reverse", "--format=%H", "-S", title % (named + ","), now,
+    commits = git_lines(checkout, "log", "-1", "--format=%H", "-S", title % (named + ","), now,
                         "--", "standards/STANDARDS.md")
-    old = show(checkout, commits[0], path) if commits else None
+    old = show(checkout, commits[0] + "^", path) if commits else None
     if old is None:
         return "the text of %s at v%s was not found" % (section, named)
     return None if old == show(checkout, now, path) else \
@@ -1562,7 +1596,7 @@ def hold_docs(repo, a):
 
 def hold_tests(repo, a):
     version = a.version or (load_attempt(repo)["version"] or {}).get("chosen")
-    return battery_problem(repo, version, True)
+    return battery_problem(repo, version)
 
 
 # ---- the owner's smoke results
@@ -1664,7 +1698,15 @@ def release_state(repo, a):
         return "publish", "%s is not on origin's %s" % (label, default)
     pushed = is_ancestor(repo, "HEAD", remote)
     folder, result, _ = newest_record(repo)
-    why = record_problems(result, load_attempt(repo), True, version) if result else ["no record"]
+    attempt = load_attempt(repo)
+    why = record_problems(result, attempt, True, version) if result else ["no record"]
+    if result and why and result.get("moment") == "after-bump" and record_version(result) == version:
+        # The CurseForge step can clear B14 and nothing else; the rest is pre-release's work.
+        rows = blocking_states(result, attempt, True)
+        other = ["%s is %s" % row for row in rows if row[0] != "B14"]
+        if other or not rows:
+            return "stale", "the re-check %s is blocked by more than the CurseForge page: %s" % (
+                folder, listed(other) or "its verdict is %s, with every row clear" % result.get("verdict"))
     if result and not why:
         moved = [p for p in tree_diff(repo, rev(repo, str(result.get("evaluated_head") or "-"))) or ["?"]
                  if not p.startswith(RECORD_DIR)]
@@ -1900,8 +1942,11 @@ def cmd_questions(repo, a):
             raise Unreadable("questions applied needs --id")
         for qid in a.id:
             q = find_question(d, qid)
-            if not a.gone and not asks_for_work(q.get("answer")):
-                raise Unreadable("%s has no answer that asks for work: nothing to mark" % qid)
+            if not a.gone and not q.get("answer"):
+                raise Unreadable("%s has no answer: nothing to mark" % qid)
+            if not a.gone and q.get("blocks_release") and not asks_for_work(q["answer"]):
+                raise Unreadable("%s blocks the release: only the work or a waiver closes it, not %r"
+                                 % (qid, q["answer"]))
         if a.gone:
             d["questions"] = [q for q in d["questions"] if q["id"] not in a.id]
         for q in d["questions"]:
@@ -1919,7 +1964,7 @@ def cmd_waive(repo, a):
     if a.id not in WAIVABLE:
         q = next((q for q in d["questions"] if q["id"] == a.id), None)
         if not q or q["asked_by"] != "audit" or q["kind"] != "code":
-            raise Unreadable("%s cannot be waived: only %s, or one audit deviation asked about by its id, can"
+            raise Unreadable("%s cannot be waived: only %s, or one open audit deviation by its own id, can"
                              % (a.id, " and ".join(WAIVABLE)))
     if not a.reason.strip():
         raise Unreadable("a waiver needs the owner's reason")
@@ -1985,7 +2030,7 @@ examples:
   prerelease.py questions add --repo P --step libka0s --file items.json
   prerelease.py questions answer --repo P --id LIB-02 --answer yes
   prerelease.py questions answer --repo P --file answers.json      {"LIB-02": "yes", "SEED-7": "leave"}
-  prerelease.py questions applied --repo P --id LIB-02             the work is done
+  prerelease.py questions applied --repo P --id LIB-02             the work is done, or the refusal is written down
   prerelease.py questions applied --repo P --id LIB-02 --gone      the finding is gone: remove it
   prerelease.py questions list --repo P [--open] [--step libka0s]  the attempt file as JSON
 """ % " | ".join(KINDS)
@@ -2034,7 +2079,7 @@ def sub_parser():
     p.add_argument("--gone", action="store_true", help="applied: the finding is gone, remove the question")
     p.add_argument("--open", action="store_true", help="list: only the open ones")
     p.set_defaults(run=cmd_questions)
-    p = sub.add_parser("waive", parents=[writes], help="record the owner's waiver of B11, B17 or a deviation")
+    p = sub.add_parser("waive", parents=[writes], help="record the owner's waiver of B11, or of one audit deviation by its id")
     p.add_argument("--id", required=True)
     p.add_argument("--reason", required=True)
     p.set_defaults(run=cmd_waive)

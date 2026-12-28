@@ -471,7 +471,7 @@ fixes and its bundle, so only these points change:
   - `kind: code` when the fix changes what the addon draws, stores or offers as a setting. The step that
     applies code changes builds it, so the evidence must point at the row in `03_FIX_LIST.md`.
   - `kind: other` when the fix belongs to the library. Say in the question that a yes means reporting it
-    upstream, and that it is never patched here. `changes_files` is false.
+    upstream, which the main session does, and that it is never patched here. `changes_files` is false.
   - `kind: sim` for anything else that needs the owner's word. The answer comes back to this step.
 - **An open P1 row is `blocks_release: true`**, whatever its kind. P2 and P3 rows are false.
 - **When an earlier P1 no longer exists**, say so in `changes`, so that its question can be closed.

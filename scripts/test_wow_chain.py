@@ -178,6 +178,29 @@ class ChainTest(unittest.TestCase):
             self.assertNotIn("rulings=", call["prompt"])
             self.assertNotIn("attempt.json", call["prompt"])
 
+    def test_a_release_reads_the_attempt_file_and_never_writes_it(self):
+        steps = [{"id": "recheck", "skill": "wow-release-checklist", "args": "commit after-bump"}]
+        prompt = self.prompt(self.go(chain_args(rulings="read", steps=steps)), "KickCD: recheck")
+        self.assertIn("The attempt file /git/KickCD/docs/pre-release-checklist/attempt.json holds the owner's version", prompt)
+        self.assertIn("waivers", prompt)
+        self.assertIn("you only read that file", prompt)
+        for wrong in ("There is no attempt file", "questions add", "questions applied", "rulings="):
+            self.assertNotIn(wrong, prompt)
+
+    def test_a_refused_git_reaches_the_agent(self):
+        step = {"id": "scaffold", "skill": "wow-scaffold", "args": "{name}", "parent": True}
+        said = ("Commit your own files", "Permission to commit", "their ask for local commits",
+                "declines to commit", "Wow-Chain:")
+        prompt = self.prompt(self.go(chain_args(steps=[step], rulings=False)), "KickCD: scaffold")
+        for text in said:
+            self.assertIn(text, prompt)
+        prompt = self.prompt(self.go(chain_args(steps=[dict(step, no_commit=True)], rulings=False)),
+                             "KickCD: scaffold")
+        for text in said:
+            self.assertNotIn(text, prompt)
+        self.assertIn("The owner refused git for this addon. Run no `git init` and make no commit", prompt)
+        self.assertNotIn("undefined", prompt)
+
     def test_an_agent_returning_nothing_or_crashing_counts_as_failed(self):
         for how, said in (("nothing", "returned nothing"), ("crash", "crashed: boom")):
             out = self.go(plan={"KickCD: audit": how})
@@ -271,7 +294,7 @@ class ChainTest(unittest.TestCase):
                            (chain_args(repos=twice), "listed twice"),
                            (chain_args(repos=[{"name": "A", "path": "../A"}]), "absolute path"),
                            (chain_args(repos=[]), "no repos"), (chain_args(steps=[]), "no steps"),
-                           (chain_args(date=""), "date")):
+                           (chain_args(date=""), "date"), (chain_args(rulings="yes"), "rulings is")):
             out = self.go(args)
             self.assertIn(said, out["error"])
             self.assertEqual(out["calls"], [])

@@ -157,7 +157,9 @@ script in the session scratchpad, never in the repo, and run it from the addon's
 Record the console lines per step (`NS.DebugLog.buffer`), the total for steps 1 to 3, the total for step 4 (it should be
 0), and the report's lines per section and in all, against `lib.DIAG_MAX_LINES`. Then run steps 1 to 4 with logging
 **off** and record that the buffer stays empty and that no debug string was built: count the `string.format`,
-`table.concat` and `tostring` calls made on the way to a debug call. These are counts from fakes; say so. A flow the
+`table.concat` and `tostring` calls made on the way to a debug call. These are counts from fakes; say so. Test mode and sample-data
+builders often call the same store functions as the player. Play them apart, and check that a new line in a store function
+does not appear for actions nobody took. A flow the
 mocks cannot play is listed as not measured, never guessed.
 
 Run the addon's commit gate once too, through the bounded runner, for every client profile. A red gate is reported and
@@ -176,7 +178,8 @@ One row per finding. Join lines with one cause (one loop, one handler) into one 
 Each row carries:
 - **`DC-<n>`**, its number in this bundle, and its **stable id**, built from the thing itself and never from a line number:
   `DEBUG:<kind>:<file>:<function>`, with `:<what>` added when one function has more than one, or
-  `DEBUG:<kind>:diagnostics:<section or state>` for the report. A finding carried over keeps the id it was first given.
+  `DEBUG:<kind>:diagnostics:<section or state>` for the report. A row that spans several files takes the first place in
+  the flow. A settings write whose value prints badly is `DEBUG:missing:<file>:<function>:<settings path>`. A finding carried over keeps the id it was first given.
 - the flow, `file:line`, the rule, and whether it blocks;
 - **before and after**: the line as it reads now and as proposed, with its tag and an example with values in it;
 - how often it fires in play, and what it adds to or takes from 1.4's counts;
@@ -247,7 +250,12 @@ For each row:
    the other client or a quiet console over a real dungeon. One row may cover several fixes. Its **Result is blank**.
    Never mark one.
 5. **The gate,** exactly as `CLAUDE.md` writes it, through `~/.claude/dev-copilot/bin/ka0s-bounded`, under every client
-   profile the addon ships. 0 failed, 0 warnings, and the perf scenarios inside their ceilings.
+   profile the addon ships. 0 failed, 0 warnings, and the perf scenarios inside their ceilings. A row that adds lines to
+   the diagnostics report can outgrow that report's own ceiling: move it in this commit, to just above the new figure,
+   with the old and new numbers in the commit body and wherever the addon records them. Never move another ceiling.
+   Then the complexity suite, because a branch around a trace line counts too:
+   `~/.claude/dev-copilot/bin/ka0s-bounded tests/_kit/run-automated-tests.sh --suite complexity --no-bundle`, with no
+   function above CCN 15.
    Keep each file's line endings (`git check-attr eol <path>`). Never edit `libs/` or `tests/_kit/`.
 6. **The ledger row.** With `commit`, one commit per row, or one for rows that share a file. The subject starts with the
    row's number: `DC-3: say why the popup found nobody`.
@@ -290,8 +298,8 @@ return the result block. Running the chain is the owner's ask for local commits 
 What is particular to this command:
 
 - **Does the last run still hold?** Ask `prerelease.py holds --step debug`. It holds only when no answer is waiting, no
-  commit since the newest bundle changed Lua that the check reads (the `sim` step's sample data and a version bump
-  aside), and the standard's `debug-logging` section still reads as it did for that bundle.
+  commit since the newest bundle changed Lua that the check reads (comments, the `sim` step's sample data and a version
+  bump aside), and the standard's `debug-logging` section still reads as it did for that bundle.
 - **Answers first.** Build the rows whose answers are filed under this step, as Step 2 says, on the branch the chain
   chose. Mark each one applied in the same commit, and record every answered row in its bundle's `04_PLAN.md`. An answer that
   says the flow is not a main one, or need not be traced, is carried out by its row in `docs/debug.md`.
@@ -303,7 +311,8 @@ What is particular to this command:
   `blocks_release` as 1.5 says. Never use `kind: code` here: it would send the answer to the `fixes` step.
 - **A finding the newest audit already lists is not asked again.** Name the audit row beside it in `03_FIX_LIST.md`. It
   counts as open until the code is fixed.
-- **A library finding** is `kind: other` with `changes_files: false`. A yes means reporting it on `LibKa0s`. It never
+- **A library finding** is `kind: other` with `changes_files: false`. A yes means reporting it on `LibKa0s`, which the main
+  session does. It never
   blocks.
 - **A finding that is gone** is removed with `questions applied --id <id> --gone`.
 - **A red gate** before or after a fix returns `failed` with the output. A row that cannot be built as approved comes

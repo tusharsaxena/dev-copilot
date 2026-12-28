@@ -291,7 +291,7 @@ The arguments are `no-readme orchestrated rulings=<file>`. These points change, 
 | Dead exports. A yes removes them, which is a code change. | `DEAD:<file>:<symbol>` | `code` |
 | A stale generated doc (`docs/test-cases.md`). A yes means regenerating it with its own tool. | `DOCS:generated:<file>` | `docs` |
 
-  Each carries its `file:line`, a recommendation and, where there is one, the `before` and `after`. `changes_files` is true. `blocks_release` is false. No id holds a line number.
+  Each carries its `file:line`, a recommendation and, where there is one, the `before` and `after`. `changes_files` is true. `blocks_release` is false: once the owner has answered `no` or `leave`, the release checklist lists the finding as ruled (`releasing-§2.B13`), and until then it blocks there. No id holds a line number.
 - **Answers** filed under this step are carried out inside the base's fences: a citation fix is comment-only, and only with the text the owner named.
 - **A stale automated-test record is not a question.** The chain's `tests` step writes a new one.
 - **Drift another command owns** (the quirks files, the README) goes in `summary` with that command's name.
