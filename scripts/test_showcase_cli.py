@@ -311,6 +311,125 @@ class CfSeedCli(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(d, "docs", "curseforge.json")))
 
 
+class CfRefCli(unittest.TestCase):
+    """`--ref`, `--readme`, `--save-approval` and `--approved`: the release's preview and its apply.
+    Everything is a throwaway repo and a hand-written live.json; no browser and no network."""
+
+    def fixture(self, tmp):
+        d = os.path.join(tmp, "Thing")
+        os.makedirs(d)
+        make_repo(d)
+        git(d, "remote", "add", "origin", "https://github.com/o/Thing.git")
+        write(os.path.join(d, "Thing.toc"), "## Title: Ka0s Thing\n## Notes: Old notes.\n")
+        write(os.path.join(d, "README.md"), "# Thing (Retail)\n\nSee [docs](docs/a.md).\n")
+        write(os.path.join(d, "docs", "curseforge.json"),
+              json.dumps({"schemaVersion": 1, "flags": {"allowComments": True}}))
+        git(d, "add", "-A")
+        git(d, "commit", "-q", "-m", "init")
+        git(d, "checkout", "-q", "-b", "work")
+        write(os.path.join(d, "Thing.toc"), "## Title: Ka0s Thing\n## Notes: New notes.\n")
+        write(os.path.join(d, "docs", "curseforge.json"),
+              json.dumps({"schemaVersion": 1, "flags": {"allowComments": False}}))
+        git(d, "commit", "-q", "-am", "work")
+        live = os.path.join(tmp, "live.json")
+        write(live, json.dumps({
+            "name": "Thing (Retail)", "summary": "Old notes.", "slug": "ka0s-thing", "allowComments": True,
+            "description": "# Thing (Retail)\n\nSee [docs](https://github.com/o/Thing/blob/master/docs/a.md).\n"}))
+        after = os.path.join(tmp, "after.md")
+        write(after, "# Thing (Retail)\n\nSee [docs](docs/a.md).\n\n## Version History\n\n2.3.0 fades in.\n")
+        return d, live, after
+
+    def actions(self, out):
+        return {r["field"]: r["action"] for r in out["rows"]}
+
+    def test_ref_reaches_every_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live, after = self.fixture(tmp)
+            code, out = run(["cf-desired", d, "--ref", "work"])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["desired"]["summary"], "New notes.")
+            self.assertIs(out["desired"]["allowComments"], False)
+            self.assertEqual((out["branch"], out["ref"]), ("master", "work"))
+            code, out = run(["cf-desired", d])
+            self.assertEqual(out["desired"]["summary"], "Old notes.")
+            self.assertIs(out["desired"]["allowComments"], True)
+            code, out = run(["cf-diff", d, live, "--ref", "work", "--readme", after])
+            self.assertEqual(code, 0, out)
+            acts = self.actions(out)
+            self.assertEqual({f for f, a in acts.items() if a == "update"},
+                             {"summary", "allowComments", "description"})
+            self.assertEqual({f for f, a in self.actions(run(["cf-diff", d, live])[1]).items()
+                              if a == "update"}, set())
+            code, out = run(["describe", d, "--ref", "work", "--readme", after])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["branch"], "master")
+            self.assertIn("2.3.0 fades in", out["description"])
+            self.assertIn("/blob/master/docs/a.md", out["description"])
+
+    def test_describe_reads_the_refs_readme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, _, _ = self.fixture(tmp)
+            write(os.path.join(d, "README.md"), "# Thing (Retail)\n\nBranch [docs](docs/a.md).\n")
+            git(d, "commit", "-q", "-am", "readme")
+            self.assertIn("Branch", run(["describe", d, "--ref", "work"])[1]["description"])
+            self.assertNotIn("Branch", run(["describe", d])[1]["description"])
+
+    def test_an_unknown_ref_or_readme_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live, _ = self.fixture(tmp)
+            for argv in (["cf-desired", d, "--ref", "nope"], ["cf-diff", d, live, "--ref", "nope"],
+                         ["describe", d, "--ref=-x"], ["cf-desired", d, "--readme", d + "/none.md"]):
+                code, out = run(argv)
+                self.assertEqual(code, 2, argv)
+                self.assertTrue(out["errors"])
+
+    def test_apply_refuses_ref_and_readme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live, after = self.fixture(tmp)
+            ok = os.path.join(tmp, "approved.json")
+            self.assertEqual(run(["cf-diff", d, live, "--ref", "work", "--save-approval", ok])[0], 0)
+            for extra in (["--ref", "work"], ["--readme", after], ["--save-approval", ok]):
+                code, out = run(["cf-diff", d, live, "--approved", ok] + extra)
+                self.assertEqual(code, 2, extra)
+                self.assertNotIn("write", out)
+
+    def test_preview_then_merge_then_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live, after = self.fixture(tmp)
+            ok = os.path.join(tmp, "approved.json")
+            code, out = run(["cf-diff", d, live, "--ref", "work", "--readme", after, "--save-approval", ok])
+            self.assertEqual((code, out["approval"]), (0, ok))
+            # Before the merge the default branch still wants the old values: nothing approved is due.
+            code, out = run(["cf-diff", d, live, "--approved", ok])
+            self.assertEqual((code, out["write"]), (0, []))
+            # The bump writes the previewed README; the merge publishes it.
+            with open(after, encoding="utf-8") as f:
+                write(os.path.join(d, "README.md"), f.read())
+            git(d, "commit", "-q", "-am", "Release 2.3.0")
+            git(d, "checkout", "-q", "master")
+            git(d, "merge", "-q", "--no-ff", "work", "-m", "merge")
+            code, out = run(["cf-diff", d, live, "--approved", ok])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(out["write"], ["summary", "allowComments", "description"])
+            self.assertEqual(out["left"], [])
+            # A README that is not the one shown is left alone and reported.
+            write(os.path.join(d, "README.md"), "# Thing (Retail)\n\nSomething else.\n")
+            git(d, "commit", "-q", "-am", "late edit")
+            code, out = run(["cf-diff", d, live, "--approved", ok])
+            self.assertEqual(out["write"], ["summary", "allowComments"])
+            self.assertEqual([x["field"] for x in out["left"]], ["description"])
+
+    def test_a_bad_approval_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, live, _ = self.fixture(tmp)
+            bad = os.path.join(tmp, "approved.json")
+            for text in ("{not json", json.dumps({"schemaVersion": 1, "addon": "Other", "fields": {}})):
+                write(bad, text)
+                code, out = run(["cf-diff", d, live, "--approved", bad])
+                self.assertEqual(code, 2)
+                self.assertNotIn("write", out)
+
+
 class StalenessCli(unittest.TestCase):
     """`staleness` counts commits since the capture commit that touched UI code (SS-11)."""
 

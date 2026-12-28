@@ -23,6 +23,10 @@ written (a summary over 256 characters, say) are listed in `desired()["refused"]
 
 The logo is not read back from the site: `desired()["logo"]` carries the repo file's sha256 and the
 sha256 recorded in `docs/curseforge.json` at the last upload, and `diff` compares those two.
+
+A release shows the page as it will be: `desired(ref=, readme_text=)` reads a work branch and the
+README the bump will write, while links still name the default branch. `approval` keeps the rows the
+owner was shown, each with its expected value, and `gate` says which of them an apply may still write.
 """
 
 import datetime
@@ -269,14 +273,18 @@ def expected_slug(toc_title):
     return "ka0s-" + words if words else None
 
 
-def desired(repo_dir, cf, roster_text=None):
-    """The CurseForge fields the repo's default branch asks for (see module doc); absent = unmanaged."""
+def desired(repo_dir, cf, roster_text=None, ref=None, readme_text=None):
+    """The CurseForge fields the repo's default branch asks for (see module doc); absent = unmanaged.
+
+    `ref` reads another branch instead, and `readme_text` stands in for its README. Both are for a
+    preview: absolute links name the default branch either way, since that is where they will live."""
     branch = repo.default_branch(repo_dir)
+    ref = ref or branch
     want, refused = {}, {}
 
-    toc = toc_name(repo_dir, branch)
-    fields = repo.toc_fields(repo.read_at(repo_dir, toc, branch) or "") if toc else {}
-    text = repo.read_at(repo_dir, "README.md", branch)
+    toc = toc_name(repo_dir, ref)
+    fields = repo.toc_fields(repo.read_at(repo_dir, toc, ref) or "") if toc else {}
+    text = readme_text if readme_text is not None else repo.read_at(repo_dir, "README.md", ref)
     title = readme_title(text) if text is not None else None
     if title:
         want["name"] = title
@@ -329,11 +337,11 @@ def desired(repo_dir, cf, roster_text=None):
         if "socials" in cf:
             want["socials"] = list(cf["socials"] or [])
         if isinstance(cf.get("logo"), dict):
-            sha = logo_sha(repo_dir, branch)
+            sha = logo_sha(repo_dir, ref)
             want["logo"] = {"path": logo_path(repo_dir), "sha256": sha,
                             "recorded": cf["logo"].get("sha256")}
             if sha is None:
-                refused["logo"] = "no %s on %s" % (logo_path(repo_dir), branch)
+                refused["logo"] = "no %s on %s" % (logo_path(repo_dir), ref)
 
     if refused:
         want["refused"] = refused
@@ -497,3 +505,73 @@ def diff(live, want):
         rows.append({"field": "curseforge.json", "live": None, "repo": None,
                      "action": "refused: " + refused["curseforge.json"]})
     return rows
+
+
+# ---------------------------------------------------------------- the owner's yes
+
+def description_hash(text):
+    """sha256 of the words and link targets, so it matches exactly when `diff` calls two texts the same."""
+    return hashlib.sha256("\n".join(description_tokens(text)).encode("utf-8")).hexdigest()
+
+
+def _expected(row):
+    return description_hash(row["repo"]) if row["field"] == "description" else row["repo"]
+
+
+def approval(addon, rows, preview=False):
+    """What a yes to these rows allows: each `update` field with the value it will be set to.
+
+    With `preview` (a README that is not merged yet) the description is listed even when the page
+    already matches, because it is the one field the bump always changes."""
+    fields = {}
+    for row in rows:
+        shown = row["action"] == "update"
+        if preview and row["field"] == "description" and row["action"] == "same":
+            shown = True
+        if shown:
+            fields[row["field"]] = _expected(row)
+    return {"schemaVersion": SCHEMA_VERSION, "addon": addon, "fields": fields}
+
+
+def validate_approval(data, addon):
+    """Errors in an approval file; any error means nothing may be written from it."""
+    if not isinstance(data, dict):
+        return ["the approval must hold a JSON object"]
+    errors = []
+    if data.get("schemaVersion") != SCHEMA_VERSION:
+        errors.append("approval: schemaVersion must be %d, got %r" % (SCHEMA_VERSION, data.get("schemaVersion")))
+    if data.get("addon") != addon:
+        errors.append("approval: it is for %r, not %r" % (data.get("addon"), addon))
+    fields = data.get("fields")
+    if not isinstance(fields, dict):
+        return errors + ["approval: fields must be an object"]
+    for key in sorted(set(fields) - (set(FIELDS) - {"slug"})):
+        errors.append("approval: %r is not a field that can be written" % key)
+    if "description" in fields and not (isinstance(fields["description"], str)
+                                        and _SHA.fullmatch(fields["description"])):
+        errors.append("approval: description must be a sha256")
+    return errors
+
+
+def gate(rows, approved):
+    """Rows against the owner's yes: `write`, the fields to set now, and `left`, every difference
+    that must stay as it is, with the reason. A field that already matches is in neither."""
+    fields = approved["fields"]
+    write, left = [], []
+    for row in rows:
+        field, action = row["field"], row["action"]
+        why = None
+        if action == "update":
+            if field not in fields:
+                why = "new difference: it was not in the approved list"
+            elif _expected(row) != fields[field]:
+                why = "new difference: the repo value is not the approved one"
+            else:
+                write.append(field)
+        elif action == "unread":
+            why = "unread: the live value was never seen"
+        elif action != "same" and field in fields:
+            why = "approved, but now %s" % action
+        if why:
+            left.append({"field": field, "reason": why})
+    return {"write": write, "left": left}

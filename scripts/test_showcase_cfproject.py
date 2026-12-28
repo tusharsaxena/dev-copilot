@@ -336,5 +336,176 @@ class SeedTest(unittest.TestCase):
         self.assertEqual(rel, [{"project": "Details", "type": "Required Dependency"}])
 
 
+def on_branch(fx, branch="work"):
+    """The fixture with a work branch checked out that differs from master in every ref-read source."""
+    git(fx.repo, "checkout", "-q", "-b", branch)
+    write(os.path.join(fx.repo, "AuraMaster.toc"), toc_text("Notes from the work branch."))
+    write(os.path.join(fx.repo, "README.md"),
+          "# Aura Master (Retail)\n\nBranch text, see [docs](docs/usage.md) and ![shot](media/a.png).\n")
+    write(os.path.join(fx.repo, "media", "logos", "auramaster.logo.png"), LOGO + b"-new")
+    git(fx.repo, "add", "-A")
+    git(fx.repo, "commit", "-q", "-m", "work")
+
+
+class RefTest(unittest.TestCase):
+    """`ref=` and `readme=`: the page as it will be once a work branch is merged (and bumped)."""
+
+    def test_ref_reads_the_branch_and_links_name_the_default_branch(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            on_branch(fx)
+            cf = {"schemaVersion": 1, "logo": {"sha256": hashlib.sha256(LOGO).hexdigest()}}
+            want = cfproject.desired(fx.repo, cf, ref="work")
+            self.assertEqual(want["summary"], "Notes from the work branch.")
+            self.assertEqual(want["name"], "Aura Master (Retail)")
+            self.assertEqual(want["logo"]["sha256"], hashlib.sha256(LOGO + b"-new").hexdigest())
+            self.assertIn("Branch text", want["description"])
+            self.assertIn("https://github.com/o/AuraMaster/blob/master/docs/usage.md", want["description"])
+            self.assertIn("https://raw.githubusercontent.com/o/AuraMaster/master/media/a.png",
+                          want["description"])
+            self.assertNotIn("/work/", want["description"])
+            # Without a ref, the default branch is still the source, wherever HEAD is.
+            self.assertEqual(cfproject.desired(fx.repo, None)["summary"], NOTES_NEW)
+
+    def test_toc_only_on_the_ref_is_found(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            git(fx.repo, "rm", "-q", "AuraMaster.toc")
+            git(fx.repo, "commit", "-q", "-m", "no toc")
+            on_branch(fx)
+            self.assertNotIn("summary", cfproject.desired(fx.repo, None))
+            self.assertEqual(cfproject.desired(fx.repo, None, ref="work")["summary"],
+                             "Notes from the work branch.")
+
+    def test_readme_text_replaces_the_refs_readme(self):
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d)
+            text = "# Aura Master (Forever)\n\n[docs](docs/usage.md)\n\n## Version History\n\n- 2.3.0 new\n"
+            want = cfproject.desired(fx.repo, None, readme_text=text)
+            self.assertEqual(want["name"], "Aura Master (Forever)")
+            self.assertIn("2.3.0 new", want["description"])
+            self.assertIn("/blob/master/docs/usage.md", want["description"])
+            self.assertEqual(want["summary"], NOTES_NEW)
+
+
+class ApprovalTest(unittest.TestCase):
+    """The owner's yes, stored per field, and what an apply may still write against it."""
+
+    WANT = {"name": "X (Retail)", "summary": "s2", "slug": "ka0s-x", "license": "MIT",
+            "description": "# X\n\nThe window fades in.\n"}
+    LIVE = {"name": "X", "summary": "s1", "slug": "x", "license": "MIT", "description": "# X\n\nOld.\n"}
+
+    def approve(self, want=None, live=None, **kw):
+        want = want or self.WANT
+        return cfproject.approval("X", cfproject.diff(live or self.LIVE, want), **kw)
+
+    def gate(self, approval, want=None, live=None):
+        return cfproject.gate(cfproject.diff(live or self.LIVE, want or self.WANT), approval)
+
+    def test_approval_holds_the_update_rows_only(self):
+        a = self.approve()
+        self.assertEqual(sorted(a["fields"]), ["description", "name", "summary"])
+        self.assertEqual(a["fields"]["summary"], "s2")
+        self.assertEqual(a["fields"]["description"], cfproject.description_hash(self.WANT["description"]))
+        self.assertEqual(cfproject.validate_approval(a, "X"), [])
+
+    def test_everything_as_approved_is_written(self):
+        got = self.gate(self.approve())
+        self.assertEqual(got["write"], ["name", "summary", "description"])
+        self.assertEqual(got["left"], [])
+
+    def test_description_matches_by_words_and_links(self):
+        a = self.approve()
+        same = dict(self.WANT, description="# X\r\n\r\nThe window\r\nfades in.\r\n")
+        self.assertIn("description", self.gate(a, same)["write"])
+        other = dict(self.WANT, description="# X\n\nThe window slides in.\n")
+        got = self.gate(a, other)
+        self.assertNotIn("description", got["write"])
+        self.assertEqual([x["field"] for x in got["left"]], ["description"])
+        linked = dict(self.WANT, description="# X\n\nThe [window](https://example.com/w) fades in.\n")
+        self.assertNotIn("description", self.gate(a, linked)["write"])
+
+    def test_a_field_not_shown_is_left_alone(self):
+        got = self.gate(self.approve(), dict(self.WANT, license="GPL"))
+        self.assertNotIn("license", got["write"])
+        self.assertEqual([x["field"] for x in got["left"]], ["license"])
+
+    def test_a_changed_expected_value_is_left_alone(self):
+        got = self.gate(self.approve(), dict(self.WANT, summary="s3"))
+        self.assertEqual(got["write"], ["name", "description"])
+        self.assertEqual([x["field"] for x in got["left"]], ["summary"])
+
+    def test_a_page_already_matching_writes_nothing(self):
+        a = self.approve()
+        live = dict(self.LIVE, name="X (Retail)", summary="s2", description=self.WANT["description"])
+        self.assertEqual(self.gate(a, live=live), {"write": [], "left": []})
+
+    def test_an_unread_field_is_left_not_passed(self):
+        live = {k: v for k, v in self.LIVE.items() if k not in ("summary", "license")}
+        got = self.gate(self.approve(), live=live)
+        self.assertEqual([x["field"] for x in got["left"]], ["summary", "license"])
+
+    def test_an_approved_field_now_refused_or_unmanaged_is_left(self):
+        a = self.approve()
+        refused = dict(self.WANT, refused={"summary": "too long"})
+        self.assertEqual([x["field"] for x in self.gate(a, refused)["left"]], ["summary"])
+        gone = {k: v for k, v in self.WANT.items() if k != "summary"}
+        self.assertEqual([x["field"] for x in self.gate(a, gone)["left"]], ["summary"])
+
+    def test_the_slug_is_never_approved_or_written(self):
+        a = self.approve()
+        self.assertNotIn("slug", a["fields"])
+        a["fields"]["slug"] = "ka0s-x"
+        self.assertTrue(any("slug" in e for e in cfproject.validate_approval(a, "X")))
+        self.assertNotIn("slug", self.gate(self.approve())["write"])
+
+    def test_the_logo_is_approved_by_the_repo_files_hash(self):
+        def want(sha):
+            return dict(self.WANT, logo={"path": "p", "sha256": sha, "recorded": "0" * 64})
+        a = self.approve(want("a" * 64))
+        self.assertEqual(a["fields"]["logo"], "a" * 64)
+        self.assertIn("logo", self.gate(a, want("a" * 64))["write"])
+        self.assertNotIn("logo", self.gate(a, want("b" * 64))["write"])
+
+    def test_a_null_value_can_be_approved(self):
+        a = self.approve({"donation": None}, {"donation": "https://example.com"})
+        self.assertEqual(a["fields"], {"donation": None})
+        self.assertEqual(self.gate(a, {"donation": None}, {"donation": "https://example.com"})["write"],
+                         ["donation"])
+
+    def test_a_preview_readme_always_lists_the_description(self):
+        live = dict(self.LIVE, description=self.WANT["description"])
+        self.assertNotIn("description", self.approve(live=live)["fields"])
+        self.assertIn("description", self.approve(live=live, preview=True)["fields"])
+        # Not one that cannot be written, though.
+        refused = dict(self.WANT, refused={"description": "no owner"})
+        self.assertNotIn("description", self.approve(refused, preview=True)["fields"])
+
+    def test_validate_approval(self):
+        good = self.approve()
+        for bad in ([], dict(good, schemaVersion=2), dict(good, fields=[]), dict(good, addon="Y"),
+                    dict(good, fields={"bogus": 1}), dict(good, fields={"description": "plain text"})):
+            self.assertTrue(cfproject.validate_approval(bad, "X"), bad)
+
+
+class SpecTest(unittest.TestCase):
+    """The command spec's half of the preview and approval rules."""
+
+    def setUp(self):
+        path = os.path.join(os.path.dirname(HERE), "commands", "wow-update-curseforge-project.md")
+        with open(path, encoding="utf-8") as f:
+            self.text = " ".join(f.read().split())
+
+    def test_apply_refuses_a_preview(self):
+        self.assertIn("**Refuse these, and stop before opening the browser:** `ref=` or `readme=` with `apply`",
+                      self.text)
+        self.assertIn("write anything to CurseForge from a preview", self.text)
+
+    def test_only_an_approval_skips_the_question(self):
+        self.assertIn("without `approved=`, `apply` always asks", self.text)
+        self.assertIn("cf-diff <path> <live.json> --approved <file>", self.text)
+        self.assertIn("**Never write these and never ask about them.**", self.text)
+
+
 if __name__ == "__main__":
     unittest.main()

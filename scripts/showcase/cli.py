@@ -15,12 +15,20 @@ Every subcommand prints one JSON object on stdout. Exit codes:
   readme-screenshots <repo> <items.json> [--hero <url> --hero-alt <alt>]
                                              rewrite the README's ## Screenshots section in place;
                                              --hero also puts that image below the badges
-  describe <repo>                            the CurseForge description: the default branch's README
+  describe <repo> [--ref R] [--readme FILE]  the CurseForge description: the default branch's README
                                              with absolute links (refuses on a dirty README or TOC)
   staleness <repo>                           UI commits (core/ modules/ settings/ ui/ *.xml, not
                                              libs/ or tests/) from capture.commit to HEAD
-  cf-desired <repo>                          the CurseForge project fields the repo wants
-  cf-diff <repo> <live.json>                 those fields against a live read
+  cf-desired <repo> [--ref R] [--readme FILE]
+                                             the CurseForge project fields the repo wants
+  cf-diff <repo> <live.json> [--ref R] [--readme FILE] [--save-approval FILE | --approved FILE]
+                                             those fields against a live read. --ref reads another
+                                             branch and --readme stands in for its README (a preview;
+                                             links still name the default branch). --save-approval
+                                             writes each changing field with its expected value;
+                                             --approved adds `write` (the fields still as approved)
+                                             and `left` (every other difference), and refuses the
+                                             preview options
   cf-seed <repo> <live.json> [--write]       a docs/curseforge.json seeded from a live read, plus
                                              relations suggested by the TOC; --write creates the file
                                              (refused when it already exists)
@@ -231,20 +239,43 @@ def _owner_repo(repo_dir):
     raise CliError("cannot tell the GitHub owner/repo of %s (no github origin, no roster row)" % repo_dir)
 
 
+def _source_ref(args, repo_dir):
+    """(the default branch, the ref to read): --ref when given, checked, else the default branch."""
+    branch = repo.default_branch(repo_dir)
+    if args.ref is None:
+        return branch, branch
+    if not repo.has_commit(repo_dir, args.ref):
+        raise CliError("no such branch or commit in %s: %s" % (repo_dir, args.ref))
+    return branch, args.ref
+
+
+def _readme_text(args):
+    """The --readme file's text, or None when the option is not given."""
+    if args.readme is None:
+        return None
+    try:
+        with open(args.readme, encoding="utf-8", newline="") as f:
+            return f.read()
+    except (OSError, ValueError) as e:
+        raise CliError("cannot read %s: %s" % (args.readme, e))
+
+
 def cmd_describe(args):
     repo_dir = _repo_path(args.repo)
-    branch = repo.default_branch(repo_dir)
-    toc = _toc_name(repo_dir, branch)
+    branch, ref = _source_ref(args, repo_dir)
+    toc = _toc_name(repo_dir, ref)
     dirty = repo.dirty(repo_dir, ["README.md"] + ([toc] if toc else []))
     if dirty:
         raise CliError("uncommitted changes in %s; commit and merge them to %s first, the description "
                        "is published from %s" % (", ".join(dirty), branch, branch),
                        code=EXIT_DIRTY, dirty=dirty)
-    text = repo.read_at(repo_dir, "README.md", branch)
+    text = _readme_text(args)
     if text is None:
-        raise CliError("no README.md on %s" % branch)
+        text = repo.read_at(repo_dir, "README.md", ref)
+    if text is None:
+        raise CliError("no README.md on %s" % ref)
     owner_repo = _owner_repo(repo_dir)
-    return EXIT_OK, {"ok": True, "branch": branch, "toc": toc, "repo": owner_repo,
+    return EXIT_OK, {"ok": True, "branch": branch, "ref": ref, "toc": toc, "repo": owner_repo,
                      "description": readme.absolutize_links(text, owner_repo, branch)}
 
 
@@ -277,35 +308,68 @@ def _cfproject():
     return cfproject
 
 
-def _cf_json(repo_dir):
-    text = repo.read_at(repo_dir, CF_JSON)
+def _cf_json(repo_dir, ref):
+    text = repo.read_at(repo_dir, CF_JSON, ref)
     if text is None:
         return None
     try:
         return json.loads(text)
     except ValueError as e:
-        raise CliError("%s on the default branch is not JSON: %s" % (CF_JSON, e))
+        raise CliError("%s on %s is not JSON: %s" % (CF_JSON, ref, e))
 
 
 def cmd_cf_desired(args):
     cfproject = _cfproject()
     repo_dir = _repo_path(args.repo)
-    want = cfproject.desired(repo_dir, _cf_json(repo_dir))
-    toc = _toc_name(repo_dir)
-    return EXIT_OK, {"ok": True, "desired": want,
+    branch, ref = _source_ref(args, repo_dir)
+    want = cfproject.desired(repo_dir, _cf_json(repo_dir, ref), ref=ref, readme_text=_readme_text(args))
+    toc = _toc_name(repo_dir, ref)
+    return EXIT_OK, {"ok": True, "branch": branch, "ref": ref, "desired": want,
                      "dirty": repo.dirty(repo_dir, ["README.md", CF_JSON] + ([toc] if toc else []))}
+
+
+def _approval(cfproject, path, addon):
+    """An approval file, checked; a bad one is an error, so nothing is ever written from it."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise CliError("cannot read %s: %s" % (path, e))
+    errors = cfproject.validate_approval(data, addon)
+    if errors:
+        raise CliError("; ".join(errors), path=path)
+    return data
 
 
 def cmd_cf_diff(args):
     cfproject = _cfproject()
     repo_dir = _repo_path(args.repo)
+    addon = os.path.basename(repo_dir)
+    if args.approved is not None and (args.ref or args.readme or args.save_approval):
+        raise CliError("--approved is for apply, which publishes the default branch as merged; it takes "
+                       "no --ref, --readme or --save-approval")
+    branch, ref = _source_ref(args, repo_dir)
+    approved = _approval(cfproject, args.approved, addon) if args.approved is not None else None
     try:
         with open(args.live, encoding="utf-8") as f:
             live = json.load(f)
     except (OSError, ValueError) as e:
         raise CliError("cannot read %s: %s" % (args.live, e))
-    rows = cfproject.diff(live, cfproject.desired(repo_dir, _cf_json(repo_dir)))
-    return EXIT_OK, {"ok": True, "rows": rows}
+    if not isinstance(live, dict):
+        raise CliError("%s must hold a JSON object" % args.live)
+    text = _readme_text(args)
+    rows = cfproject.diff(live, cfproject.desired(repo_dir, _cf_json(repo_dir, ref), ref=ref,
+                                                  readme_text=text))
+    head = repo._run(repo_dir, "rev-parse", ref + "^{commit}")
+    out = {"ok": True, "addon": addon, "branch": branch, "ref": ref,
+           "commit": head.stdout.decode().strip() if head is not None and head.returncode == 0 else None,
+           "preview": text is not None or ref != branch, "rows": rows}
+    if args.save_approval:
+        spec.write_json(args.save_approval, cfproject.approval(addon, rows, preview=text is not None))
+        out["approval"] = args.save_approval
+    if approved is not None:
+        out.update(cfproject.gate(rows, approved))
+    return EXIT_OK, out
 
 
 def cmd_cf_seed(args):
@@ -417,8 +481,17 @@ def _parser():
     s = sub.add_parser("scope")
     s.add_argument("--roster")
     s.add_argument("targets", nargs="*")
-    for name in ("validate", "match", "describe", "staleness", "cf-desired") + RENDER_COMMANDS:
+    for name in ("validate", "match", "staleness") + RENDER_COMMANDS:
         sub.add_parser(name).add_argument("repo")
+    for name in ("describe", "cf-desired", "cf-diff"):
+        s = sub.add_parser(name)
+        s.add_argument("repo")
+        s.add_argument("--ref")
+        s.add_argument("--readme")
+        if name == "cf-diff":
+            s.add_argument("live")
+            s.add_argument("--save-approval", dest="save_approval")
+            s.add_argument("--approved")
     s = sub.add_parser("anim-check")
     s.add_argument("file")
     s.add_argument("--like")
@@ -427,9 +500,6 @@ def _parser():
     s.add_argument("items")
     s.add_argument("--hero")
     s.add_argument("--hero-alt", dest="hero_alt")
-    s = sub.add_parser("cf-diff")
-    s.add_argument("repo")
-    s.add_argument("live")
     s = sub.add_parser("cf-seed")
     s.add_argument("repo")
     s.add_argument("live")

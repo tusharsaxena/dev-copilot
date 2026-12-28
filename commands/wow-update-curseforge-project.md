@@ -1,6 +1,6 @@
 ---
-description: Make a Ka0s addon's CurseForge project settings match its repo. Reads the default branch as merged (the README's H1 as the project name, TOC Notes and X-License, the README as the description with absolute links, the roster's repository URL, and the CurseForge-only settings in docs/curseforge.json), reads the live project on authors.curseforge.com through the browser, and shows a per-field diff. check writes nothing to CurseForge; apply changes exactly what check showed, tab by tab, after you confirm, and reads each tab back. Seeds docs/curseforge.json from the live project when it is missing. Never changes the slug (it checks the ka0s-<name> form and puts it back if the site rewrites it), Members or Files. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
-argument-hint: [check | apply] [all | <Addon>...] [--logo] [commit]
+description: Make a Ka0s addon's CurseForge project settings match its repo. Reads the default branch as merged (the README's H1 as the project name, TOC Notes and X-License, the README as the description with absolute links, the roster's repository URL, and the CurseForge-only settings in docs/curseforge.json), reads the live project on authors.curseforge.com through the browser, and shows a per-field diff. check writes nothing to CurseForge; apply changes exactly what check showed, tab by tab, after you confirm, and reads each tab back. check ref=<branch> readme=<file> previews the page as it will be after a merge and a bump, and apply approved=<file> writes only the rows the owner already said yes to, at the values they were shown, without asking again. Seeds docs/curseforge.json from the live project when it is missing. Never changes the slug (it checks the ka0s-<name> form and puts it back if the site rewrites it), Members or Files. The scope is the addon at the cwd, the addons you name, or all. Commits only with commit.
+argument-hint: [check | apply] [all | <Addon>...] [--logo] [ref=<branch>] [readme=<file>] [approved=<file>] [commit]
 allowed-tools: [Bash, Read, Write, Edit, AskUserQuestion, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_navigate_back, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_fill_form, mcp__plugin_playwright_playwright__browser_select_option, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_hover, mcp__plugin_playwright_playwright__browser_file_upload, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_wait_for, mcp__plugin_playwright_playwright__browser_handle_dialog, mcp__plugin_playwright_playwright__browser_tabs, mcp__plugin_playwright_playwright__browser_console_messages]
 ---
 
@@ -8,11 +8,12 @@ Make a Ka0s addon's CurseForge project settings match its repo: name, summary, d
 categories, license, source, relations and the rest, for one addon, several, or the whole roster.
 
 **The repo's default branch, as merged, is the source of truth.** Every repo value is read with
-`git show <default branch>:<path>`, never from the working tree or a feature branch. Run this once
+`git show <default branch>:<path>`, never from the working tree or a feature branch. The one exception
+is a `check` with `ref=` or `readme=`, a preview that never writes to CurseForge. Run `apply` once
 everything is merged and pushed. In a release, its `apply` is the step that
 clears `releasing-§2.B14`: it runs after `/dev-copilot:bump-version`, once the bump commit is merged to
 the default branch and pushed, so the description it writes is the release README with the bump's
-Version History row (`releasing-§4`, owner ruling of 2026-12-26). The pre-release check reports B14
+Version History row (`releasing-§4`, owner ruling of 2026-12-26). `/dev-copilot:wow-release-checklist` reports B14
 `owed` until then, and is re-run after this command to clear it. Design:
 `docs/superpowers/specs/2026-12-10-update-curseforge-project-design.md` in this plugin.
 
@@ -28,6 +29,7 @@ shares this browser session and runs this command's `## Description sync` after 
   name (Step 6 puts it back before Save);
 - open the **Members** or **Files** tabs to change anything (files and releases are the packager's job);
 - save a field the owner did not see in the diff, or save a half-filled form;
+- write anything to CurseForge from a preview (`ref=` or `readme=`);
 - write a CurseForge field from a missing or empty repo value (missing means **unmanaged**, never
   "clear it");
 - create a project.
@@ -49,8 +51,21 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
   which is never published), or one or more addon names as the roster's Folder column writes them
   (`AuraMaster`, `KickCD`).
 - **`--logo`:** with `apply`, upload the repo logo even when its sha256 matches the recorded one.
+- **`ref=<branch>`** (with `check` only): read every repo value from this branch instead of the default
+  branch. Absolute links still name the default branch, because that is where they will live.
+- **`readme=<file>`** (with `check` only, one addon): use this file as the README. A release passes the
+  output of `prerelease.py readme-after-bump`, so the diff shows the page as it will be after the bump.
+- **`approved=<file>`** (with `apply` only, one addon): the approval file a `check` wrote (Step 5), which
+  the owner has since said yes to. It replaces Step 6's question. Never pass or accept one the owner has
+  not answered, and never write or edit one by hand.
 - **`commit`:** commit the repo files this run writes (Step 9). Without it, leave them uncommitted and
   list them.
+
+**Refuse these, and stop before opening the browser:** `ref=` or `readme=` with `apply` ("`apply`
+publishes the default branch as merged; `ref=` and `readme=` are for `check`"); `approved=` with `check`,
+or with no mode; `approved=` with `--logo`, which would upload a logo the owner was not shown; `readme=`
+or `approved=` with more than one addon. With `ref=` or `readme=` and no mode, run `check` and do not
+offer `apply`.
 
 Any other word: say which one and stop.
 
@@ -64,8 +79,10 @@ Run `ka0s-showcase scope <scope words>` (if the bare name is not found,
   the final report. Never guess an id.
 - An addon whose `path` does not exist is not checked out: skip it and name it.
 
-Then, per addon, run `ka0s-showcase cf-desired <path>`. It prints `desired` (the fields the default
-branch asks for) and `dirty` (any of `README.md`, the TOC or `docs/curseforge.json` with uncommitted
+Then, per addon, run `ka0s-showcase cf-desired <path>`, adding `--ref <branch>` for `ref=` and
+`--readme <file>` for `readme=`. A branch or file that does not exist is exit 2: print its `errors` and
+stop. It prints `desired` (the fields the default
+branch, or that ref, asks for) and `dirty` (any of `README.md`, the TOC or `docs/curseforge.json` with uncommitted
 changes). **If `dirty` is not empty, refuse this addon** and say which files: "README.md has
 uncommitted changes; commit and merge them to master first, CurseForge is published from master." A
 dirty working tree means the owner is mid-change, and publishing master would silently drop it. With
@@ -84,6 +101,9 @@ What `desired` holds, and where each value comes from:
 | Logo | `logo` | `media/logos/<folder lowercased>.logo.png`, compared by sha256 against `logo.sha256` in `docs/curseforge.json` |
 | Categories, flags, wiki, donation, other socials, relations | `mainCategory`, `additionalCategories`, `allowComments`, `unlisted`, `projectPages`, `thirdPartyDistribution`, `automaticPackaging`, `wiki`, `donation`, `socials`, `relations` | `docs/curseforge.json` on the default branch |
 
+With `ref=`, read "the default branch" in this table as that branch. With `readme=`, the name and the
+description come from that file.
+
 A key `desired` leaves out is unmanaged. Values that must not be written are under `desired.refused`
 with the reason; they show in the diff as `refused: <reason>` and are never written.
 
@@ -96,6 +116,8 @@ Navigate to `https://authors.curseforge.com/#/projects/<projectId>/general` with
 - **Logged out** (a sign-in page or a login button): tell the owner "Please log in to CurseForge in the
   browser window I opened, then tell me when you are done." Wait for their answer, then snapshot again.
   Never type credentials, never ask for them, and never try another login route.
+  **With `approved=`**, do not wait: stop, and say the login was lost and which fields were already
+  written.
 - **Not the owner's project** (an access error, or a different project's name): skip the addon and
   name it.
 
@@ -123,7 +145,10 @@ reading never changes anything; leave a tab without saving.
 
 ### Seeding `docs/curseforge.json`
 
-When the addon has no `docs/curseforge.json` on its default branch and none in the working tree, seed
+**Never seed with `ref=`, `readme=` or `approved=`, or in orchestrated mode.** Say the file is missing and
+go on: the fields it would manage show as `unmanaged`.
+
+Otherwise, when the addon has no `docs/curseforge.json` on its default branch and none in the working tree, seed
 it now, so the first `apply` changes only the TOC- and README-sourced fields:
 
 1. Run `ka0s-showcase cf-seed <path> <live.json>`. It prints the seeded file (`curseforge`: the live
@@ -156,7 +181,8 @@ included, with each relative link made absolute
 (`https://github.com/<owner>/<repo>/blob/<branch>/<path>` for links,
 `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>` for images), pure `#anchor` links and
 absolute URLs untouched. This section is the one procedure for it; the showcase's `upload` runs it as
-written, except that it does not ask in step 4 (the owner's standing approval, 2026-12-11).
+written, except that it does not ask in step 4 (the owner's standing approval, 2026-12-11). `apply
+approved=<file>` does not ask in step 4 either: the owner's yes is in that file.
 
 The README's shape is `/dev-copilot:wow-readme`'s, the one home for the README rules; this command
 publishes the README as merged and never edits it.
@@ -175,7 +201,8 @@ publishes the README as merged and never edits it.
    `%2F` decoded, an ellipsis for `...`, a trailing `/` on some links, a URL repeated when it is its
    own link text, no fence language), and none of that is a change. Equal: report `same` and stop.
 4. Show the owner the word diff and ask to replace the description. Declined: stop. Run from the
-   showcase's `upload`, print the diff and go on without asking.
+   showcase's `upload`, print the diff and go on without asking. With `approved=`, do the same, but only
+   when Step 6 lists `description` under `write`.
 5. Replace the **whole** Markdown text with `description`: put the text into the Markdown editor's input
    in one fill (`browser_fill_form` or `browser_type` on the Markdown text area, or a
    `browser_evaluate` that sets its value and fires the editor's input event), never by typing it key
@@ -195,7 +222,9 @@ publishes the README as merged and never edits it.
 
 ## Step 5 — `check`
 
-Run `ka0s-showcase cf-diff <path> <live.json>`. It prints `rows`: one per field, in tab order, with
+Run `ka0s-showcase cf-diff <path> <live.json> > <scratchpad>/cf-<folder>/check.json`, adding the same
+`--ref` and `--readme` as Step 2, and read that file. It holds `addon`, `ref`, `commit` (what the repo side was
+read at), `preview` and `rows`: one per field, in tab order, with
 `field`, `live`, `repo` and `action`, which is one of:
 
 - `same`: nothing to do. The license compares without case and without a trailing "License" (the
@@ -218,12 +247,24 @@ History" to "Loot History (Retail and Forever)") is still an update; say what ch
 
 `check` writes nothing to CurseForge. It may have seeded `docs/curseforge.json` (Step 4).
 
+### The approval file
+
+Every `check` also gives `cf-diff` `--save-approval <scratchpad>/cf-<folder>/approved.json`. It
+writes the `update` rows, each with the exact value `apply` would set. The description is kept as a hash of its words and links, the same comparison
+`cf-diff` makes, and the logo as the repo file's sha256. With `readme=` the description is always in it,
+because the bump always adds a Version History row; list it as a row that will change even when its action
+is `same`. The slug, and `refused`, `unread` and `unmanaged` fields, are never in it.
+
+The file approves nothing by itself. It becomes the owner's yes only when they have been shown these rows
+and said yes to them. Read a tab again before showing the rows if it left an `unread` one.
+
 ## Step 6 — `apply`
 
 `apply` changes exactly the `update` rows `check` just printed, for one addon at a time.
 
 1. Ask the owner to confirm the addon's update rows (AskUserQuestion: apply all, pick rows, or skip the
-   addon). With `all`, ask once per addon, never once for the run.
+   addon). With `all`, ask once per addon, never once for the run. **With `approved=<file>`, do not
+   ask:** follow `### With approved=` below, and treat its `write` list as the confirmed rows.
 2. Work **tab by tab**, in the order General, License, Source, Default Relations, Description, opening
    only the tabs that hold a confirmed row:
    - Set every confirmed field on the tab and nothing else. Leave Slug alone.
@@ -257,12 +298,42 @@ History" to "Loot History (Retail and Forever)") is still an update; say what ch
 4. Print the per-addon result: each field `updated`, `did not stick`, `not applied` or `skipped by the
    owner`.
 
+### With `approved=`
+
+The owner said yes to these rows before the merge. `apply` may write those, at the values they were shown,
+and nothing else.
+
+1. Before the browser opens, check that the addon is on its default branch, because a logo upload commits
+   there. If not, stop and say so. Step 2's dirty refusal holds as usual.
+2. Read the live project again (Step 4). Never reuse the `live.json` from before the question.
+3. Run `ka0s-showcase cf-diff <path> <live.json> --approved <file>`. Exit 2 means the file is broken or is
+   for another addon, or `--ref` or `--readme` was passed with it: stop and write nothing. Otherwise it adds
+   two lists to the rows:
+   - `write`: the approved fields that still differ and whose repo value is still the approved one.
+   - `left`: every other difference, with its reason. That is a field that was not in the list, a repo value
+     that is no longer the approved one, a field that could not be read, or an approved field that can no
+     longer be written. **Never write these and never ask about them.** Report each one. The re-check that
+     follows sees them too, and stops the release tag.
+4. An empty `write` means there is nothing to save. Save no tab. Report `left` if it has anything.
+5. Set the `write` fields by the steps above: tab by tab, with the slug guard, the snapshot and the
+   read-back. The logo is uploaded only when `logo` is in `write`.
+6. **Stop at the first failure:** the login is lost, a field cannot be set, a save does not go through, a
+   field did not stick, or the slug changed. Open no further tab. Say what was written, what did not stick
+   and what was not reached. If a logo upload was already confirmed, still record its hash and commit it, so
+   the next run does not upload it again.
+7. When every tab is saved, commit the logo record if a logo was uploaded (Step 9), because the diff reads
+   the recorded hash from the default branch. Then read the project once more and run the same
+   `cf-diff --approved` again. `write` must be empty. If it is not, those fields did not stick.
+
 ## Step 7 — `all`
 
 `all` runs Steps 2 to 6 addon by addon in roster order, over the one browser login, with one
 confirmation per addon. A refusal or failure on one addon is reported and the run goes on with the next.
 The final report lists, per addon: the result, any skipped addon (no project id, not checked out, dirty
 sources, owner skipped) with its reason, and any repo file written.
+
+`readme=` and `approved=` take one addon, so a release that covers several runs this command once per
+addon, one after another, never side by side: the browser is one shared window.
 
 ## Step 8 — Report
 
@@ -280,4 +351,25 @@ With `commit`, commit each addon's written files in that addon's repo, on its cu
 explicit path (`git add docs/curseforge.json docs/ARCHITECTURE.md`): one commit per addon, subject
 `Seed CurseForge project settings` or `Record CurseForge logo upload`, with the session's attribution
 trailers. Never push, never merge, never commit anything else in the addon. Without `commit`, write the
-files and list them.
+files and list them. With `ref=` or `readme=` there is nothing to commit.
+
+## Orchestrated mode
+
+`/dev-copilot:wow-release` runs this command twice, in the main session, because the browser is a shared
+window. The `orchestrated` word turns this mode on, and so does `approved=`. Follow "Orchestrated mode" in
+`<root>/orchestration/CONTRACT.md` (`root=` from `dev-copilot-profile`), with these differences.
+
+- **`check ref=<branch> readme=<file>`, before the owner is asked.** It writes nothing in the repo and
+  nothing to CurseForge, and it never offers `apply`. A logged-out browser is found here: ask the owner to log
+  in, as in Step 3. That is a request to act, not a ruling. Return `check.json` and `approved.json` under
+  `evidence`, and the rows that will change under `summary`.
+- **`apply approved=<file> commit`, after the yes.** Follow `### With approved=`. The yes covers exactly the
+  listed rows. Running an orchestrator is the owner's ask for the local commit in Step 9, never for a push.
+- **`check` after the last save.** A plain `check` of the default branch, with no `ref=` or `readme=`. Its
+  `check.json` is the `curseforge=<file>` that `/dev-copilot:wow-release-checklist` reads for
+  `releasing-§2.B14`. Its `preview` must be `false`.
+- **Status.** `n/a` for an addon with no CurseForge project id (never published). `unchanged` when `write` was
+  empty. `done` when every `write` field read back. `failed` for a refusal (bad arguments, a dirty source, a
+  bad approval file, not the owner's project) or a stop in `### With approved=`. A `left` row is not a
+  failure: name each one, with its reason, in `summary`.
+- **By hand, nothing changes:** without `approved=`, `apply` always asks.
