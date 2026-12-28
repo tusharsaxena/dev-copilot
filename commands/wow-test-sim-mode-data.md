@@ -1,5 +1,5 @@
 ---
-description: Re-look at a Ka0s addon's test mode (preview) and sim mode data and scenario coverage against everything the addon actually draws, and close the gaps. Phase 1 (the default, read-only on addon code) inventories the test-mode data sets, the unlock preview, the simulator's scenarios and steps, the sample people and the suites, maps them against every player-visible feature, state and edge case (empty, full and overflow, every display mode and rendering option, both clients where dual-client, Retail secret values, combat), checks them against the fetched standard (preview-mode and its neighbors, cited, never copied), and writes the coverage matrix and a prioritized fix list to docs/test-sim/<YYYY-MM-DD>/. Phase 2 runs once the owner approves the fix list, or at once with `release`, which is how bump-version runs it; it adds the data and scenarios with a characterization test first, smoke rows with blank Results and the docs, behind a green gate. Commits only when passed `commit` or `release`.
+description: Re-look at a Ka0s addon's test mode (preview) and sim mode data and scenario coverage against everything the addon actually draws, and close the gaps. Phase 1 (the default, read-only on addon code) inventories the test-mode data sets, the unlock preview, the simulator's scenarios and steps, the sample people and the suites, maps them against every player-visible feature, state and edge case (empty, full and overflow, every display mode and rendering option, both clients where dual-client, Retail secret values, combat), checks them against the fetched standard (preview-mode and its neighbors, cited, never copied), and writes the coverage matrix and a prioritized fix list to docs/test-sim/<YYYY-MM-DD>/. Phase 2 runs once the owner approves the fix list, or at once with `release`, which is how wow-pre-release runs it; it adds the data and scenarios with a characterization test first, smoke rows with blank Results and the docs, behind a green gate. Commits only when passed `commit` or `release`.
 argument-hint: [focus area] [execute] [release] [commit]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch, AskUserQuestion]
 ---
@@ -30,7 +30,7 @@ call into a revert. The one run without the stop is `release` (below), where the
   matrix to that part. The standards check and the inventory still cover the whole addon, because a
   gap's fix usually lands in shared data.
 - **`execute`** runs Phase 2 from the newest bundle's approved fix list.
-- **`release`** is how `/dev-copilot:bump-version` runs this command (its WoW Step 1b), and the owner's ruling of
+- **`release`** is how `/dev-copilot:wow-pre-release` runs this command (its `sim` step), and the owner's ruling of
   2026-12-28 is the approval: Phase 1, then Phase 2 at once, with no stop and no question.
   - It takes every P1, P2 and P3 row it can close in the test and sim data, the scenarios, their suites, the
     smoke rows and the docs. It decides each open point by its own recommendation and writes that down in
@@ -41,6 +41,8 @@ call into a revert. The one run without the stop is `release` (below), where the
     passed, and never pushes or merges. With nothing to fix it still writes and commits the bundle: files 01 to
     03, with `Nothing to fix.` in the third.
   - A focus area does not go with it: a release looks at the whole addon.
+- **`orchestrated`** and **`rulings=<file>`** mean a chain is running this command; see *Orchestrated mode* at the end.
+  They are not a focus area.
 - **`commit`** commits at the end. Without it (or `release`) nothing is staged or committed: Ka0s addon CLAUDE.md
   files forbid committing unasked.
 
@@ -48,14 +50,15 @@ call into a revert. The one run without the stop is `release` (below), where the
 
 | Command | Owns |
 |---|---|
-| `/dev-copilot:bump-version` (its WoW overlay's **Step 1b**, the preview and simulation re-look) | The **release-time answer**: Current / Refreshed / Deferred / Not applicable, taken before the release gate and recorded in the release bundle's `ANALYSIS.md` under `## Preview and simulation data`. This command is the refresh behind that answer: Step 1b runs it with `release`, or reuses its newest bundle when nothing has outdated it. It never writes `ANALYSIS.md` or a release bundle, and never reads the version or bumps it. In the bundle it wrote, the inventory is the files-reviewed list and the Phase 2 commits are the *Refreshed* commits. |
-| `/dev-copilot:wow-automated-tests` | Recording the four-suite battery. This command runs the gate; it never writes `docs/automated-tests/`. |
+| `/dev-copilot:wow-pre-release` | **When the refresh runs before a release.** Its `sim` step runs this command with `release`, or reuses the newest bundle when nothing has outdated it. |
+| `/dev-copilot:wow-automated-tests` (`release=X.Y.Z`) | The **release-time answer**: Current / Refreshed / Deferred / Not applicable, recorded in the release bundle's `ANALYSIS.md` under `## Preview and simulation data` and read from this command's newest bundle. This command is the refresh behind that answer. It never writes `ANALYSIS.md` or a release bundle, and never reads the version or bumps it. In the bundle it wrote, the inventory is the files-reviewed list and the Phase 2 commits are the *Refreshed* commits. |
+| `/dev-copilot:wow-automated-tests`, the battery | Recording the four suites. This command runs the gate; it never writes `docs/automated-tests/`. |
 | `/dev-copilot:wow-standards-audit` | Grading the addon against the standard. This command reads a fresh audit's preview-mode findings if there is one, and checks only the preview and sim surfaces itself. |
 | `/dev-copilot:review` | Code defects. A gap found here that is really a render bug is reported, not fixed under this command. |
-| `/dev-copilot:wow-settings-rework` | Where the *Test mode* and *Sim mode* rows sit in the settings panel. This command checks that they exist and drive the one handler; it does not move them. |
-| `/dev-copilot:wow-settings-coverage` | Whether an element or knob is a setting at all. A coverage run notes a new *what shows* row, or a size whose extremes test mode cannot draw, as a follow-up here; this command adds the data and scenarios that show those states, and never adds a setting. |
+| `/dev-copilot:wow-settings` (`layout`) | Where the *Test mode* and *Sim mode* rows sit in the settings panel. This command checks that they exist and drive the one handler; it does not move them. |
+| `/dev-copilot:wow-settings` (`coverage`) | Whether an element or knob is a setting at all. A coverage run notes a new *what shows* row, or a size whose extremes test mode cannot draw, as a follow-up here; this command adds the data and scenarios that show those states, and never adds a setting. |
 | `/dev-copilot:wow-revendor-libka0s` | What the library draws or answers: the step panel, the strip, the sample people. A gap there is an upstream issue to file, never a local patch. |
-| `/dev-copilot:validate-seeds` | Seed id lists. When sample data names game content the addon also seeds, currency is checked against the seed contract, not re-derived. |
+| `/dev-copilot:wow-validate-seeds` | Seed id lists. When sample data names game content the addon also seeds, currency is checked against the seed contract, not re-derived. |
 
 ## Before anything — confirm this is a WoW repo
 
@@ -240,7 +243,7 @@ can differ, and for each data set and scenario record:
   that Forever lacks, labels that change per client.
 - **Currency of game content per client.** Every item, spell, encounter, instance, currency and affix id
   in the data must exist on the client that draws it, at the patch the TOC `## Interface:` names. Check
-  ids against the addon's seed data or validate-seeds contract where it has one, else against that
+  ids against the addon's seed data or its seed contract (`docs/validate-seeds.md`) where it has one, else against that
   client's wago.tools DB2 (`clients`' section on validating seed data against the client's own DB2). An id you cannot check offline becomes a
   smoke row that reads it in game, never an assumed pass.
 
@@ -416,10 +419,12 @@ Show it in chat in this order:
    - Each touched file's header comment.
 7. **Finish.** Report the fixes landed, the gate's numbers per client, the matrix totals before and after,
    the rows left for later, the side findings left alone, the upstream issues to file, and the smoke rows
-   owed. Say that the next `/dev-copilot:bump-version` takes its Step 1b answer from this
+   owed. Say that the next `/dev-copilot:wow-pre-release` reuses this
    bundle while no later commit changes the addon's code, and runs this command again otherwise.
    - Commit only with `commit` or `release`: one commit per approved fix, each updating the ledger, or one commit for
-     the run when the fixes are small and touch the same files. Never push or merge without the owner's
+     the run when the fixes are small and touch the same files. **The commit that updates the `docs/test-sim/`
+     bundle comes last**, or carries the last fix: a later run counts changes from the last commit that touched the
+     bundle, so a code commit after it makes the bundle look outdated. Never push or merge without the owner's
      word.
 
 ## Pitfalls seen in practice
@@ -444,3 +449,33 @@ Show it in chat in this order:
   mode. Keep it separate in the matrix.
 - **A builder on `math.random`.** Each toggle drew a different sample, so screenshots and smoke rows could
   not be compared. Seed it.
+
+## Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for the
+addon at the cwd. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the
+detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the
+owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this
+section applies.
+
+The arguments are `release orchestrated rulings=<file>`. `release` already asks nothing and commits its
+fixes and its bundle, so only these points change:
+
+- **Does the last run still hold?** Ask `prerelease.py holds --step sim`. It holds only when nothing touched
+  `core/`, `modules/`, `settings/`, `defaults/`, `locales/` or the TOC since the newest bundle, **and** the
+  standard's `preview-mode` section has not changed since the version that bundle names.
+- **A row left for later is also a question.** `release` still writes the reason in `03_FIX_LIST.md`. Save
+  the row as well:
+  - `id: SIM:<bundle date>:<TS-n>`, taken from the **first** bundle that listed the gap. A gap carried forward
+    from an older bundle keeps its old id, and `03_FIX_LIST.md` names that id beside the new row.
+  - `kind: code` when the fix changes what the addon draws, stores or offers as a setting. The step that
+    applies code changes builds it, so the evidence must point at the row in `03_FIX_LIST.md`.
+  - `kind: other` when the fix belongs to the library. Say in the question that a yes means reporting it
+    upstream, which the main session does, and that it is never patched here. `changes_files` is false.
+  - `kind: sim` for anything else that needs the owner's word. The answer comes back to this step.
+- **An open P1 row is `blocks_release: true`**, whatever its kind. P2 and P3 rows are false.
+- **When an earlier P1 no longer exists**, say so in `changes`, so that its question can be closed.
+- **A red baseline (1.7) or a gate that will not go green** returns `failed` with the output.
+- **New smoke rows** have a blank Result and are listed under `owner_only`. You never mark one.
+- An addon with no test mode and no simulator still gets its bundle: `preview-mode` says whether it should
+  have them. Return `n/a` only when the repo is not an addon.

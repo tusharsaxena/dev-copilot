@@ -133,6 +133,22 @@ nothing, say so and make no commit; that can't happen in practice, because every
 
 Push with `git -C <journalRepo> push` only when `push` was given. Otherwise, say the commit is local.
 
+## Orchestrated mode
+
+With `orchestrated` in the arguments, `/dev-copilot:wow-curseforge-journal` runs this command as its `releases` step in
+a subagent. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and
+follow it. For this command:
+
+- **Step 2's own check of the journal repo is the clean-tree rule.** Changes elsewhere in that repo do not stop it. The
+  wrong branch, or an uncommitted change under `journal/curseforge`, returns `failed`, and nothing is touched.
+- It asks nothing, so there is nothing to rule on. It commits the journal path (Step 5), with the chain's
+  `Wow-Chain:` trailer in the block with the attribution lines. **`push` is refused here:** the main session pushes when the
+  owner's own command said so.
+- With `--dry-run` it writes nothing and returns `unchanged` with the report.
+- Put the chat table, the new files and the report file's path in `summary` and `evidence`, and each skipped addon in
+  `changes`. An addon in `errors` is named in `summary`; the run is still `done` for the others. A missing or
+  refused API key is `failed`, and the fix is the owner's.
+
 ## Never
 
 - Never write journal data anywhere except the journal folder: not into the addon, not into this plugin.

@@ -14,13 +14,14 @@ Engineer context for **this** repository, and the hub of its doc set (`documenta
 ## Overview
 
 A **Claude Code plugin**: Markdown command, agent and overlay specs, a stdlib-only Python profile
-detector, overlay checker, CurseForge journal fetcher, roster Clients reader, per-slot Interface
+detector, overlay checker, release helper, CurseForge journal fetcher, roster Clients reader, per-slot Interface
 rewriter and ForeverDB evidence helper, the `scripts/showcase/` package behind the screenshot-showcase and
 CurseForge-project commands (stdlib-only apart from a render step that runs in a managed Pillow +
-Playwright venv outside the repo), two hooks (line endings and bounded runs) with the bounded runner they
+Playwright venv outside the repo), a contract and a Workflow script for the chains
+(`orchestration/`), two hooks (line endings and bounded runs) with the bounded runner they
 point at, and two JSON manifests. There is no compiled code and no package manifest. The root
 `CLAUDE.md` is the full agent brief (purpose, repo profiles, the overlay contract, conventions and
-footguns); `README.md` is the user-facing description of every command; `DEPENDENCIES.md` is the
+footguns); `README.md` is the user-facing description of the plugin, with the WoW skills in `docs/wow-skills.md`; `DEPENDENCIES.md` is the
 toolchain contract. This file holds what those three point at: the file-and-path map, the known
 limitations and the doc register.
 
@@ -33,9 +34,9 @@ command Reads at run time from the detector's `root`.
 **One plugin, two profiles.** Every command first runs `dev-copilot-profile` to classify the repo it is
 in. In a `generic` repo it follows its base spec and never reads WoW text; in a `wow` repo (a Ka0s
 addon, `LibKa0s`, `WowAddonStandards`, or a tooling repo such as this one, which opts in through its
-`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Seventeen of the eighteen
-`wow-*` commands refuse in a generic repo; `wow-new-addon` never refuses, because the addon it
-scaffolds does not exist yet. Eleven of the WoW commands and the WoW review fetch the living
+`.dev-copilot` override) it also applies its `profiles/wow/<name>.md` overlay. Twenty-four of the twenty-six
+`wow-*` commands refuse in a generic repo; `wow-new-addon` and `wow-scaffold` do not, because the addon they
+create does not exist yet. Eleven of the WoW specialists and the WoW review fetch the living
 Ka0s WoW Addon Standard over HTTPS at run time, so the standard can change without a plugin release.
 
 ## Module Map
@@ -77,22 +78,32 @@ which are **addressed by name or path** and therefore breaking to rename.
   its unit test.
   `scripts/bump_interface.py` — rewrites a TOC's `## Interface:` per client slot, Retail first, keeping
   the file's line endings; `scripts/test_bump_interface.py` — its unit test. Both back `wow-bump-interface`.
-- `scripts/foreverdb.py` — the ForeverDB evidence helper a WoW `forever` seed contract runs (the
-  validate-seeds overlay's `Evidence: ForeverDB`): `status` (the newest `vYYYY.MM.DD.N` tag of
+- `scripts/foreverdb.py` — the ForeverDB evidence helper a WoW `forever` seed contract runs (`wow-validate-seeds`,
+  `Evidence: ForeverDB`): `status` (the newest `vYYYY.MM.DD.N` tag of
   `foreverfraddons/forever-db`, GitHub tags API then `git ls-remote`), `fetch` (the tag's TOC and Lua
   files from raw GitHub, or read-only from an install; the TOC Version check; its own reader for the
   generated Lua; the row-count check against `meta.counts`) and `get`. It writes only to
   `${XDG_CACHE_HOME:-~/.cache}/ka0s-seeds/foreverdb/<tag>/`, never into a repo, because the data is
   GPL-3.0. `scripts/test_foreverdb.py` — its unit test, over an invented fixture, with no network.
-- `scripts/prerelease.py` — the pre-release facts helper behind `wow-pre-release-check`: from an addon
-  checkout's HEAD it prints JSON for the mechanical half of releasing-§2 and §3 (the branch, the newest
-  `<X.Y.Z>-release` tag, the smoke rows since it, the LibKa0s provenance against the remote's newest tag,
-  the standard reference and quirks stamps against the current version, the Interface numbers and
-  badges, the version proposal, the schema step, the hot-path files since the newest perf bundle, the
-  screenshots and the `.pkgmeta` player files). Read-only: one `git ls-remote` and one HTTP GET, no
-  writes. `scripts/test_prerelease.py` — its unit test, over throwaway repos, with no network.
+- `scripts/prerelease.py` — the release helper. With no subcommand it prints the mechanical half of
+  releasing-§2 and §3 as JSON for `wow-release-checklist`: the branch, the newest `<X.Y.Z>-release` tag, the
+  smoke rows since it, the LibKa0s provenance against the remote's newest tag, the standard's stamps, the
+  Interface numbers, the version proposal, the schema step, the hot-path files and more. Its subcommands are the
+  tested decisions the orchestrators rest on: `ready [--after-bump]` (may this commit be released), `holds --step`
+  (does a chain step's last result still hold), `state` (where a stopped release stands), `readme-after-bump`,
+  `smoke-dirt`, and the attempt file's `questions`, `waive`, `set-version` and `set-interface`. It writes only
+  `docs/pre-release-checklist/attempt.json`. `scripts/test_prerelease.py` — its unit test, over throwaway
+  repos, with no network.
+- `orchestration/` — what the six orchestrators share. `CONTRACT.md` is how the main session runs a chain, and
+  what `orchestrated` means in a specialist's arguments. `wow-chain.js` is the one Workflow script; the main
+  session launches a scratchpad copy of it, because the tool refuses a path inside the plugin folder. Claude Code
+  loads neither by itself. `scripts/test_wow_chain.py` — runs the script in `node` with stand-in agents, and
+  skips those cases when `node` is missing.
+- `scripts/test_wow_skills.py` — the registry of the WoW skills: the 6 orchestrators, the 19 specialists and each
+  chain. It checks them against the command files, the orchestrators' `## Chain` tables, `docs/wow-skills.md`,
+  the README and this file, and that no live file names a removed skill.
 - `scripts/showcase/` — the stdlib package behind `ka0s-showcase`, used by `wow-screenshot-showcase`,
-  `wow-update-curseforge-project` and `bump-version`'s WoW Step 1c. `cli.py` is the entry point (run as a
+  `wow-update-curseforge-project` and `wow-release-checklist` (`releasing-§2.W3`). `cli.py` is the entry point (run as a
   script; every subcommand prints one JSON object; exit 0 ok, 1 internal error, 2 invalid, 3 venv missing, 4
   dirty source, 5 unbuilt): `scope`, `validate`, `match`, `readme-screenshots`, `describe`, `staleness`, `cf-desired`,
   `cf-diff`, `cf-seed`, `venv-status`, `venv-ensure`, and the render steps `crop|render|anim|social` (`gif` is
@@ -119,36 +130,39 @@ which are **addressed by name or path** and therefore breaking to rename.
   and the line-ending stray count (`wow-revendor-standards`, and the identical copy in
   `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name, `wow-revendor-libka0s`'s `LibKa0s forever:` read (3k) over an invented fixture, and the two CurseForge-page specs
   name only `ka0s-showcase` subcommands that exist, with the showcase running the project command's
-  `## Description sync` by heading, and `wow-settings-coverage`'s `## Scope` roster read over the same
-  fixture, its argument hint, its standard fetch, its bundle and register, and its neighbor tables, and
-  `wow-settings-review`'s the same, with its two code-only steps, its one-file `findings.md` bundle,
-  the deprecated `identify` alias and a check that it never asks for a screenshot or a capture,
-  and `wow-pre-release-check`'s argument hint, roster read, standard fetch, read-only-apart-from-its-record rule (no GitHub issues), its dated `docs/pre-release-checklist/<YYYY-MM-DD>/` record, helper call
-  and every releasing-§2 id, with `bump-version`'s WoW overlay running it as Step 0b, and `wow-readme`'s
-  argument hint, roster read, standard fetch and every README rule named, its Usage counter run over
-  fixture READMEs (the configuration line on its own row and out of the last sub-section's count, CRLF)
-  and its placeholder grep, `sync-docs`' overlay running it and carrying no README rule, the pre-release
-  check running it as B16 (B13 left to doc drift outside the README) and the one-part README editors pointing at it, and `releasing-§2.B14` owed until the bump is merged and pushed (`after bump`, standard v2.142.0), with `bump-version`'s next steps in the release order (bump, merge and push, CurseForge `apply`, re-run the check, tag).
-- `commands/*.md` — **33** slash-command specs (`/dev-copilot:<name>`), each also invocable as a Skill
+  `## Description sync` by heading, and `wow-settings`' argument hint, roster read, standard fetch, every wording check, its stop for rulings
+  and its rule never to ask for a screenshot, and `wow-release-checklist`'s argument hint, roster read, standard
+  fetch, read-only-apart-from-its-record rule (no GitHub issues), its dated record, its helper call and every
+  releasing-§2 id, `wow-debug-coverage`'s stop for rulings, its stable ids and its return to the `debug` step, and the perf note that reaches the release notes, and `wow-readme`'s argument hint, roster read,
+  standard fetch and every README rule named, its Usage counter run over fixture READMEs (the configuration line on
+  its own row and out of the last sub-section's count, CRLF) and its placeholder grep, `sync-docs`' overlay running it
+  and carrying no README rule, the checklist running it as B16 (B13 left to doc drift outside the README) and
+  the one-part README editors pointing at it, `releasing-§2.B14` owed until the bump is merged and pushed, and
+  that the library half of `bump-version`, its generic spec and `finalize`'s docs step kept their full gates.
+- `commands/*.md` — slash-command specs (`/dev-copilot:<name>`), **40 commands**, each also invocable as a Skill
   of the same name:
-  - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
+  - **14 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
     `execution-status`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
-    `issue-fetch-all`, `issue-summary`, `validate-seeds`. Generic core; WoW behavior in an overlay.
-  - **18 WoW-only**: `wow-new-addon`, `wow-bump-interface`, `wow-automated-tests`,
-    `wow-perf-analysis`, `wow-settings-rework`, `wow-settings-coverage`, `wow-settings-review`, `wow-pre-release-check`, `wow-test-sim-mode-data`, `wow-readme`, `wow-revendor-libka0s`, `wow-revendor-standards`, `wow-harvest-standards`,
-    `wow-standards-audit`, `wow-curseforge-releases`, `wow-curseforge-comments`, `wow-screenshot-showcase`,
-    `wow-update-curseforge-project`. Each opens with a guard step (a refusal, or for
-    `wow-new-addon` a nesting check); no overlay.
+    `issue-fetch-all`, `issue-summary`. Generic core; WoW behavior in an overlay.
+  - **26 WoW-only**, with no overlay. Each opens with a guard step: a refusal, or for `wow-new-addon` and
+    `wow-scaffold` a nesting check. `docs/wow-skills.md` says what each does.
+    - **6 orchestrators**, a chain table and no work of their own: `wow-new-addon`, `wow-update`,
+      `wow-pre-release`, `wow-release`, `wow-health`, `wow-curseforge-journal`.
+    - **20 specialists**: `wow-scaffold`, `wow-revendor-libka0s`, `wow-revendor-standards`,
+      `wow-bump-interface`, `wow-standards-audit`, `wow-apply-fixes`, `wow-validate-seeds`,
+      `wow-debug-coverage`, `wow-test-sim-mode-data`, `wow-readme`, `wow-automated-tests`, `wow-perf-analysis`,
+      `wow-release-checklist`, `wow-update-curseforge-project`, `wow-tag-release`, `wow-settings`,
+      `wow-curseforge-releases`, `wow-curseforge-comments`, `wow-screenshot-showcase`, `wow-harvest-standards`.
   - Two are thin **wrappers that dispatch to a subagent**: `review` → `dev-copilot:review`,
-    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. The other thirty-one act directly. `wow-readme` is the one home for the addon README rules, and
-    `sync-docs`' WoW overlay runs its procedure for the README part instead of carrying them.
+    `wow-standards-audit` → `dev-copilot:wow-standards-audit`. `wow-readme` is the one home for the addon README
+    rules, and `sync-docs`' WoW overlay runs its procedure for the README part instead of carrying them.
 - `agents/*.md` — **2** subagent specs: `review` (generic principal-level review → `reviews/<date>/`;
   in a WoW repo, via its overlay, the WoW review → `docs/reviews/<date>/` with `03_SMOKE_TESTS.md`;
   fetches the standard only to keep its own remediation compliant, and does **not** audit) and
   `wow-standards-audit` (read-only compliance audit → `docs/audits/<date>/`, over a three-kind
   rotation rather than addons alone).
-- `profiles/wow/*.md` — **14** WoW overlays: one per shared command that has WoW deltas
-  (`bump-version`, `commit`, `diff`, `finalize`, the six `issue-*`, `run-tests`, `sync-docs`, `validate-seeds`) plus
+- `profiles/wow/*.md` — **13 overlays** for WoW: one per shared command that has WoW deltas
+  (`bump-version`, `commit`, `diff`, `finalize`, the six `issue-*`, `run-tests`, `sync-docs`) plus
   `agent-review.md` for the review agent. `review` (the wrapper) and `execution-status` have none.
   Read by the matching base's Step 0, only when the profile is `wow`.
 - `hooks/hooks.json` — registers both hooks: `PreToolUse(Bash)` → `scripts/bounded-runs-hook.sh` and
@@ -182,7 +196,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   it waits. `scripts/test_bounded_runs.py` — the matcher, the hook script, the runner symlink (and
   that the retired `~/.claude/wow-addon/` dir is never recreated), the `bin/ka0s-bounded` wrapper and
   the runner's timeout.
-- `docs/` — design notes and frozen records kept out of the root docs: this hub, the
+- `docs/` — design notes and frozen records kept out of the root docs: this hub, `docs/wow-skills.md`, the
   `docs/superpowers/` specs and plans, and this repo's own `docs/audits/<date>/` and
   `docs/reviews/<date>/` bundles (see *Documentation map*). Nothing here is loaded by Claude Code.
 - `DEPENDENCIES.md` — the root toolchain contract (`documentation-§7`, read for a
@@ -217,13 +231,18 @@ a breaking change (a major version bump), not a refactor:
   `python3 "<root>/scripts/foreverdb.py" status|fetch`, and their tools read
   `${XDG_CACHE_HOME:-~/.cache}/ka0s-seeds/foreverdb/<tag>/foreverdb.json` from the path `fetch` prints.
 - **`ka0s-showcase`'s subcommands and exit codes** — `commands/wow-screenshot-showcase.md`,
-  `commands/wow-update-curseforge-project.md` and `profiles/wow/bump-version.md` call them by name and
+  `commands/wow-update-curseforge-project.md` and `commands/wow-release-checklist.md` call them by name and
   branch on the exit code; `scripts/test_command_specs.py` fails when a spec names one that does not exist.
 - **`~/.claude/dev-copilot/showcase/venv/`** — the render venv the render subcommands re-exec under;
   moving it strands a configured machine with an exit-3 "venv missing" until `venv-ensure` runs again.
 - **The addon-side paths the CurseForge-page commands own** — `media/screenshots/showcase.json`, its
   `showcase/` outputs and the git-ignored `captures/` folder, and `docs/curseforge.json`. They live in
-  every addon that has run the commands, and the release's Step 1c reads `showcase.json` by path.
+  every addon that has run the commands, and the release checklist reads `showcase.json` by path.
+- **`orchestration/CONTRACT.md`, `orchestration/wow-chain.js` and `scripts/prerelease.py`'s subcommands** — the
+  orchestrators, the specialists' *Orchestrated mode* sections and the chain script name them by path, and the
+  subcommands' exit codes decide whether a release goes on.
+- **`docs/pre-release-checklist/attempt.json` and each record's `result.json` in an addon** — `prerelease.py`
+  finds them by path. Moving either makes a half-finished pre-release look like a new one.
 - **`commands/<name>.md` and `agents/<name>.md` filenames** — the filename **is** the public name:
   `/dev-copilot:<name>`, the Skill `dev-copilot:<name>`, and the subagent `dev-copilot:<name>`. Every
   other repo's docs, plans and memory cite these names.
@@ -250,8 +269,12 @@ a breaking change (a major version bump), not a refactor:
   verifies markers, sections and the Step 0 block, not that every WoW instruction survived; that walk
   is a human or agent reading `4914203^2:commands/<x>.md` section by section.
 - **The runtime-fetch commands need network and a reachable standard.** `wow-standards-audit`,
-  `wow-new-addon`, `wow-revendor-standards`, `wow-settings-rework`, `wow-settings-coverage`, `wow-settings-review`, `wow-pre-release-check`, `wow-test-sim-mode-data` and `wow-readme` hard-stop without it; `review` degrades and says so.
+  `wow-scaffold`, `wow-revendor-standards`, `wow-settings`, `wow-release-checklist`,
+  `wow-debug-coverage`, `wow-test-sim-mode-data` and `wow-readme` hard-stop without it, and so does the chain that runs one; `review` degrades and says so.
   The `issue-*` family stops without an authenticated `gh`.
+- **A chain is run by the main session, not by code.** `wow-chain.js` orders the agents and `prerelease.py` decides
+  what may be released, and both are tested. Following `CONTRACT.md` is judgment: which answers were given, when to
+  stop. Without the Workflow tool the steps run one after another with `Task`.
 - **The CurseForge comments come from an undocumented endpoint.** It is the site's own call, not part
   of the Core API, so it can change without notice. The fetcher reports a shape change per addon and
   continues with the rest; it never falls back to scraping the page.
@@ -277,9 +300,11 @@ tree of executable specs, or a single row for a frozen store.
 | `DEPENDENCIES.md` | The toolchain contract (`documentation-§7`, read per `documentation-§8`) |
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
-| `commands/*.md` (33 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `docs/wow-skills.md` | Every WoW skill, each chain, which one to run, and what they need |
+| `commands/*.md` (40 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
-| `profiles/wow/*.md` (14 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
+| `profiles/wow/*.md` (13 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
+| `orchestration/CONTRACT.md` | How the main session runs a chain: executable, not documentation |
 | `docs/superpowers/` | Frozen design specs and plans with their execution ledgers, named once here rather than per file. It includes the 2026-12-10 `screenshot-showcase` and `update-curseforge-project` designs, their plan, the 2026-12-27 `showcase-animations` design and plan, and the `2026-12-10-screenshot-showcase-mockup/` folder (`slides.html`, `skins.html`, `mkgif.py`), the approved mockup `scripts/showcase/slides.py` ports (its `mkgif.py` animation was replaced by `anim.py`'s hard cuts) |
 | `docs/audits/<date>/` | Frozen bundles of this repo's own documentation-lane audits (audit-review-history), named once here rather than per file |
 | `docs/reviews/<date>/` | Frozen bundles of this repo's own reviews (audit-review-history), named once here rather than per file |

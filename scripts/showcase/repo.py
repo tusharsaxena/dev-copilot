@@ -2,7 +2,8 @@
 
 Everything a CurseForge field is built from is read from the repo's default branch with
 `git show <branch>:<path>`, never from the working tree; `dirty` tells the caller which of
-those paths carry uncommitted changes so it can warn that they will not be published.
+those paths carry uncommitted changes so it can warn that they will not be published. A caller may
+name another ref (the release's preview of a work branch); links still name the default branch.
 """
 
 import os
@@ -37,6 +38,11 @@ def _run(repo, *args):
 def _has_ref(repo, ref):
     r = _run(repo, "rev-parse", "--verify", "--quiet", ref)
     return r is not None and r.returncode == 0
+
+
+def has_commit(repo, ref):
+    """True when ref names a commit in repo, so a mistyped ref is an error and not an empty read."""
+    return not ref.startswith("-") and _has_ref(repo, ref + "^{commit}")
 
 
 def default_branch(repo):

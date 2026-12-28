@@ -6,8 +6,19 @@ Applies on top of `commands/sync-docs.md` when `dev-copilot-profile` reports `pr
 
 - **`kind=addon`** — every section below applies as written. This is the case the rules were written for.
 - **`kind=library`** (`LibKa0s`) — the sections apply wherever their subject exists in the repo. A check whose subject is absent — the `LibKa0s` provenance line (the library does not vendor itself), the diagnostics slash forms, a `COMMANDS` table, a `Schema.lua` — is recorded **not applicable**, never *not run*. The README part runs `/dev-copilot:wow-readme`'s procedure, whose own `kind=library` rule set says which README rules apply. A Ka0s-owned library is the one place `documentation-§1` permits a root `CHANGELOG.md` (and requires it); it is `/dev-copilot:bump-version`'s to write at release, so this command still does not touch it (see `todo-changelog`).
-- **`kind=standards`** (`WowAddonStandards`) and **`kind=tooling`** (this plugin, `dev-copilot`, and the `Ka0sAddonsCommonTasks` workspace) — documentation-and-tooling repos: no Lua, no TOC, nothing shipped to the WoW client. The addon doc structure (`layout-rule`, `architecture-decision`, `claude-decision`, `claude-rewrite`'s stub rule, the `extra` agent-context check), the addon discovery (`discover-project`), slash parity and the diagnostics forms (`command-parity`), schema drift, addon-table API parity and dead exports, the `LibKa0s` provenance line and the Lua-specific comment-citation scope and tokens have no subject here: record them **not applicable** and use the base spec's generic versions of those steps instead (its generic doc layout, discovery, parity axes and comment-citation scope over the repo's own scripts and specs). Still applied: root `DEPENDENCIES.md` is mandatory and evidence-based (read for a documentation-and-tooling repo under `documentation-§8`) — `dependencies-decision`, `stale-facts`' `DEPENDENCIES.md` bullet and `dependencies-rewrite`, where an established `documentation-§8` shape that covers runtime, development and release (release tooling may be a row in an explicit "not used here" list) satisfies the three-way split, so keep it rather than adding an empty section; frozen dated bundles (`docs/audits/`, `docs/reviews/`, and the like) are never edited; the declared line ending (`line-endings`; these repos pin LF); the README part (`readme-rewrite`), which runs `/dev-copilot:wow-readme`'s reduced rule set for a documentation-and-tooling repo (the standard badge unwrapped if the README carries one, and the de-AI pass); the version rule and `todo-changelog`.
+- **`kind=standards`** (`WowAddonStandards`) and **`kind=tooling`** (this plugin, `dev-copilot`, and the `Ka0sAddonsCommonTasks` workspace) — documentation-and-tooling repos: no Lua, no TOC, nothing shipped to the WoW client. The addon doc structure (`layout-rule`, `architecture-decision`, `claude-decision`, `claude-rewrite`'s stub rule, the `extra` agent-context check), the addon discovery (`discover-project`), slash parity and the diagnostics forms (`command-parity`), schema drift, addon-table API parity and dead exports, the `LibKa0s` provenance line and the Lua-specific comment-citation scope and tokens have no subject here: record them **not applicable** and use the base spec's generic versions of those steps instead (its generic doc layout, discovery, parity axes and comment-citation scope over the repo's own scripts and specs). Still applied: root `DEPENDENCIES.md` is mandatory and evidence-based (read for a documentation-and-tooling repo under `documentation-§8`) — `dependencies-decision`, `stale-facts`' `DEPENDENCIES.md` bullet and `dependencies-rewrite`, where an established `documentation-§8` shape that covers runtime, development and release (release tooling may be a row in an explicit "not used here" list) satisfies the three-way split, so keep it rather than adding an empty section; frozen dated bundles (`docs/audits/`, `docs/reviews/`, and the like) are never edited; the declared line ending (`line-endings`; these repos pin LF); the README part (`readme-rewrite`), which runs `/dev-copilot:wow-readme`'s reduced rule set for a documentation-and-tooling repo (the standard badge linked if the README carries one, and the de-AI pass); the version rule and `todo-changelog`.
 - **`kind=standards` only: run the standard's own mechanical gate.** When `scripts/check-standard.sh` exists at the repo root, run `bash scripts/check-standard.sh` during discovery (Step 3), before any rewrite, and record its output. Each `FAIL <check>: <detail>` line it prints is drift: add it to the Step 4 inventory and fix it before writing. A non-zero exit means the docs are not in sync, so do not report the run as clean while the script still fails; re-run it after the rewrite and report the final exit code. Its checks (version stamps, Sections links, citations, the anti-pattern range, the `.gitattributes` body, relative links, CR bytes) are the repo's, not this overlay's: read them from the script's header rather than restating them here. The script is the standard repo's on-demand gate and this command is one of its two documented callers; it is never a commit hook. A repo without the script records the gate **not applicable**.
+
+### Arguments
+
+The base takes none. In a WoW repo the word **`no-readme`** leaves `README.md` to `/dev-copilot:wow-readme`:
+
+- Skip `stale-facts`' README bullet, `command-parity`'s README half, `readme-rewrite`, the de-AI pass in `extra` and `report`'s README line, and make no fact correction in `README.md`. Every other doc is synced as usual.
+- **One README edit stays:** a `LibKa0s` provenance line found only in the README is still moved to `CLAUDE.md` (`claude-rewrite`), because the addon's gate reads it there and `wow-readme` may not write that file.
+- Still read the README. What it claims is evidence for the other docs.
+- Say in the report that the README was not checked, and that `/dev-copilot:wow-readme` checks it.
+
+`orchestrated` and `rulings=<file>` mean an orchestrator's chain is running this command: see *Orchestrated mode* in the last `extra` section. Without `no-readme` and `orchestrated`, nothing changes.
 
 ## layout-rule — replaces
 
@@ -89,7 +100,7 @@ Replaces Step 3's doc-list paragraph and its generated-docs paragraph. The lead-
 
 Find every documentation file: `README.md`, `README.*`, `CLAUDE.md`, `CLAUDE.*.md`, `CLAUDE/*.md`, `DEPENDENCIES.md`, `ARCHITECTURE.md`, `ARCHITECTURE.*.md`, `docs/*.md`, `docs/**/*.md` (the nested **live** ones are `docs/perf-analysis/README.md` and `docs/automated-tests/README.md` / `RESULTS.md`; the `.md` files inside a dated `docs/perf-analysis/<run>/` or `docs/automated-tests/<run>/` bundle are frozen evidence — list the store, not its bundles' contents). List them. `TODO.md` and `CHANGELOG.md` are **not** in the sync set here (see `todo-changelog`).
 
-**Two of them are generated and are not synced by hand:** `docs/test-cases.md` (the inventory the harness emits) and the automated-test record — `docs/automated-tests/RESULTS.md` plus the frozen per-run bundles (`automated-tests-§1`, `automated-tests-§4`). Read both — a count claim elsewhere in the docs must agree with `test-cases.md`, and the newest `RESULTS.md` row dates the record — but never edit their numbers. `test-cases.md` is refreshed by regenerating it; the record is regenerated at **release** by `/dev-copilot:bump-version`. A hand-edited complexity record is worse than an absent one because it reads as measured (anti-pattern #51). If the newest row is older than the last release, that is a **finding** to report, not something to fix here.
+**Two of them are generated and are not synced by hand:** `docs/test-cases.md` (the inventory the harness emits) and the automated-test record — `docs/automated-tests/RESULTS.md` plus the frozen per-run bundles (`automated-tests-§1`, `automated-tests-§4`). Read both — a count claim elsewhere in the docs must agree with `test-cases.md`, and the newest `RESULTS.md` row dates the record — but never edit their numbers. `test-cases.md` is refreshed by regenerating it; the record is regenerated for a **release** by `/dev-copilot:wow-automated-tests` (in `LibKa0s`, by `/dev-copilot:bump-version`). A hand-edited complexity record is worse than an absent one because it reads as measured (anti-pattern #51). If the newest row is older than the last release, that is a **finding** to report, not something to fix here.
 
 ## stale-facts — replaces
 
@@ -248,6 +259,7 @@ Also report any `docs/agent-context.md` deletion and what was migrated.
 ## hard-rules — adds
 
 - **Don't invent features — one exemption.** The README edits `wow-readme`'s Step 3 lists as applying without confirmation (the bundled-library inventory among them, which `documentation-§1` states as a MUST NOT) are not covered by "ask before deleting" — see `readme-rewrite`.
+- **Don't commit — one exception:** *Orchestrated mode*, in the last `extra` section.
 - **Don't bump the version** — in an addon that means: do NOT change `## Version:` in the TOC, the `VERSION` constant in code, or the README badge URL.
 - **Documentation only** — this command does not otherwise edit `.lua`, `.xml`, `.toc`, `.luacheckrc` or `.pkgmeta`. `/dev-copilot:wow-revendor-standards` carries the same boundary for standards citations; the two are written to match, and if they ever disagree, that is the bug.
 - **Never edit `libs/`, `Libs/` or `tests/_kit/`.** They are vendored payloads and must stay byte-identical to their upstream tag — a comment defect in there is fixed upstream and re-vendored, never patched in place.
@@ -257,3 +269,31 @@ Also report any `docs/agent-context.md` deletion and what was migrated.
 ## out-of-scope — replaces
 
 **Files out of scope:** don't touch `LICENSE`, `CHANGELOG.md`, `TODO.md`, or any file that isn't a project doc (apart from the confirmed comment-only corrections, and the `docs/agent-context.md` deletion in `extra`).
+
+## extra — adds
+
+### Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this section applies.
+
+The arguments are `no-readme orchestrated rulings=<file>`. These points change, from Step 4 on:
+
+- **Does the last run still hold?** Ask `prerelease.py holds --step docs` first. It holds when the last sync is known and, since then, only `README.md`, the records under `docs/`, the attempt file and smoke results have changed. A sync that was cut off before it committed is not known, so the analysis runs again.
+- **The ">10 items" question is dropped.** Drift with one right answer is fixed however long the list is, and the `docs/agent-context.md` migration runs as `extra` says.
+- **Everything the spec would ask or only flag is a question:**
+
+| What | `id` | `kind` |
+|---|---|---|
+| A comment citation. The owner names the replacement text; you may recommend one. | `DOCS:<file>:<the token cited>` | `docs` |
+| A documented claim or feature the code does not show | `DOCS:<file>:<the claim in a few words>` | `docs` |
+| A missing doc this command would propose creating (`docs/ARCHITECTURE.md`, the `CLAUDE.md` stub, `DEPENDENCIES.md`), or a full brief sitting in `CLAUDE.md` | `DOCS:missing:<file>` | `docs` |
+| A missing Tier 1 doc. Still never stubbed: a yes means writing it from the code. | `DOCS:missing:<file>` | `docs` |
+| Dead exports. A yes removes them, which is a code change. | `DEAD:<file>:<symbol>` | `code` |
+| A stale generated doc (`docs/test-cases.md`). A yes means regenerating it with its own tool. | `DOCS:generated:<file>` | `docs` |
+
+  Each carries its `file:line`, a recommendation and, where there is one, the `before` and `after`. `changes_files` is true. `blocks_release` is false: once the owner has answered `no` or `leave`, the release checklist lists the finding as ruled (`releasing-§2.B13`), and until then it blocks there. No id holds a line number.
+- **Answers** filed under this step are carried out inside the base's fences: a citation fix is comment-only, and only with the text the owner named.
+- **A stale automated-test record is not a question.** The chain's `tests` step writes a new one.
+- **Drift another command owns** (the quirks files, the README) goes in `summary` with that command's name.
+- **The gate, then the commit.** Run the addon's gate before committing, because a suite may read the docs or the source comments this run changed. Commit the files by name. A red gate returns `failed`, with the edits left in the tree and listed.
+- **When there is no drift, make no commit** and return `unchanged`.

@@ -43,6 +43,7 @@ Decide **which repos** before touching anything. The failure mode is asymmetric:
 Proceed **unasked** only when the answer is certain:
 
 - `$ARGUMENTS` names repos, a path, or `here` — obey it verbatim.
+- `$ARGUMENTS` holds `orchestrated` (and `rulings=<file>`) — an orchestrator's chain is running this command; neither word names a target. See *Orchestrated mode* at the end.
 - `$ARGUMENTS` is empty — the scope is the repo at **cwd**, and only that repo. Never widen on your own initiative; a sibling repo being equally stale is not evidence the user meant it.
 
 `$ARGUMENTS` of `all` means the sibling repos next to this one. Do **not** treat that as blanket approval: build the candidate list, print for each candidate what this run would change (file, item, before → after in one line), and **ask before the first edit**. The same holds for any multi-repo scope — with more than one repo in scope, nothing applies silently.
@@ -67,7 +68,7 @@ Fetch these **faithfully** (see the fetch rule below), in order:
 
 ## Step 3 — Build the refresh inventory (per repo, read-only)
 
-Read the repo's doc set: root `README.md`, root `CLAUDE.md` (and `CLAUDE.*.md` variants), root `DEPENDENCIES.md`, every `docs/*.md` (including the standing `docs/perf-analysis/README.md`), and the `.toc` file(s) — the TOC only for its `## X-Standard:` field. Then inventory drift across six areas. **One of them, 3b, reads wider than the doc set** — a standards citation is bound wherever the repo authored it, so that sweep covers code, tests and config too, under its own edit boundary. Everything else here stays inside the doc set.
+Read the repo's doc set: root `README.md`, root `CLAUDE.md` (and `CLAUDE.*.md` variants), root `DEPENDENCIES.md`, every `docs/*.md` (including the standing `docs/perf-analysis/README.md`), and the `.toc` file(s) — the TOC only for its `## X-Standard:` field. Then inventory drift across the areas below. **One of them, 3b, reads wider than the doc set** — a standards citation is bound wherever the repo authored it, so that sweep covers code, tests and config too, under its own edit boundary. Everything else here stays inside the doc set.
 
 Two artifacts in that set are **generated**, not prose: `docs/test-cases.md` and the automated-test record (`docs/automated-tests/RESULTS.md` and the frozen per-run bundles; a standalone `docs/complexity.md` is **retired** as of standard v2.19.0 — finding one is a pre-adoption finding to report, not a doc to sync). Read them for stale *references* only — a retired notation or a dead section name in their headers is fair game — and never touch their numbers. A hand-edited complexity report is worse than an absent one, because it reads as measured (`performance-§10`, anti-pattern #51).
 
@@ -76,14 +77,16 @@ Two artifacts in that set are **generated**, not prose: `docs/test-cases.md` and
 The standard requires the reference in **all three** places; a repo missing any of them is non-compliant (anti-pattern #34). Read `documentation-§6` from the fetched section file — it is authoritative for the list and the canonical wording, and it may have moved past what is written here. As of this writing:
 
 1. **TOC `## X-Standard:`** — must carry the standard's repo URL (`toc-file-§1`). Check presence, exact field spelling, and that the URL matches the standard's current home.
-2. **README standard badge** — the badge in the README badge row that **declares** the standard (`documentation-§1`). Check presence and URL. Two rules bind its exact form and both are stated as **MUST NOT**s because the wrong form and the right form look almost identical in a diff:
-   - **It is not a link, and MUST NOT be re-wrapped in one.** The canonical template is the bare image and nothing else:
+2. **README standard badge** — the badge in the README badge row that names the standard and links to it (`documentation-§1` item 2). Check presence, image URL and link. While in the badge row, check its two linked neighbors too. Two rules bind the form:
+   - **The License, Standard and Tests badges are links** (standard v2.151.0). The canonical templates:
 
      ```
-     ![Standard](https://img.shields.io/badge/Ka0s-WoW_Addon_Standard-yellow)
+     [![License](https://img.shields.io/badge/License-MIT-orange)](LICENSE)
+     [![Standard](https://img.shields.io/badge/Ka0s-WoW_Addon_Standard-yellow)](https://github.com/tusharsaxena/WowAddonStandards)
+     [![Tests](https://img.shields.io/badge/Tests-<X>%2F<Y>_passing-green)](docs/automated-tests/RESULTS.md)
      ```
 
-     A badge found in the linked form — `[![Standard](…)](https://github.com/tusharsaxena/WowAddonStandards)` — is **drift to correct**: strip the surrounding `[…](…)` wrapper and leave the image markdown byte-identical. Never add the wrapper back, and never treat its absence as a missing link to repair. The standards-repo reference that actually binds the addon is items 1 and 3 above — the two places `documentation-§6` makes normative and a reader can act on. The badge is the third place, on a page written for **players**, and its job there is to declare: a player who follows a link to the standards repo lands somewhere that tells them nothing about the addon they installed, and the contributor who needs that repo already has it in the two files they open first.
+     A bare image is **drift to correct**: wrap it in its link and leave the image markdown byte-identical, the pass count included. A link to anywhere else is drift too. Keep the two repo files as relative paths. If the repo has no `LICENSE` or no `docs/automated-tests/RESULTS.md`, report the missing file, leave a link that is there, and do not add one that is not. The Interface and CurseForge Version badges stay bare.
    - `_`, not `%20` — `documentation-§1` forbids percent-escaped spaces in badge URLs, and angle-bracket placeholders in shipped README content. If the badge you would write or repair trips either rule, write the compliant form.
 3. **`CLAUDE.md` → `## Standards compliance (read first)`** — the agent-facing directive. Check that the section exists under that heading and that its **substance** matches the canonical wording: the addon is built to the standard, the standard is the source of truth, and — the load-bearing part — a change that would deviate makes the agent **stop and flag** it rather than silently deviate *or* silently conform, leaving the user to classify it as an accepted deviation or an upstream change to the standard.
 
@@ -137,7 +140,7 @@ This is a deliberate, narrow relaxation of this command's blanket "never edit co
 - The `CLAUDE.md` pointer list **MUST NOT** name a file the standard forbids (`documentation-§2`). Record any such pointer, and any pointer to a file that does not exist in the repo.
 - Verify **root** against the standard's root doc set — the full `README.md`, the `CLAUDE.md` stub and `DEPENDENCIES.md`, plus `LICENSE` (`documentation-§7`). A missing `DEPENDENCIES.md`, or a fourth doc sitting at root, is recorded.
 - Verify `docs/` against the canonical set — `ARCHITECTURE.md`, `testing.md`, `smoke-tests.md`; the five verification-and-record docs `test-cases.md`, `performance.md`, `perf-analysis/README.md`, `automated-tests/README.md` and `automated-tests/RESULTS.md`; the six **Tier 1** docs `scope.md`, `module-map.md`, `schema.md`, `settings-panel.md`, `data-flow.md` and `common-tasks.md`; plus fired **Tier 2** triggers and any **Tier 3** docs (`documentation-§3`). A surviving `docs/complexity.md`, `docs/file-index.md` or `docs/conventions.md` is a **pre-adoption finding to report**, never a missing member to create — and so is a Tier 1/2 subject filed under a non-canonical name (`data-model.md`, `saved-variables.md`, `pipeline.md`, `settings-system.md`, `wow-quirks.md`, `slash-commands.md`, `debug-console.md`, …): report the rename, do not perform it.
-- **Flag missing members; do not create them** — root and `docs/` alike. Writing an `ARCHITECTURE.md` requires reading the addon's code, which this command does not do; a `DEPENDENCIES.md` must be **evidence-based** (`documentation-§7`), which means reading the scripts, the harness and the TOC, and a speculative one costs the reader's trust in the whole list; and the automated-test record is produced by running the vendored runner, which this command does not run. An empty or invented one is worse than an absent one — `/dev-copilot:sync-docs` owns the scaffolding, and the record is regenerated at release by `/dev-copilot:bump-version`.
+- **Flag missing members; do not create them** — root and `docs/` alike. Writing an `ARCHITECTURE.md` requires reading the addon's code, which this command does not do; a `DEPENDENCIES.md` must be **evidence-based** (`documentation-§7`), which means reading the scripts, the harness and the TOC, and a speculative one costs the reader's trust in the whole list; and the automated-test record is produced by running the vendored runner, which this command does not run. An empty or invented one is worse than an absent one — `/dev-copilot:sync-docs` owns the scaffolding, and the record is regenerated for a release by `/dev-copilot:wow-automated-tests`.
 
 ### 3d. The vendored quirks catalogs, one file per client
 
@@ -189,7 +192,7 @@ Read `automated-tests-§3` ("What gates, and what only records", including its r
 - **`docs/automated-tests/README.md`** — the section headed "What gates, and what only records", including its per-suite rows.
 - **root `CLAUDE.md`** — any sentence of the form "complexity — recorded, never a gate", or the same claim about `perf`.
 
-The drift is always the same shape: a **gate statement that names no checkpoint**. `automated-tests-§3` gates lint and tests at the **commit**, and gates all four suites plus zero functions above CCN 15 at the **release**, so a bare "perf and complexity never fail a run" is now only half true and reads as the whole truth. Rewrite so every gate statement names its checkpoint — for example "…never fail a **run** and never gate a **commit**; the **tag** is gated on all four suites plus zero functions above CCN 15, evaluated by `/dev-copilot:bump-version` from the run's `manifest.json`". Take the wording from the fetched section, not from this example, and change nothing about a sentence that already qualifies its checkpoint.
+The drift is always the same shape: a **gate statement that names no checkpoint**. `automated-tests-§3` gates lint and tests at the **commit**, and gates all four suites plus zero functions above CCN 15 at the **release**, so a bare "perf and complexity never fail a run" is now only half true and reads as the whole truth. Rewrite so every gate statement names its checkpoint — for example "…never fail a **run** and never gate a **commit**; the **tag** is gated on all four suites plus zero functions above CCN 15, judged from the run's `manifest.json`". Take the wording from the fetched section, not from this example, and change nothing about a sentence that already qualifies its checkpoint.
 
 Record each hit with `file:line` like any other sweep item. A doc that already names both checkpoints is not a hit — do not rewrite prose that is already correct.
 
@@ -247,6 +250,32 @@ re-checkout rewrite the entire tree, which is not a documentation refresh and mu
 inside one; report the straggler count and the two commands (`line-endings-§6`) and let the user run
 them as their own change, since `line-endings-§6` requires that diff to be committed alone.
 
+### 3h. Retired skill names
+
+An addon's docs name the plugin's commands: the first lines of a seed contract, a documentation-map row, a how-to. When a command is renamed there is no alias, so the old name is an instruction nobody can follow. This is the one sweep here whose source is the plugin and not the fetched standard. The table is the whole list; never rename anything it does not hold.
+
+| Retired | Now |
+|---|---|
+| `validate-seeds` | `wow-validate-seeds` |
+| `wow-pre-release-check` | `wow-release-checklist` |
+| `wow-settings-coverage` | `wow-settings` (its `coverage` part) |
+| `wow-settings-rework` | `wow-settings` (its `layout` part) |
+| `wow-settings-review` | `wow-settings` (its `words` part) |
+
+```sh
+git grep -nP '(?<![-\w])validate-seeds(?!\.md)|wow-pre-release-check|wow-settings-(coverage|rework|review)' -- . \
+  ':!libs' ':!Libs' ':!tests/_kit' ':!docs/audits' ':!docs/reviews' ':!docs/automated-tests' \
+  ':!docs/perf-analysis' ':!docs/revendor' ':!docs/debug-coverage' ':!docs/test-sim' ':!docs/pre-release-checklist' ':!docs/seed-research' \
+  ':!docs/settings' ':!docs/settings-coverage' ':!docs/settings-rework' ':!docs/settings-review' ':!docs/superpowers'
+```
+
+- **A hit in a prose file is mechanical**: the name changes and nothing else does, and a smoke row's Result is never touched. The usual case is line 3 of `docs/validate-seeds.md`.
+- **The file `docs/validate-seeds.md` keeps its name**, and so does every link to it. Only the command was renamed.
+- **The old settings folders keep their names.** `docs/settings-coverage/`, `docs/settings-rework/` and `docs/settings-review/` are frozen history. A sentence that records which command wrote one of them stays true and is left alone. A sentence that tells the reader to run the old command is rewritten.
+- **A sentence that would be wrong after a plain rename is an ask-first item.** The usual one says that the pre-release check is run by `bump-version`: the old command's work is now split. `wow-pre-release` fixes, `wow-release-checklist` evaluates.
+- **A hit in code or config** (a tool's docstring, a comment) follows 3b's edit boundary: reported, and changed only on confirmation, comment-only. A docstring counts as a comment here. A string the program prints or compares does not.
+- Hits in a generated file (`docs/test-cases.md`) are reported, not edited: they come from a case name in the code.
+
 ## Step 4 — Show the inventory, then apply
 
 Print the inventory before writing anything, grouped by repo and file, one line per item:
@@ -259,8 +288,8 @@ KickCD.toc
 
 README.md
   STALE:   standard badge URL uses %20 escapes (documentation-§1)
-  DRIFT:   standard badge wrapped in a link to WowAddonStandards — the badge
-           is not a link (documentation-§1); unwrap to the bare ![Standard](…)
+  DRIFT:   License, Standard and Tests badges are bare images — all three are
+           links (documentation-§1 item 2); wrap each in its link
 
 CLAUDE.md
   DRIFT:   "Standards compliance (read first)" lost the stop-and-flag directive (documentation-§6 #3)
@@ -305,14 +334,14 @@ FLAGGED (not changed here)
   DEPENDENCIES.md absent at root — required by documentation-§7 (anti-pattern #50); it must be
     written from this repo's own evidence, so /dev-copilot:sync-docs owns it, not this command
   docs/automated-tests/RESULTS.md absent — required by automated-tests-§4; regenerated at release by
-    /dev-copilot:bump-version, never written here
+    /dev-copilot:wow-automated-tests, never written here
 ```
 
 Then apply:
 
-- **Apply automatically, in prose files only** — the mechanical items, where the correct output is fully determined by the fetched standard and no repo prose is lost: the `X-Standard:` URL (adding the field in its correct TOC position, or correcting it), the README badge URL **and unwrapping a linked standard badge to the bare image** (the wrapper is deleted; the image markdown is untouched, so no repo prose is lost), notation and filename rewrites, retired-label rewrites, **the 3f checkpoint-qualification rewrites** (the correct sentence is fixed by `automated-tests-§3`; a gate statement gains its checkpoint and loses nothing the repo wrote), **adding** a missing `## Standards compliance (read first)` section verbatim from the canonical wording, and the 3d quirks-file items: refreshing each vendored block, creating a required per-client file with its `## Documentation map` row, and, in a Forever-only addon, the `git mv` of `docs/midnight-quirks.md` to `docs/forever-quirks.md` with its retired-name sweep. A misfiled own-section entry is never mechanical: it moves only on confirmation.
+- **Apply automatically, in prose files only** — the mechanical items, where the correct output is fully determined by the fetched standard and no repo prose is lost: the `X-Standard:` URL (adding the field in its correct TOC position, or correcting it), the README badge URL **and the three badge links** (License, Standard and Tests; the image markdown is untouched, so no repo prose is lost), notation and filename rewrites, retired-label rewrites, **the 3h retired skill names in prose**, **the 3f checkpoint-qualification rewrites** (the correct sentence is fixed by `automated-tests-§3`; a gate statement gains its checkpoint and loses nothing the repo wrote), **adding** a missing `## Standards compliance (read first)` section verbatim from the canonical wording, and the 3d quirks-file items: refreshing each vendored block, creating a required per-client file with its `## Documentation map` row, and, in a Forever-only addon, the `git mv` of `docs/midnight-quirks.md` to `docs/forever-quirks.md` with its retired-name sweep. A misfiled own-section entry is never mechanical: it moves only on confirmation.
 - **Ask first** — anything that overwrites the repo's own words. Replacing prose in an existing `Standards compliance` section that has drifted, rewriting a sentence whose intended meaning is ambiguous, and any retired-notation hit whose target you could not resolve with confidence. Show the before and after and let the user decide.
-- **Ask for every code and config hit, always** — every 3b hit outside a prose file, however mechanical it looks. Present the whole `CODE / CONFIG` block, confirm once, then apply **comment-only** edits (see 3b, *The edit boundary*). No confirmation, no edit: an unanswered prompt is a decline, not a default. Out-of-range and malformed references are shown with the reference as written and the file's real section range, and are **not** rewritten to a guessed target even after confirmation — the user names the target or the item stays flagged.
+- **Ask for every code and config hit, always** — every 3b or 3h hit outside a prose file, however mechanical it looks. Present the whole `CODE / CONFIG` block, confirm once, then apply **comment-only** edits (see 3b, *The edit boundary*). No confirmation, no edit: an unanswered prompt is a decline, not a default. Out-of-range and malformed references are shown with the reference as written and the file's real section range, and are **not** rewritten to a guessed target even after confirmation — the user names the target or the item stays flagged.
 - **Ask for everything** when more than one repo is in scope. In a multi-repo run nobody is watching each repo, so nothing applies silently there — confirm the whole plan up front, then run it.
 
 Use `Edit` for surgical changes. Only `Write` a whole file when adding one that does not exist, which for this command means nothing under `docs/` except a per-client quirks file that 3d requires and the repo lacks.
@@ -328,6 +357,7 @@ Per repo:
 - Anything you could not reconcile — an unresolvable section reference, a doc whose intent was ambiguous — stated plainly rather than resolved by guess.
 - **The 3b sweep's command and its count**, verbatim, so the number is reproducible rather than asserted (`documentation-§6`'s reporting shape) — one rolled-up line for the retired-notation half, plus the exclusions and, where any exist, how many hits were left standing inside frozen `docs/audits/`, `docs/reviews/` and `docs/automated-tests/` bundles **on purpose**. A count with no stated scope is not a count.
 - **The 3g line-ending state**: whether `.gitattributes` exists, whether its pin matches the repo's kind, whether the `*.sh` and `*.py` carve-outs and the binary markings are present, and the **worktree straggler count with the command that produced it** — as one rolled-up line, never a file list. Say explicitly that renormalization was **not** performed here and name the two commands that do it, so the count does not read as fixed.
+- **The 3h sweep**: its count, what was renamed, and what was left alone as history or left for an answer.
 - **Every out-of-range and malformed reference, individually**, whether it was corrected or left flagged — these are `documentation-§6`'s MUST-fix half and the one part of this sweep that never rolls up.
 - **Every code or config hit**, split into applied-after-confirmation and declined, and the fact that each applied one was comment-only.
 - **The 3d quirks state, per file**: the Clients value the helper printed, each required file and its block's stamp before and after, any file created or renamed (`git mv`) and the retired-name hits swept, entries pruned as promoted, misfiled entries moved or declined, and any file present that the Clients value does not call for.
@@ -344,7 +374,7 @@ Then, once for the run:
 
 - **Documentation only, with exactly two named exceptions.** Never edit `.lua`, `.xml`, or any code. The exceptions are:
   1. The `.toc`'s `## X-Standard:` field — documentation living in metadata. Leave every other TOC field alone.
-  2. **A 3b standards-citation correction, in a comment, after the user confirms it.** A citation is bound by `documentation-§6` wherever the repo authored it, including code and config, so the sweep must be able to see those files; this exception is what lets it also fix them, and it is fenced on all four sides — **this sweep only** (never any other drift this command notices in code), **comments only** (a string literal, a key or a value is reported, never edited), **explicit confirmation every time** (silence is a decline, and a multi-repo run confirms the whole plan up front), and **never a guessed target** for an out-of-range or malformed reference. Everything else in code stays untouched and gets reported. The rule's purpose — that an agent licensed to rewrite every repo's `CLAUDE.md` cannot also reach into `.lua` — is intact: this exception cannot reach a line that runs.
+  2. **A 3b standards-citation correction, or a 3h retired skill name, in a comment, after the user confirms it.** A citation is bound by `documentation-§6` wherever the repo authored it, including code and config, so the sweep must be able to see those files; this exception is what lets it also fix them, and it is fenced on all four sides — **these two sweeps only** (never any other drift this command notices in code), **comments only** (a string literal, a key or a value is reported, never edited), **explicit confirmation every time** (silence is a decline, and a multi-repo run confirms the whole plan up front), and **never a guessed target** for an out-of-range or malformed reference. Everything else in code stays untouched and gets reported. The rule's purpose — that an agent licensed to rewrite every repo's `CLAUDE.md` cannot also reach into `.lua` — is intact: this exception cannot reach a line that runs.
 - **Never write the standard's rules into the repo.** No copy of `STANDARDS.md`, no section files, no context pack, under any name. What lives in the addon is the reference, the canonical `CLAUDE.md` block the standard itself prescribes, and the vendored quirks blocks, one per client the addon supports — those blocks are the *only* upstream text carried in, each carried whole or not at all and each from its own client's catalog.
 - **Never merge inside the vendored quirks markers.** Replace each block wholesale from its own client's catalog; a local edit found inside one is reported and relocated to that file's own section, never quietly preserved and never quietly overwritten.
 - **Carry exactly the quirks files the roster Clients value calls for.** `retail+forever` carries `docs/midnight-quirks.md` and `docs/forever-quirks.md`, `retail` and `retail-pending` carry `docs/midnight-quirks.md`, `forever` carries `docs/forever-quirks.md`. A Forever-only addon's `docs/midnight-quirks.md` is renamed with `git mv`, never copied and never deleted; a file the value does not call for is reported, never deleted. An unresolvable Clients value stops 3d rather than being guessed.
@@ -353,7 +383,35 @@ Then, once for the run:
 - **Never hand-edit the automated-test record or `docs/test-cases.md`.** They are generated. Correcting a retired section reference in their header text is allowed; touching a number is not, and a hand-edited complexity report reads as measured when it is not (`performance-§10`, anti-pattern #51). This command does not run `lizard`.
 - **Never delete `docs/agent-context.md`.** Report it and name the command that removes it.
 - **Never touch `docs/audits/<date>/`, `docs/reviews/<date>/` or `docs/automated-tests/<stamp>/`.** All three are frozen history — they record what was true on their date, against the standard of their date, and rewriting their notation falsifies the record. This holds even when they use retired forms; that is what a dated artifact is *for*. **All three are excluded from the 3b sweep, and the third is the one that gets forgotten**: one roster addon carries 30 `§N.M` lines inside its automated-test bundles, so a sweep that reaches zero without this exclusion reached zero by corrupting evidence. If a repo's notation count will not go to zero, check what the surviving hits are *in* before assuming the sweep is unfinished.
-- **Don't bump the version, don't commit, don't push.** Version bumping is `/dev-copilot:bump-version`'s job; pushing is `/dev-copilot:finalize`'s alone.
+- **Don't bump the version, don't commit, don't push.** (The one exception to "don't commit" is *Orchestrated mode*.) Version bumping is `/dev-copilot:bump-version`'s job; pushing is `/dev-copilot:finalize`'s alone.
 - **Don't sync docs against code.** Count claims, slash parity, dead exports and module maps are `/dev-copilot:sync-docs`'s. If you notice such drift, mention it in the report and name that command; do not fix it here.
 - **Never hard-code a section filename.** Discover every one from the fetched `STANDARDS.md` Sections list.
 - If this file and the fetched standard ever disagree about what the reference must contain, **the fetched standard wins**.
+
+## Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for the repo at cwd. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this section applies.
+
+**Does the last run still hold?** The step holds when the three references are present, the quirks stamps name the current standard and no answer is waiting (`prerelease.py holds --step standard`).
+
+**Applied without asking:** everything Step 4 lists under *Apply automatically, in prose files only*, including the required quirks file, its rename in a Forever-only addon and the retired skill names in prose.
+
+**Each of these is a question instead of a prompt,** and is left as it was until the answer comes:
+
+| What | `id` | `kind` |
+|---|---|---|
+| Drifted wording in the *Standards compliance* section, an ambiguous sentence, a retired reference with no certain target | `STD:<file>:<the reference or a few words>` | `docs` |
+| A citation or a retired skill name in a code or config comment. Group one kind of hit in one question, with every `file:line`. | `STD:comments:<the name or citation>` | `docs` |
+| A missing or wrong `.gitattributes` | `STD:gitattributes` | `other` |
+| A misfiled quirk, or a local edit found inside a vendored block | `STD:quirks:<entry title>` | `docs` |
+
+- Give the `before` and `after`. An out-of-range or malformed reference has no `after`: ask the owner to name the target, and never guess one.
+- `changes_files` is true. `blocks_release` is false.
+- A vendored block with a local edit is not overwritten until its question is answered.
+- **Never use `kind: code` here.** That would send the answer to another step, and a comment-only fix belongs to this one.
+
+**Answers** filed under this step are carried out inside the same fences: comments only, and only the text the owner named.
+
+**What this command only flags** (a missing doc, a surviving `docs/agent-context.md`, a file the Clients value does not call for) goes in `summary` with the command that owns it. The line-ending renormalization is the owner's own commit, so it goes under `owner_only` with its two commands. An unresolvable Clients value stops 3d alone; say so.
+
+**Commit** the files this run changed, by name, in one commit, once the addon's gate is green. A suite may read the README or the docs, so run the gate even though nothing here is code. If the standard cannot be fetched, return `failed` and change nothing.

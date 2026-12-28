@@ -10,6 +10,14 @@ sys.path.insert(0, HERE)
 
 from showcase.readme import ScreenshotItem, absolutize_links, rewrite_screenshots, set_hero  # noqa: E402
 
+LINKED_ROW = (
+    "![Interface](https://img.shields.io/badge/Midnight-12.1.7-purple)\n"
+    "![CurseForge Version](https://img.shields.io/curseforge/v/1698345)\n<br>\n"
+    "[![License](https://img.shields.io/badge/License-MIT-orange)](LICENSE)\n"
+    "[![Standard](https://img.shields.io/badge/Ka0s-WoW_Addon_Standard-yellow)]"
+    "(https://github.com/tusharsaxena/WowAddonStandards)\n"
+    "[![Tests](https://img.shields.io/badge/Tests-1238%2F1238_passing-green)](docs/automated-tests/RESULTS.md)\n"
+)
 BEFORE = "# Aura Master\n\n[![CI](https://img.shields.io/x.svg)](https://github.com/o/r)\n\nIntro.\n\n"
 AFTER = "## Usage\n\nType `/am`.\n"
 ITEMS = [
@@ -125,9 +133,28 @@ class SetHero(unittest.TestCase):
                 self.assertEqual(set_hero(out, "https://cdn/s.webp", "S"), out)
 
 
+    def test_a_linked_badge_row_is_one_block(self):
+        # License, Standard and Tests are links from standard v2.151.0 (documentation-§1 item 2)
+        head = "# A (Retail)\n\n" + LINKED_ROW
+        for eol in ("\n", "\r\n"):
+            with self.subTest(eol=eol):
+                src = (head + "\nIntro text.\n").replace("\n", eol)
+                out = set_hero(src, "https://cdn/s.webp", "S")
+                self.assertEqual(out, (head + "\n![S](https://cdn/s.webp)\n\nIntro text.\n").replace("\n", eol))
+                again = set_hero(out, "https://cdn/t.webp", "T")
+                self.assertEqual(again, out.replace("![S](https://cdn/s.webp)", "![T](https://cdn/t.webp)"))
+
+
 class AbsolutizeLinks(unittest.TestCase):
     def a(self, text):
         return absolutize_links(text, "o/r", "master")
+
+    def test_the_linked_badge_row(self):
+        # The page on CurseForge has no repo beside it, so the two relative targets become GitHub links.
+        self.assertEqual(self.a(LINKED_ROW), LINKED_ROW
+                         .replace("(LICENSE)", "(https://github.com/o/r/blob/master/LICENSE)")
+                         .replace("(docs/automated-tests/RESULTS.md)",
+                                  "(https://github.com/o/r/blob/master/docs/automated-tests/RESULTS.md)"))
 
     def test_absolutize_links(self):
         self.assertEqual(self.a("[d](docs/x.md#y)"), "[d](https://github.com/o/r/blob/master/docs/x.md#y)")

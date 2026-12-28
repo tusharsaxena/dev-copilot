@@ -1,6 +1,6 @@
 ---
 description: The one home for how a Ka0s addon README is shaped and checked, against the fetched standard (documentation-§1, read at runtime, cited and never copied). check (the default) reports every rule's findings and writes nothing; apply rewrites the README to fix them, runs the de-AI pass and the addon's commit gate, and commits on the current branch only with commit. The rules: the H1 and the supported-clients sentence, the two-line badge row and its keep-in-sync badges, the description, Screenshots left to the showcase, Usage in feature sub-sections within its word budgets (a counter prints the outline, the configuration line on its own row), How it works, the FAQ and Troubleshooting tables, Reporting a bug's fixed text, the Issues section, Version History left to bump-version, Credits last with the shipped icon sets and no bundled-library inventory, no numbered lists, README-side slash parity, links that resolve, no angle-bracket placeholders, and the de-AI pass. sync-docs runs its procedure for the README part of every sync, and the pre-release check runs its check as a blocker of its own (releasing-§2.B16). Scope is the addon at the cwd, named addons, or all.
-argument-hint: [check | apply] [all | <Addon>...] [commit]
+argument-hint: [check | apply] [all | <Addon>...] [clients=<value>] [commit]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch, Skill, AskUserQuestion]
 ---
 
@@ -25,6 +25,10 @@ fetched section every run.
 - **Scope.** Nothing means the repo at the cwd. **Addon folder names** (as the roster writes them, e.g.
   `SearchMaster`) mean those sibling checkouts. **`all`** means every addon in the roster's *In-scope
   addons* table.
+- **`clients=<value>`** is the Clients value (`retail+forever`, `retail`, `retail-pending` or `forever`) to use when the
+  roster has no row for the addon yet, as for one just scaffolded. A roster row always wins.
+- **`orchestrated`** and **`rulings=<file>`** mean a chain is running this command; see *Orchestrated mode* at
+  the end.
 - **`commit`** (with `apply` only) commits `README.md` on the current branch at the end. Without it nothing
   is staged or committed: Ka0s addon CLAUDE.md files forbid committing unasked. `commit` with `check` is
   refused by name.
@@ -36,7 +40,7 @@ part of every sync, in `apply` mode, against the repo the sync runs in, with **n
 findings join the sync's drift inventory under `README.md`, and its report goes into the sync's Step 6
 report. Arguments are not parsed then; the sync's repo is the scope.
 
-**Run from `wow-pre-release-check`.** Its releasing-§2.B16 (the README passes this check) runs `check`
+**Run from `wow-release-checklist`.** Its releasing-§2.B16 (the README passes this check) runs `check`
 mode, Steps 0 to 2, read-only, against the documentation-§1 that run already fetched, and lists each
 finding with its `file:line` under B16; its fix is `apply`. B13 (doc drift) leaves the README to B16.
 
@@ -49,7 +53,7 @@ finding with its `file:line` under B16; its fix is `apply`. B13 (doc drift) leav
 | `/dev-copilot:wow-bump-interface` | **Moving the Interface numbers** and the `[wow]` badges with them. This command reports a badge that disagrees with the TOC and, in `apply`, brings the badge to the TOC; it never edits the TOC. |
 | `/dev-copilot:wow-screenshot-showcase` | **The hero image line below the badges and the `## Screenshots` section.** The hero is the showcase WebP; an addon published before it still has a GIF there until its next upload, which writes the WebP. This command accepts either, checks that they are where the standard puts them and that their links resolve; it never writes an image line or a caption. |
 | `/dev-copilot:wow-revendor-libka0s` | **The `LibKa0s icons:` declaration** and the Credits lines a re-vendor changes. This command checks the Credits against the declaration and, in `apply`, fixes a mismatch the same way; it never edits the declaration. |
-| `/dev-copilot:wow-new-addon` | **The first README**, scaffolded in this shape. |
+| `/dev-copilot:wow-new-addon` | **The first README.** Its `wow-scaffold` step writes it in this shape, and its next step runs this command over it. |
 | `/dev-copilot:wow-update-curseforge-project` | **Publishing the merged README** as the CurseForge description. It never edits the README. |
 | `/dev-copilot:wow-standards-audit` | **Grading.** The audit flags a README that departs from documentation-§1. This command finds and fixes; it does not grade. |
 
@@ -68,9 +72,9 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
   addon badges, Usage, Reporting a bug, the Issues section, Version History and slash parity are recorded
   **not applicable**. Still applied: no font text (documentation-§1 item 12 holds a Ka0s-owned library's
   root README to it), no numbered lists, links that resolve, no angle-bracket placeholders, the standard
-  badge not a link where the README carries one, and the de-AI pass.
+  badge linked where the README carries one, and the de-AI pass.
 - **`kind=standards`, `kind=tooling`** (documentation-and-tooling repos, documentation-§8) — only the
-  standard badge (bare, never a link, if the README carries one; these repos need not) and the de-AI pass.
+  standard badge (linked to the standards repo, if the README carries one; these repos need not) and the de-AI pass.
   Every other rule is **not applicable**.
 
 A rule recorded not applicable is named as such in the report, never left out.
@@ -114,7 +118,7 @@ fetched, because numbering can move):
   sub-sections, their order, the headings that say nothing, prose and short lists, the word budgets and how
   to count them, the restructure rule, the `/<slash> skin` sentence, the closing configuration line and the
   table ban.
-- **anti-patterns #58** (a bundled-library inventory), **#59** (the standard badge as a link), **#77** (a
+- **anti-patterns #58** (a bundled-library inventory), **#77** (a
   README edit without the de-AI pass), **#79** (a logo image) and **#148** (a wall-of-text Usage, the full
   list of Usage shapes that fail).
 - **clients-§2:** the Clients value the H1, the `[wow]` badges and the clients sentence say in words.
@@ -147,7 +151,8 @@ Per target, read and keep for the checks:
 - Every root `*.toc`: `## Title`, `## Version`, `## Interface` (Retail first, a lone `16xxx` is Forever),
   `## X-Curse-Project-ID` (present means published on CurseForge).
 - The roster row: the Clients value (`python3 "<root>/scripts/roster_clients.py" <AddonFolder>`) and the
-  Repository column (the Issues section's link).
+  Repository column (the Issues section's link). With no row, take the Clients value from `clients=` and the
+  repository from the `origin` remote. With neither, record the checks that need it **not evaluated**.
 - `docs/test-cases.md`, for the passed and total counts behind the `[tests]` badge. Never regenerate it
   here; a stale inventory is a finding for `/dev-copilot:sync-docs` and the addon's gate.
 - The root `CLAUDE.md`'s `LibKa0s icons:` line (the next non-blank line after the provenance line), for the
@@ -177,7 +182,10 @@ itself is the fetched text.
   `[wow]` badge per client the roster names, the published-version badge present exactly when the TOC
   carries `## X-Curse-Project-ID`. The hero image line the showcase puts directly below the block is
   allowed there: a WebP, or the GIF of an addon not uploaded since (its next upload writes the WebP).
-  - **The standard badge is bare** (anti-pattern #59): never wrapped in a link.
+  - **License, Standard and Tests are links** (item 2, standard v2.151.0): License to the repo's own
+    `LICENSE`, Standard to `https://github.com/tusharsaxena/WowAddonStandards`, Tests to the repo's own
+    `docs/automated-tests/RESULTS.md`, the two repo files as relative paths. A bare image, another target
+    or a full URL to the repo's own file is a finding. The Interface and CurseForge Version badges are not links.
   - **Keep-in-sync** (item 2's MUST DO): each `[wow]` badge shows the version its TOC `## Interface:`
     number encodes, and the `[tests]` badge the passed and total counts of `docs/test-cases.md`.
 - **Description** (item 3): one or two paragraphs of what the addon does and why, an optional short
@@ -294,7 +302,8 @@ Then the checks, each a finding when it fails:
 - **Links resolve**: every relative link and image path names a file git tracks
   (`git ls-files --error-unmatch <path>`), and every `#anchor` matches a heading of this README by GitHub's
   slug rule. Absolute URLs are not fetched; a `github.com/<owner>/<repo>` link to a repo other than the
-  roster's is a finding.
+  roster's is a finding. One exception: in a new addon with no `docs/automated-tests/<run>/` bundle yet,
+  the Tests badge's `docs/automated-tests/RESULTS.md` is not a finding; the first bundle creates it.
 - **The de-AI pass** (anti-pattern #77) runs in `apply` over what this command changed (Step 3). In
   `check`, it is not re-run over the whole file; a passage that plainly reads as generated (the pass's
   list: uniform paragraph and sentence length, `**Bold lead.**` openers, rhetorical-question openers, see-saw pairs, the same move
@@ -308,8 +317,8 @@ line ending (the plugin's line-ending hook normalizes to it, but write it right 
 another file, apart from what *Commit* stages.
 
 **What applies without confirmation**, because the standard fixes the result and no fact changes: the H1,
-the badge row and the keep-in-sync badges, the clients sentence's wording and place, the standard badge
-unwrapped, numbered lists turned into `- ` bullets (markers only: nothing reordered, merged, split or
+the badge row and the keep-in-sync badges, the clients sentence's wording and place, the License,
+Standard and Tests badges linked (the image itself untouched), numbered lists turned into `- ` bullets (markers only: nothing reordered, merged, split or
 reworded, unless an item cites another by number, which then names it in words), Reporting a bug brought
 back to the fixed text with the real slash (or added when missing), the Issues section added when missing
 (from the roster's Repository column), the `- ` prefixes in Version History (punctuation only), the Credits
@@ -386,7 +395,7 @@ Print one report per addon, in this shape (and, from `sync-docs`, inside its Ste
 | Rule | Result | Findings |
 |---|---|---|
 | H1 (documentation-§1 item 1) | pass | |
-| Badge row and keep-in-sync (item 2, #59) | 1 finding | README.md:5 Tests badge 812/812, test-cases.md has 830/830 |
+| Badge row and keep-in-sync (item 2) | 1 finding | README.md:5 Tests badge 812/812, test-cases.md has 830/830 |
 | Usage (item 5, #148) | 3 findings | one 1250-word block; no configuration line; a settings table at :88 |
 | ... one row per check in Step 2, including each not applicable with its reason ... |
 
@@ -420,3 +429,35 @@ or "not committed".
 - **No version bump**: the TOC `## Version:`, the code's version constant and any version badge stay as
   they are.
 - **No commit without `commit`, and never a push, merge, tag or stash.**
+
+## Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for the
+addon at the cwd. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the
+detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the
+owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this
+section applies.
+
+The arguments are `apply commit orchestrated`, with `rulings=<file>` or `clients=<value>` when the chain has
+them.
+
+- **This step is never skipped** as already done. When nothing changed, return `unchanged` and make no
+  commit.
+- **The README's facts are checked here too.** By hand, `sync-docs` checks them in its own run. In a chain
+  its `docs` step runs with `no-readme` and leaves the whole README to this step. So also compare with the
+  code: counts, file paths, commands, setting names, defaults, Interface numbers, and links to deleted files
+  (`<root>/commands/sync-docs.md`, *Stale facts* and *Orphaned references*).
+  - A wrong fact with one right answer is corrected, inside the de-AI pass.
+  - A player-facing feature the README never mentions is a question.
+- **Everything Step 3 lists under *What needs the owner's confirmation* is a question**, one per item, and
+  the text stays as it was until the answer comes. `kind: readme`; `id: README:<the claim, verb or section in
+  a few words>`, with no line number in it. Give the README line as evidence, the code's `file:line` where
+  there is one, and the drafted text as `after`. `changes_files` is true, `blocks_release` is false.
+- **Answers** filed under this step are applied first, then the checks run on the result.
+- **A question left open** does not make the step fail. List the finding as still open in `summary`; the
+  checklist judges it (releasing-§2.B16): one the owner answered `no` or `leave` is ruled, any other blocks.
+- **An addon with no roster row** that was given `clients=` is not refused, and the missing row is not a
+  finding: the chain writes it later.
+- **What another command owns** (a missing Screenshots section, a Version History row, a stale case
+  inventory) goes in `summary` with that command's name.
+- **A standard that cannot be fetched, or a red gate,** returns `failed`.

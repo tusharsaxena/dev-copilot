@@ -92,11 +92,11 @@ move on. Same for any other runner the addon documents as non-gating.
 standards violation rather than a thoroughness win. It is **recorded here and never gating this
 battery** (`automated-tests-§3`, `performance-§10`) — a complexity threshold on the dev loop teaches
 everyone to reach for `--no-verify`, after which the gate protects nothing and the habit remains.
-(The **release** is gated on it — zero functions above CCN 15 — but that is
-`/dev-copilot:bump-version`'s gate at the tag, not this command's, and it is deliberately not
-something you can trip mid-loop.) Do not run `lizard` here, do not report a stale record as a red
-suite, and do not offer to refresh it: that happens in `/dev-copilot:wow-automated-tests`, and at release
-in `/dev-copilot:bump-version`.
+(The **release** is gated on it, with zero functions above CCN 15, but that gate is not this command's. For an
+addon it is `/dev-copilot:wow-automated-tests release=X.Y.Z`; for a Ka0s library, `/dev-copilot:bump-version`. It
+is deliberately not something you can trip mid-loop.) Do not run `lizard` here, do not report a stale record as a red
+suite, and do not offer to refresh it: that happens in `/dev-copilot:wow-automated-tests`, and for a
+library at release in `/dev-copilot:bump-version`.
 
 ## summary — replaces
 

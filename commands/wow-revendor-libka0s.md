@@ -25,14 +25,14 @@ This command is both halves, consumer-side, one repo at a time. It re-vendors, d
 | Against | The line |
 |---|---|
 | `/dev-copilot:wow-revendor-standards` | Same verb, different object. That one carries the standard's **reference** down and must never copy its text into a repo (anti-pattern #49). This one carries the library's **bytes** down, and writes code. |
-| `/dev-copilot:wow-new-addon` | First adoption at scaffold time. This is re-vendor and incremental adoption forever after. |
+| `/dev-copilot:wow-scaffold` (run by `/dev-copilot:wow-new-addon`) | First adoption at scaffold time. This is re-vendor and incremental adoption forever after. |
 | `/dev-copilot:run-tests` | That command owns running suites as a gate and offers to fix what is red. This runs them as its own stage gates and **stops** on unrelated red rather than fixing it mid-run. |
 | `/dev-copilot:bump-version` | It must **never** roll the provenance `vX.Y.Z` — that is the library's tag, not the addon's. **This command is the only one that moves it.** |
 | `/dev-copilot:sync-docs` | It owns migrating a provenance line out of a README as part of a doc sweep. This command removes only a README line it has **just superseded**, in the same commit as the bytes. |
 | `LibKa0s/docs/adoption-report.md` | Read-only, library-side, every consumer at once. This is write-side, consumer-side, one repo at a time. |
 | `/dev-copilot:wow-harvest-standards` | It reads `docs/revendor/` bundles as evidence. They are **frozen** — never edit a past bundle. |
 
-This is, with `wow-new-addon`, one of only two specs in this plugin that writes an addon's own Lua. Step 7's fences are what make that safe; do not relax them.
+This is one of the few specs in this plugin that write an addon's own Lua. Step 7's fences are what make that safe; do not relax them.
 
 ## Step 0 — Pre-flight: does each addon's newest bundle state the right base?
 
@@ -74,6 +74,7 @@ The re-vendor commit is the newest one touching either payload or `CLAUDE.md` wh
 The `$ARGUMENTS` tokens, in any order:
 
 - **`--tag vX.Y.Z`** → re-vendor that tag instead of the newest. Everything else is unchanged.
+- **`orchestrated`**, **`rulings=<file>`** → an orchestrator's chain is running this command; see *Orchestrated mode* at the end. They name no target.
 - **absent, or a path** → the repo at that path, defaulting to cwd. **This is the default.**
 - **repo names** → those siblings, matched case-insensitively. No match → say so, list the candidates, stop.
 - **`all`** → every sibling directory holding a `libs/LibKa0s/`:
@@ -86,7 +87,7 @@ The `$ARGUMENTS` tokens, in any order:
 
 Targets are processed **sequentially, never fanned out.** Each one costs the user a decision per candidate, and concurrent interviews are not interviews. Announce the roster before starting and say which repo you are on at each transition.
 
-A target that is not an addon repo — no `.toc`, or no `libs/LibKa0s/` — is **skipped with a reason**, not scaffolded. This command re-vendors an existing adoption; a first adoption is `wow-new-addon`'s.
+A target that is not an addon repo — no `.toc`, or no `libs/LibKa0s/` — is **skipped with a reason**, not scaffolded. This command re-vendors an existing adoption; a first adoption is `wow-scaffold`'s.
 
 ## Step 2 — Resolve the library, and take the payload from the tag
 
@@ -568,3 +569,40 @@ Both carry the same facts:
 The bundle lives at `<Addon>/docs/revendor/<YYYY-MM-DD>-v<new>/`, named for the tag it vendored (a consolidated span bundle from 3h sits beside it under its own two-tag name), and is **frozen**: a later run makes a new folder, and the difference between two folders is the record of what moved. `/dev-copilot:wow-harvest-standards` reads these as evidence — never edit a past bundle, and never rewrite one whose notation the standard has since retired. It records what was true against the library of *its* date, which is what a dated artifact is for.
 
 In a multi-repo run, print a per-repo summary as each repo finishes rather than one at the end, and a final roster line saying which repos completed, which were skipped, and which the user stopped.
+
+## Orchestrated mode
+
+`orchestrated` in the arguments means an orchestrator's chain runs this command in a subagent, for one addon. Read *Orchestrated mode* in `<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`) and follow it; this section says what it means here. Running the orchestrator is the owner's ask for local commits on the work branch, never for a push. Without the word, nothing in this section applies, and the interview of Step 6 stays.
+
+**Does the last run still hold?** The step holds when the vendored tag is the newest one and no answer is waiting, a refusal still to be written down included (`prerelease.py holds --step libka0s`). When the tag is current but an answer is waiting, skip Steps 2 to 5 and go straight to the answers below.
+
+**Step 0** runs once for the whole roster, in the main session, before the chain starts. Here run its comparison for this addon alone, because 3a's correction paragraph needs it.
+
+**Steps 1 to 4 are routine.** They run without a question, with these changes:
+
+- The payload always comes from the tag, whatever state the library checkout is in. Read `../LibKa0s` only through `git archive` and `git show`. If `git archive` fails, return `failed`.
+- Draft `01_DELTA.md` in the scratchpad and `cp` it into the bundle once nothing stops the copy. The addon then never holds a delta for a tag it did not take.
+- **A 3g or 3j blocker with one right fix** is fixed in Step 4's commit, as by hand. **A blocker whose fix needs a decision** stops before the copy: save it as a question (`kind: other`, so the answer comes back to this step, `blocks_release: true`), quote both versions of the contract in it, commit the attempt file, and return `failed`.
+- **The `LibKa0s icons:` line (3i).** An existing line that the evidence supports is kept without asking. When the evidence says it should change, that is a question (`LIB:icons`, `kind: other`, `blocks_release: true`), with `file:line` for each name, and the copy goes ahead on the line as it stands. With **no line at all** there is nothing to prune to: copy nothing, ask for the line, and return `done`. The re-vendor waits for the answer.
+- **The `LibKa0s forever:` line (3k).** An existing line that the evidence supports is kept without asking. No line and no evidence for `yes` is written as `no`, as by hand. Every other case is a question (`LIB:forever`, same fields). Under `no` with code that reads a Forever-only member, copy nothing and wait for the answer, because the prune would break the addon. A `refused` line, and a library defect that 3k reports as `[upstream]`, return `failed`.
+- **A prune refusal, a payload that did not land or a red gate** returns `failed` with the output, with the edits left in the tree and listed.
+- The commit of Step 4 goes in as written, with the chain's trailer.
+
+**Step 6 becomes questions.** Work out the candidates (Step 5), then save each one instead of interviewing:
+
+- `kind: library-feature`; `id: LIB:<Major>:<surface>`, with no tag in it, so the same feature keeps its id at the next tag. `changes_files` is true, `blocks_release` is false.
+- Give the evidence `file:line`, the files it would touch, the blast radius and the recommendation. Name any new icon the feature declares.
+- **Say in the question that "not now" and "never" are filed as a public GitHub issue**, and that "leave" files nothing.
+- Class A items are reported as delivered, never asked. A settled refusal is not asked again unless its premise moved.
+
+**The bundle stays open until its questions are answered.** This pass writes `01_DELTA.md`, `02_CANDIDATES.md`, `03_DECISIONS.md` with every candidate marked `asked`, and `05_SUMMARY.md`. The pass that carries the answers out completes `03_DECISIONS.md` and `05_SUMMARY.md` and adds `04_EXECUTION_PLAN.md`, in that same folder. After that it is frozen like every other.
+
+**Answers.** Take the ones filed under this step:
+
+- **A blocker, or a declaration line** → carry it out in the re-vendor it was holding up. For a changed icons or forever line on a payload that is already current, that is the line, the re-copied files (`media/icons`, or the files 3k (a) lists), the prunes, the TOC lines, the credits and the gate, in one commit.
+- **An accepted feature** → Step 7 as written, even when the vendored tag is already the newest: the characterization test, the code, the green gate, one commit each. The commit also marks the answer applied.
+- **An accepted feature that goes red** → take back your own edits for it by editing the files. Never use reset, checkout or stash. Keep the diff in the scratchpad, leave the answer unapplied, say what failed, and go on to the next.
+- **"Not now" or "never"** → record it in `03_DECISIONS.md` and mark it applied (`questions applied`), so that it stays refused. **Never file the issue here.** The main session files it, in the form *Filing the declines* gives, once the owner has ruled. List each one to file in `summary`.
+- **"Leave"** → record it as left. Nothing is built and nothing is filed.
+
+Smoke rows an adoption adds have a blank Result, are listed under `owner_only`, and are never marked by you.

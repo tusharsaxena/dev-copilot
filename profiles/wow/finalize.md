@@ -48,7 +48,12 @@ diff -r ../<Lib>/<Lib> libs/<Lib>                       # bytes  — SHOULD be e
 
 ## release-gate — replaces
 
-**The complexity record is not part of *this* gate.** (The **release** gate is all four suites plus zero CCN > 15, `blindFiles` at 0 and no crashed files (`crashedFiles` 0), and it lives in `/dev-copilot:bump-version`, which refuses to bump when any of them fails — `automated-tests-§3`. This command neither evaluates nor re-evaluates it.) Do not run `lizard` here and do not let the complexity record block a commit: its checkpoint is **release, not commit** (`performance-§10`), and a complexity gate on commits is the fastest way to teach a collection to reach for `--no-verify`. There is one thing to *check*, without regenerating anything: if this changeset bumps the version — a new `## Version:` in the TOC, or a fresh `## Version History` row — then it is a release change, and the release change is where the report is refreshed. If no fresh `docs/automated-tests/<run>/` bundle is present in it, say so in the Step 4 report and name `/dev-copilot:bump-version` as the command that owns the refresh. Do not regenerate it yourself, do not hold the push for it, and never hand-edit it.
+**The complexity record is not part of *this* gate.** (The **release** gate is all four suites plus zero CCN > 15, `blindFiles` at 0 and no crashed files (`crashedFiles` 0), and it runs before the bump: for an addon in `/dev-copilot:wow-automated-tests release=X.Y.Z`, inside `/dev-copilot:wow-pre-release`, and for a library in `/dev-copilot:bump-version`. Neither kind is bumped when any of them fails — `automated-tests-§3`. This command neither evaluates nor re-evaluates it.) Do not run `lizard` here and do not let the complexity record block a commit: its checkpoint is **release, not commit** (`performance-§10`), and a complexity gate on commits is the fastest way to teach a collection to reach for `--no-verify`. There is one thing to *check*, without regenerating anything: if this changeset bumps the version — a new `## Version:` in the TOC, or a fresh `## Version History` row — then it is a release change, and a release change rests on evidence made before it.
+
+- **In an addon**, look for a **ready record**: the newest `docs/pre-release-checklist/<YYYY-MM-DD>/result.json` committed before the `Release X.Y.Z` commit, with `verdict` `ready` and `version.value` the bumped version. The battery bundle it names is committed before the bump too, so do not look for one inside the bump commit. If there is no such record, say so in the Step 4 report and name `/dev-copilot:wow-pre-release` as the command that owns it.
+- **In a library**, look for a fresh `docs/automated-tests/<run>/` bundle in the changeset. If none is present, say so in the Step 4 report and name `/dev-copilot:bump-version` as the command that owns the refresh.
+
+Either way, do not produce the missing evidence yourself, do not hold the push for it, and never hand-edit it.
 
 ## report-example — replaces
 
@@ -61,4 +66,16 @@ The partial-success example in the collection's terms: "Four of five repos are p
 ## hard-rules — adds
 
 - **Never edit a vendored folder** (`libs/`, `tests/_kit/`) to make anything pass. A defect there is an upstream finding: fix it in the library repo, bump the file's LibStub minor, re-vendor as its own commit. A local patch is reverted silently by the next copy.
-- **Never gate a commit on the complexity record, and never regenerate it here.** Report a release changeset that produced no fresh automated-test bundle; that is the whole of this command's involvement.
+- **Never gate a commit on the complexity record, and never regenerate it here.** Report a release changeset with no evidence behind it (an addon with no ready record, a library with no fresh automated-test bundle); that is the whole of this command's involvement.
+
+## extra — adds
+
+### Orchestrated mode
+
+*Applies when an orchestrator (`/dev-copilot:wow-release`) runs this command as a chain step.* It runs in the main session, with one repo and `no-sync` (`<repo> no-sync`), once per step. It never hands the repo to a `Task`: one repo runs inline (Step 3), so the push stays where the owner's yes was given. That yes named this merge and this push; it covers nothing else.
+
+- **Start clean.** Every earlier step committed its own files, so 3c has nothing to commit. If `git status --porcelain` prints anything, stop, touch nothing and list the files: a file nobody accounted for does not go out with a release.
+- **Ask nothing.** A question this command would ask is a stop here, and so are a red gate, a conflict and a rejected push, exactly as the base spec says. Report the real output and the state the repo is in.
+- On the default branch already, the merge and delete stages are no-ops, as in the base spec. With nothing to push either, the step is `unchanged`.
+- Name the merge commit's trailer `Wow-Chain: <orchestrator>/<step>`, beside the attribution lines.
+- Return the result block of `<root>/orchestration/CONTRACT.md`, *Orchestrated mode*. Its rule against pushing and merging binds the subagents; here the owner's yes is the ask. Never tag.

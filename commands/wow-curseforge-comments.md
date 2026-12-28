@@ -165,6 +165,13 @@ Commit only the `journal/curseforge` path, directly on the default branch, with 
 attribution trailers. Make no commit if nothing under the journal changed. Push with
 `git -C <journalRepo> push` only when `push` was given.
 
+## Orchestrated mode
+
+This command is a main-session step of `/dev-copilot:wow-curseforge-journal`: read *Main-session rows* in
+`<root>/orchestration/CONTRACT.md` (`<root>` is the detector's `root=`). It keeps its own questions, because filing
+an issue needs the owner's yes each time. It runs after the `releases` step, never beside it. In a subagent there is
+nobody to ask: run it with `--no-issues`, so the candidates stay for the next run.
+
 ## Never
 
 - Never write journal data anywhere except the journal folder: not into the addon, not into this plugin.
