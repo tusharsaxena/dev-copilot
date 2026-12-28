@@ -126,6 +126,22 @@ and leftover references (11).
 - [ ] Write the registry test, port the old spec tests, then the docs until everything passes.
 - [ ] Commit.
 
+### Task 10: `wow-debug-coverage` (added 2026-12-28 on the owner's ask, LibKa0s#173)
+
+Runs after task 8 and before the review in task 9. It has its own builder; the integrator does not do it.
+
+**Files:** create `commands/wow-debug-coverage.md`; modify `commands/wow-pre-release.md`, `wow-release-checklist.md`,
+`scripts/prerelease.py` and its tests, the registry test and the docs; `releasing-§2` in the standard.
+
+- [ ] The specialist, as the issue describes it: `check` (default, read-only on addon code, dated bundle
+  `docs/debug-coverage/<YYYY-MM-DD>/`) and `fix` (approved rows only, test first), for one addon, several, `all`
+  or LibKa0s, on both clients.
+- [ ] Pre-release step `debug`, between `seeds` and `sim`, because its fixes touch code the sim and docs steps
+  read. It checks and returns gaps as questions; approved ones go back to the same step.
+- [ ] The next free blocker: a main flow with no trace, or an unsafe line. The next free warning: noise.
+- [ ] One end-to-end run on BetterWho, the issue's own example, on a branch in that repo, with line counts before
+  and after. Not merged. Smoke rows stay blank.
+
 ### Task 9: review
 
 - [ ] Fresh reviewers on both branches: lost behavior, release safety, command and argument agreement, standard against plugin.
