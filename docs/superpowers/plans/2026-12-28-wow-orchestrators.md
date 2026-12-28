@@ -142,6 +142,25 @@ Runs after task 8 and before the review in task 9. It has its own builder; the i
 - [ ] One end-to-end run on BetterWho, the issue's own example, on a branch in that repo, with line counts before
   and after. Not merged. Smoke rows stay blank.
 
+### Task 11: linked README badges (added 2026-12-28 on the owner's ask, LibKa0s#174)
+
+**11a, after task 8 and before the review.** The rule, in both repos, exactly as the issue lists it: License, Standard
+and Tests badges are links; Interface and CurseForge Version badges, order, colors and the `<br>` stay. It joins the
+same unreleased standard version as task 7, so addons refresh once. The changelog records the owner's ruling.
+
+- [ ] Failing tests first: a linked row in `scripts/prerelease.py` and `scripts/showcase/readme.py`, relative
+  targets inside a linked image made absolute in the CurseForge description, and the reversed spec assertion.
+- [ ] The standard, then every spec that repeats the old rule, `wow-scaffold` included. No live text still says
+  the badge is not a link.
+
+**11b, after the review and after both upstream branches are merged and pushed**, because addons read the standard
+from GitHub. All 22 addons, on branch `feat/2026-12-28-badge-links`:
+
+- [ ] Refresh to the new standard (`wow-revendor-standards`, which also fixes retired skill names) and link the
+  three badges. No other README change. Fix an addon's own doc test only where it matches the bare badge form.
+- [ ] The addon's own gate is green, then commit. The addon branches are not merged or pushed, and no CurseForge
+  description is synced, without the owner's go-ahead.
+
 ### Task 9: review
 
 - [ ] Fresh reviewers on both branches: lost behavior, release safety, command and argument agreement, standard against plugin.
