@@ -96,7 +96,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   repos, with no network.
 - `orchestration/` — what the six orchestrators share. `CONTRACT.md` is how the main session runs a chain, and
   what `orchestrated` means in a specialist's arguments. `wow-chain.js` is the one Workflow script; the main
-  session reads it and sends its text inline, because the tool refuses a path inside the plugin folder. Claude Code
+  session launches a scratchpad copy of it, because the tool refuses a path inside the plugin folder. Claude Code
   loads neither by itself. `scripts/test_wow_chain.py` — runs the script in `node` with stand-in agents, and
   skips those cases when `node` is missing.
 - `scripts/test_wow_skills.py` — the registry of the WoW skills: the 6 orchestrators, the 19 specialists and each

@@ -3,7 +3,7 @@
 
 Run: python3 scripts/test_wow_chain.py
 
-The Workflow tool gets the script as inline text and runs it as the body of an async function, with
+The Workflow tool gets a copy of the script, or its text inline, and runs it as the body of an async function, with
 `agent`, `parallel`, `log` and `args` in scope. The harness here does the same, so what passes here is
 the text the main session sends.
 """
@@ -301,9 +301,9 @@ class ChainTest(unittest.TestCase):
 
 
 class ScriptTextTest(unittest.TestCase):
-    """What the Workflow tool needs of an inline script."""
+    """What the Workflow tool needs of a script, from a file or inline."""
 
-    def test_it_can_be_sent_inline(self):
+    def test_the_tool_can_run_it(self):
         text = read_script()
         self.assertTrue(text.startswith("export const meta = {"))
         self.assertEqual(text.count("export "), 1)
@@ -312,6 +312,12 @@ class ScriptTextTest(unittest.TestCase):
         for banned in (r"\bDate\b", r"Math\.random", r"\brequire\(", r"^\s*import\b", r"\bprocess\b\."):
             self.assertIsNone(re.search(banned, text, re.M), banned)
         self.assertNotIn("\r", text)
+
+    def test_the_contract_launches_a_copy(self):
+        with open(os.path.join(ROOT, "orchestration", "CONTRACT.md"), encoding="utf-8") as f:
+            launch = f.read().split("## 4. The launch", 1)[1].split("\n## 5.", 1)[0]
+        self.assertIn("scriptPath", launch)
+        self.assertIn("scratchpad", launch)
 
 
 if __name__ == "__main__":

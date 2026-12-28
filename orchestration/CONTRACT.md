@@ -69,8 +69,10 @@ the owner's results, and go on. Any other exit, and the addon stops. Claude neve
 
 **Call the Workflow tool.** The owner typed a command that says so, and that is their opt-in.
 
-The tool refuses a script path inside the plugin folder. So Read `<root>/orchestration/wow-chain.js` and pass its
-**whole text, unchanged**, as the inline `script`. Pass `args` as a real JSON value:
+The tool refuses a script path inside the plugin folder. So copy `<root>/orchestration/wow-chain.js` with `cp` into
+this session's scratchpad directory, and pass the copy's absolute path as `scriptPath`. Copy it again before every
+launch, and never edit the copy. With no scratchpad directory, or if the tool refuses the copy too, Read the file and
+pass its **whole text, unchanged**, as the inline `script`. Pass `args` as a real JSON value:
 
 ```json
 {
@@ -103,7 +105,7 @@ Turn each table row into a step:
   workflow, and run the main rows yourself (section 6).
 - `{version}` is `none` until the `version` step has returned one.
 - Wait for the tool's own completion notice. Do not poll, and never wait on a process by its command line.
-- To run the same chain again in this session, pass the script path the tool returned. **Leave
+- To run the same chain again in this session, launch it the same way, from a fresh copy. **Leave
   `resumeFromRunId` out:** it replays the old answers. Use it only to continue a launch that was cut off.
 
 **No Workflow tool.** Run the rows one after another with `Task`, one fresh agent per row, with the prompt

@@ -31,8 +31,8 @@ recommendation and proposal in its section 16 is adopted.
 ## Plumbing facts (stage 0)
 
 - Workflow refuses a `scriptPath` in the plugin folder ("must be a script path this tool returned, or a file you
-  can already read"). So the contract says: Read `<root>/orchestration/wow-chain.js` and pass its whole text as
-  the inline `script`, with the chain as `args`.
+  can already read"). A copy in the session's scratchpad is accepted, as the live trial showed. So the contract
+  says: `cp` the script there and launch the copy with `scriptPath`, with the chain as `args`.
 - A command's `allowed-tools` naming `Workflow` is not verified. Orchestrators leave `allowed-tools` out.
 
 ## Review focus
