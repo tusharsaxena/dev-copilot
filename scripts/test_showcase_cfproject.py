@@ -173,6 +173,18 @@ class DesiredTest(unittest.TestCase):
                 "```\nlocal x = 1\n```\n")
         self.assertTrue(cfproject._same("description", live, repo))
 
+    def test_description_reads_a_linked_badge(self):
+        image = "https://img.shields.io/badge/Tests-5%s5_passing-green"
+        target = "https://github.com/o/r/blob/master/docs/automated-tests/RESULTS.md"
+        want = "# T\n\n[![Tests](%s)](%s)\n" % (image % "%2F", target)
+        for live in ("# T\n\n[![Tests](%s)](%s)\n" % (image % "/", target),
+                     '<h1>T</h1><p><a href="%s"><img src="%s" alt="Tests"></a></p>' % (target, image % "%2F")):
+            with self.subTest(live=live):
+                self.assertTrue(cfproject._same("description", live, want))
+        # A page still showing the bare badge, or linking elsewhere, is a difference to sync.
+        self.assertFalse(cfproject._same("description", "# T\n\n![Tests](%s)\n" % (image % "/"), want))
+        self.assertFalse(cfproject._same("description", want.replace("RESULTS", "README"), want))
+
     def test_description_still_catches_a_word_change(self):
         repo = "# Thing\n\nThe window fades in.\n"
         self.assertFalse(cfproject._same("description", "# Thing\n\nThe window opens.\n", repo))

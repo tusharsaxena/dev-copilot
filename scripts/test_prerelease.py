@@ -50,6 +50,12 @@ README = """# Fixture (Retail and Forever)
 | 1.0.0 | 2026-12-01 | - First |
 """
 
+BARE_STANDARD = "![Standard](https://img.shields.io/badge/Ka0s-WoW_Addon_Standard-yellow)"
+LINKED_ROW = """<br>
+[![License](https://img.shields.io/badge/License-MIT-orange)](LICENSE)
+[%s](https://github.com/tusharsaxena/WowAddonStandards)
+[![Tests](https://img.shields.io/badge/Tests-1238%%2F1238_passing-green)](docs/automated-tests/RESULTS.md)""" % BARE_STANDARD
+
 CLAUDE = """# CLAUDE.md
 
 ## Standards compliance (read first)
@@ -595,6 +601,17 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(d["standard"]["current"], "2.101.0")
         self.assertIs(d["standard"]["stamps_current"], False)
         self.assertIs(d["interface"]["badges_match"], False)
+
+    def test_a_linked_badge_row_reads_the_same(self):
+        # documentation-§1 item 2: License, Standard and Tests are links from standard v2.151.0.
+        write(self.repo, "README.md", README.replace(BARE_STANDARD, LINKED_ROW))
+        commit(self.repo, "DOC-3: link the badges")
+        d = self.run_script()
+        self.assertIs(d["standard"]["places"]["readme_badge"], True)
+        self.assertIs(d["interface"]["badges_match"], True)
+        write(self.repo, "README.md", README.replace(BARE_STANDARD, LINKED_ROW.replace("![Standard]", "![Std]")))
+        commit(self.repo, "DOC-4: lose the standard badge")
+        self.assertIs(self.run_script()["standard"]["places"]["readme_badge"], False)
 
     def test_curseforge_published_from_the_toc_field(self):
         cf = self.run_script()["curseforge"]
@@ -1378,6 +1395,11 @@ class ReadmeAfterBumpTest(ReleaseCase):
             "![Standard]", "![Version](https://img.shields.io/badge/version-1.0.0-blue)\n![Standard]"))
         self.record()
         self.assertIn("badge/version-1.1.0-blue", self.rows("--version", "1.1.0")[0])
+
+    def test_a_linked_badge_row_is_left_as_it_is(self):
+        self.change("README.md", README.replace(BARE_STANDARD, LINKED_ROW))
+        self.record()
+        self.assertIn(LINKED_ROW, self.rows("--version", "1.1.0", "--date", DAY)[0])
 
     def test_refusals(self):
         self.assertEqual(self.run_cmd("readme-after-bump", "--version", "1.1.0")[0], 2)

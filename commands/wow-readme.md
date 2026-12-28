@@ -72,9 +72,9 @@ Run `dev-copilot-profile` (Bash; if not found, `"${CLAUDE_PLUGIN_ROOT}/bin/dev-c
   addon badges, Usage, Reporting a bug, the Issues section, Version History and slash parity are recorded
   **not applicable**. Still applied: no font text (documentation-§1 item 12 holds a Ka0s-owned library's
   root README to it), no numbered lists, links that resolve, no angle-bracket placeholders, the standard
-  badge not a link where the README carries one, and the de-AI pass.
+  badge linked where the README carries one, and the de-AI pass.
 - **`kind=standards`, `kind=tooling`** (documentation-and-tooling repos, documentation-§8) — only the
-  standard badge (bare, never a link, if the README carries one; these repos need not) and the de-AI pass.
+  standard badge (linked to the standards repo, if the README carries one; these repos need not) and the de-AI pass.
   Every other rule is **not applicable**.
 
 A rule recorded not applicable is named as such in the report, never left out.
@@ -118,7 +118,7 @@ fetched, because numbering can move):
   sub-sections, their order, the headings that say nothing, prose and short lists, the word budgets and how
   to count them, the restructure rule, the `/<slash> skin` sentence, the closing configuration line and the
   table ban.
-- **anti-patterns #58** (a bundled-library inventory), **#59** (the standard badge as a link), **#77** (a
+- **anti-patterns #58** (a bundled-library inventory), **#77** (a
   README edit without the de-AI pass), **#79** (a logo image) and **#148** (a wall-of-text Usage, the full
   list of Usage shapes that fail).
 - **clients-§2:** the Clients value the H1, the `[wow]` badges and the clients sentence say in words.
@@ -182,7 +182,10 @@ itself is the fetched text.
   `[wow]` badge per client the roster names, the published-version badge present exactly when the TOC
   carries `## X-Curse-Project-ID`. The hero image line the showcase puts directly below the block is
   allowed there: a WebP, or the GIF of an addon not uploaded since (its next upload writes the WebP).
-  - **The standard badge is bare** (anti-pattern #59): never wrapped in a link.
+  - **License, Standard and Tests are links** (item 2, standard v2.151.0): License to the repo's own
+    `LICENSE`, Standard to `https://github.com/tusharsaxena/WowAddonStandards`, Tests to the repo's own
+    `docs/automated-tests/RESULTS.md`, the two repo files as relative paths. A bare image, another target
+    or a full URL to the repo's own file is a finding. The Interface and CurseForge Version badges are not links.
   - **Keep-in-sync** (item 2's MUST DO): each `[wow]` badge shows the version its TOC `## Interface:`
     number encodes, and the `[tests]` badge the passed and total counts of `docs/test-cases.md`.
 - **Description** (item 3): one or two paragraphs of what the addon does and why, an optional short
@@ -299,7 +302,8 @@ Then the checks, each a finding when it fails:
 - **Links resolve**: every relative link and image path names a file git tracks
   (`git ls-files --error-unmatch <path>`), and every `#anchor` matches a heading of this README by GitHub's
   slug rule. Absolute URLs are not fetched; a `github.com/<owner>/<repo>` link to a repo other than the
-  roster's is a finding.
+  roster's is a finding. One exception: in a new addon with no `docs/automated-tests/<run>/` bundle yet,
+  the Tests badge's `docs/automated-tests/RESULTS.md` is not a finding; the first bundle creates it.
 - **The de-AI pass** (anti-pattern #77) runs in `apply` over what this command changed (Step 3). In
   `check`, it is not re-run over the whole file; a passage that plainly reads as generated (the pass's
   list: uniform paragraph and sentence length, `**Bold lead.**` openers, rhetorical-question openers, see-saw pairs, the same move
@@ -313,8 +317,8 @@ line ending (the plugin's line-ending hook normalizes to it, but write it right 
 another file, apart from what *Commit* stages.
 
 **What applies without confirmation**, because the standard fixes the result and no fact changes: the H1,
-the badge row and the keep-in-sync badges, the clients sentence's wording and place, the standard badge
-unwrapped, numbered lists turned into `- ` bullets (markers only: nothing reordered, merged, split or
+the badge row and the keep-in-sync badges, the clients sentence's wording and place, the License,
+Standard and Tests badges linked (the image itself untouched), numbered lists turned into `- ` bullets (markers only: nothing reordered, merged, split or
 reworded, unless an item cites another by number, which then names it in words), Reporting a bug brought
 back to the fixed text with the real slash (or added when missing), the Issues section added when missing
 (from the roster's Repository column), the `- ` prefixes in Version History (punctuation only), the Credits
@@ -391,7 +395,7 @@ Print one report per addon, in this shape (and, from `sync-docs`, inside its Ste
 | Rule | Result | Findings |
 |---|---|---|
 | H1 (documentation-§1 item 1) | pass | |
-| Badge row and keep-in-sync (item 2, #59) | 1 finding | README.md:5 Tests badge 812/812, test-cases.md has 830/830 |
+| Badge row and keep-in-sync (item 2) | 1 finding | README.md:5 Tests badge 812/812, test-cases.md has 830/830 |
 | Usage (item 5, #148) | 3 findings | one 1250-word block; no configuration line; a settings table at :88 |
 | ... one row per check in Step 2, including each not applicable with its reason ... |
 

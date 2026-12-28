@@ -763,6 +763,77 @@ class SharedGatesKept(unittest.TestCase):
         self.assertIn("The word `no-sync`, anywhere in `$ARGUMENTS`, skips Step 3a", text)
 
 
+class LinkedBadges(unittest.TestCase):
+    """The README's License, Standard and Tests badges are links (documentation-§1 item 2, standard
+    v2.151.0, LibKa0s#174). Through v2.150.0 the standard badge had to be bare."""
+
+    LINKED = {
+        "License": "[![License](https://img.shields.io/badge/License-MIT-orange)](LICENSE)",
+        "Standard": "[![Standard](https://img.shields.io/badge/Ka0s-WoW_Addon_Standard-yellow)]"
+                    "(https://github.com/tusharsaxena/WowAddonStandards)",
+        "Tests": "[![Tests](https://img.shields.io/badge/Tests-<X>%2F<Y>_passing-green)]"
+                 "(docs/automated-tests/RESULTS.md)",
+    }
+
+    @staticmethod
+    def live():
+        """Every live text that can state the rule: the specs, and this repo's own CLAUDE.md rules."""
+        paths = [p for d in ("commands", "agents", "profiles", "orchestration")
+                 for p in glob.glob(os.path.join(ROOT, d, "**", "*.md"), recursive=True)]
+        return [os.path.relpath(p, ROOT) for p in paths] + ["CLAUDE.md"]
+
+    def test_no_live_text_keeps_the_bare_badge_rule(self):
+        # red under: any spec that still unwraps the badge or files the link as a deviation
+        old = re.compile(r"badge[^.\n]{0,40}\b(?:is|as) \*{0,2}not\*{0,2} a link|badge is bare|badge not a link"
+                         r"|badge is NOT a link|badge unwrapped|\(bare, never a link|unwrap\w* (?:a|to the) "
+                         r"(?:linked|bare)|re-wrapped in|badge as a link|declares, it does not navigate", re.I)
+        for rel in self.live():
+            hits = old.findall(read(rel))
+            self.assertEqual(hits, [], rel)
+
+    def test_a_template_is_always_the_linked_form(self):
+        image = re.compile(r"(.?)!\[(License|Standard|Tests)\]\((https://img\.shields\.io/[^)]*)\)(\]\([^)]*\))?")
+        seen = set()
+        for rel in self.live():
+            for m in image.finditer(read(rel)):
+                self.assertEqual(m.group(0), self.LINKED[m.group(2)], rel)
+                seen.add((rel, m.group(2)))
+        for rel in ("commands/wow-scaffold.md", "commands/wow-revendor-standards.md"):
+            for name in self.LINKED:
+                self.assertIn((rel, name), seen)
+
+    def test_the_readme_check_names_the_rule_and_apply_adds_the_links(self):
+        text = read("commands/wow-readme.md")
+        rule = text[text.index("- **License, Standard and Tests are links**"):text.index("- **Keep-in-sync**")]
+        for part in ("`LICENSE`", "`docs/automated-tests/RESULTS.md`", "https://github.com/tusharsaxena/WowAddonStandards",
+                     "Interface and CurseForge Version badges are not links"):
+            self.assertIn(part, " ".join(rule.split()))
+        apply = " ".join(text[text.index("**What applies without confirmation**"):
+                              text.index("**What needs the owner's confirmation**")].split())
+        self.assertIn("the License, Standard and Tests badges linked", apply)
+
+    def test_a_new_addon_links_results_before_its_first_bundle(self):
+        # wow-new-addon runs wow-readme before wow-automated-tests, which creates RESULTS.md.
+        self.assertIn("the first bundle creates it", read("commands/wow-readme.md"))
+        self.assertIn("bundle creates `RESULTS.md`, so write that link now", read("commands/wow-scaffold.md"))
+
+    def test_the_refresh_links_a_bare_badge(self):
+        text = read("commands/wow-revendor-standards.md")
+        self.assertIn("  DRIFT:   License, Standard and Tests badges are bare images", text)
+        auto = text[text.index("- **Apply automatically, in prose files only**"):text.index("- **Ask first**")]
+        self.assertIn("the three badge links", auto)
+
+    def test_the_audit_files_a_bare_badge(self):
+        text = read("agents/wow-standards-audit.md")
+        self.assertIn("grep -nE '!\\[(License|Standard|Tests)\\]' README.md", text)
+        self.assertIn("A bare badge, or a link to anywhere else, is a deviation", text)
+
+    def test_anti_pattern_59_is_the_provenance_line(self):
+        # #59 is the LibKa0s provenance line left in README.md; it was once cited for the badge.
+        self.assertNotIn("**#59** (the standard badge", read("commands/wow-readme.md"))
+        self.assertNotIn("(item 2, #59)", read("commands/wow-readme.md"))
+
+
 class ReadmeSpec(unittest.TestCase):
     """wow-readme (RU-02, the owner's ruling of 2026-12-25): the one home for the Ka0s addon README rules.
     Its argument hint, its `all` roster read, the living standard fetched by its entry point only, every
@@ -859,7 +930,7 @@ class ReadmeSpec(unittest.TestCase):
         for gone in ("awk '", "Six exceptions", "Five exceptions", "**The README carries no numbered list**",
                      "**`## Reporting a bug` is a MUST with fixed text**",
                      "**The README MUST NOT carry a bundled-library inventory**",
-                     "**The standard badge is not a link**", "uniform paragraph and sentence length",
+                     "**License, Standard and Tests are links**", "uniform paragraph and sentence length",
                      "Every entry in the table should appear in the README"):
             self.assertNotIn(gone, overlay)
 
