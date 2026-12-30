@@ -46,6 +46,7 @@ CHAINS = {
         ("update", "wow-update", None, "subagents"),
         ("audit", "wow-standards-audit", "", "subagent"),
         ("fixes", "wow-apply-fixes", "", "subagent"),
+        ("settings", "wow-settings", "review", "subagent"),
         ("seeds", "wow-validate-seeds", "all-flavors", "subagent"),
         ("debug", "wow-debug-coverage", "check", "subagent"),
         ("sim", "wow-test-sim-mode-data", "release", "subagent"),
@@ -311,6 +312,7 @@ class SpecialistTest(unittest.TestCase):
         self.assertEqual(kinds, re.findall(r"'([\w-]+)'", re.search(r"kind: \{[^}]*enum: \[([^\]]+)", script).group(1)))
         asked = re.findall(r"'(\w+)'", re.search(r"const HOLDS = \[([^\]]+)", script).group(1))
         self.assertIn("debug", asked)
+        self.assertIn("settings", asked)
         listed = re.search(r"--step\s+\{([^}]+)\}", help_of["holds"]).group(1).split(",")
         self.assertEqual({s for c in ("wow-update", "wow-pre-release") for s, *_ in CHAINS[c]} - {"update"},
                          set(listed))

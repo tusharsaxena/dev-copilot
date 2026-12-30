@@ -716,10 +716,11 @@ class ReleaseCase(unittest.TestCase):
 
     # helpers
 
-    def standard(self, version, preview, debug="debug rules\n"):
+    def standard(self, version, preview, debug="debug rules\n", options="options rules\n"):
         write(self.std, "standards/STANDARDS.md", STD % version)
         write(self.std, "standards/standards/preview-mode.md", preview)
         write(self.std, "standards/standards/debug-logging.md", debug)
+        write(self.std, "standards/standards/options-ui.md", options)
         commit(self.std, "standard " + version)
         self.version = version
 
@@ -1275,6 +1276,60 @@ class HoldsTest(ReleaseCase):
         self.holds("debug")
         self.change("core/Bars.lua", "local a = \"x -- z\"\n", "Sync docs", "docs")
         self.lost("debug", "core/Bars.lua")
+
+    def settings_bundle(self, folder="2026-12-19"):
+        self.change("docs/settings/%s/01_INVENTORY.md" % folder, "- **Standard:** v2.100.0\n", "settings", "settings")
+
+    def test_settings(self):
+        self.lost("settings", "no settings bundle")
+        self.settings_bundle()
+        self.holds("settings")
+        # What the review does not read, or what the steps after it add.
+        self.change("tests/test_a.lua", "a\n")
+        self.change("libs/LibKa0s/DebugLog.lua", "a\n")
+        self.change("modules/TestData.lua", "a\n", "sim", "sim")
+        self.change("core/Bars.lua", "NS.Debug('x')\n", "DC-1: x", "debug")
+        self.change("core/Bars.lua", "-- why\nNS.Debug('x')\n", "Sync docs", "docs")
+        self.holds("settings")
+        # The words a player reads, and the library's composed rows, are part of the panel.
+        self.change("locales/enUS.lua", "a\n")
+        self.lost("settings", "locales/enUS.lua")
+        self.settings_bundle("2026-12-19-2")
+        self.holds("settings")
+        self.change("libs/LibKa0s/OptionsCompose.lua", "a\n")
+        self.lost("settings", "libs/LibKa0s/OptionsCompose.lua")
+
+    def test_settings_over_its_own_work_and_its_ledger(self):
+        self.settings_bundle()
+        self.change("settings/Page.lua", "a\n", "SC-1: x", "settings")
+        self.holds("settings")
+        # The ledger moves with later commits; the review is as old as its inventory.
+        self.change("core/Bars.lua", "b\n", "FIX-01: x", "fixes")
+        self.change("docs/settings/2026-12-19/04_PLAN.md", "Status: closed\n", "ledger", "settings")
+        self.lost("settings", "core/Bars.lua")
+
+    def test_settings_follows_its_section_of_the_standard(self):
+        self.settings_bundle()
+        self.standard("2.101.0", "new preview rules\n", "new debug rules\n")
+        self.holds("settings")
+        self.standard("2.102.0", "new preview rules\n", "new debug rules\n", "new options rules\n")
+        self.lost("settings", "options-ui section changed since v2.100.0")
+
+    def test_settings_over_the_bump_commit(self):
+        self.prepared()
+        self.settings_bundle()
+        self.bump()
+        self.holds("settings")
+
+    def test_a_settings_ruling_goes_back_to_the_settings_step(self):
+        qid = "SETTINGS:gap:modules/Popup.lua:width"
+        self.settings_bundle()
+        self.ask("settings", {"id": qid, "kind": "settings"})
+        self.holds("settings")              # asked is not answered
+        self.answer(qid, "yes")
+        self.lost("settings", "waiting for this step: " + qid)
+        self.holds("fixes")
+        self.assertEqual(self.questions()[qid]["apply_in"], "settings")
 
     def test_lua_code(self):
         f = prerelease.lua_code
