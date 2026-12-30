@@ -131,7 +131,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   `agents/wow-standards-audit.md`) counts each stray once under sh, bash and zsh, whatever its name, `wow-revendor-libka0s`'s `LibKa0s forever:` read (3k) over an invented fixture, and the two CurseForge-page specs
   name only `ka0s-showcase` subcommands that exist, with the showcase running the project command's
   `## Description sync` by heading, and `wow-settings`' argument hint, roster read, standard fetch, every wording check, its stop for rulings
-  and its rule never to ask for a screenshot, and `wow-release-checklist`'s argument hint, roster read, standard
+  its rule never to ask for a screenshot and its place and return in the `wow-pre-release` chain, and `wow-release-checklist`'s argument hint, roster read, standard
   fetch, read-only-apart-from-its-record rule (no GitHub issues), its dated record, its helper call and every
   releasing-§2 id, `wow-debug-coverage`'s stop for rulings, its stable ids and its return to the `debug` step, and the perf note that reaches the release notes, and `wow-readme`'s argument hint, roster read,
   standard fetch and every README rule named, its Usage counter run over fixture READMEs (the configuration line on

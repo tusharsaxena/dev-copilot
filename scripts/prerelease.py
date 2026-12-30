@@ -874,15 +874,17 @@ BLOCKERS = ["B%d" % n for n in range(1, 19)]     # releasing-§2: every one need
 OWED_BEFORE_BUMP = ("B12", "B14")                # read what the bump writes
 WAIVABLE = ("B11",)                              # releasing-§2, *Waivers*; B17 only one deviation at a time
 NO_WORK = ("no", "not now", "never", "leave")    # answers that ask for nothing to be done
-KINDS = ("code", "library-feature", "seed", "docs", "readme", "sim", "debug", "interface", "other")
-STEPS = ("libka0s", "standard", "interface", "audit", "fixes", "seeds", "debug", "sim", "docs", "readme",
-         "version", "tests", "checklist")
+KINDS = ("code", "library-feature", "seed", "docs", "readme", "sim", "debug", "settings", "interface", "other")
+STEPS = ("libka0s", "standard", "interface", "audit", "fixes", "settings", "seeds", "debug", "sim", "docs",
+         "readme", "version", "tests", "checklist")
 ROOT_DOCS = ("README.md", "CLAUDE.md", "DEPENDENCIES.md")
 SIM_PATHS = ["core", "modules", "settings", "defaults", "locales", ":(glob)*.toc"]
 # Lua the debug check does not read: vendored code (its console and the lines it writes excepted), the
 # suites, the tools and the word tables.
 NOT_TRACED = re.compile(r"^(?:tests|tools|docs|locales)/|^libs/(?!LibKa0s/(?:DebugLog|Slash|Launcher|Lifecycle|Options)"
                         r"[A-Za-z]*\.lua$)", re.I)
+# Lua the settings review does not read. The words a player reads and the library's composed rows count.
+NOT_A_SETTING = re.compile(r"^(?:tests|tools|docs)/|^libs/(?!LibKa0s/Options[A-Za-z]*\.lua$)", re.I)
 # The dated or generated records under docs/. What is written there is never documentation drift.
 RECORD_STORES = re.compile(r"^docs/(?:audits|automated-tests|debug-coverage|perf-analysis|pre-release-checklist|revendor|"
                            r"reviews|seed-research|settings|settings-coverage|settings-review|"
@@ -1420,8 +1422,8 @@ def hold_problem(repo, step, a):
         return "the owner's answers are waiting for this step: %s" % ", ".join(held)
     return {
         "libka0s": hold_libka0s, "standard": hold_standard, "interface": hold_interface,
-        "audit": hold_audit, "fixes": lambda *_: None, "debug": hold_debug, "sim": hold_sim, "docs": hold_docs,
-        "tests": hold_tests,
+        "audit": hold_audit, "fixes": lambda *_: None, "settings": hold_settings, "debug": hold_debug,
+        "sim": hold_sim, "docs": hold_docs, "tests": hold_tests,
         "seeds": lambda *_: "only the contract's own Status can say; run the specialist's status check",
         "readme": lambda *_: "never skipped: it is cheap",
         "version": lambda *_: "never skipped", "checklist": lambda *_: "never skipped",
@@ -1527,20 +1529,38 @@ def hold_debug(repo, a):
     bundles = dated_bundles(repo, "docs/debug-coverage/")
     if not bundles:
         return "there is no debug coverage bundle yet"
-    for c in commits_since(repo, last_commit(repo, bundles[-1])):
-        # The sim step after this one adds sample data only, the docs step corrects comments, and a bump
-        # changes the version number.
-        if c["chain"].endswith("/sim"):
+    # The sim step after this one adds sample data only.
+    return code_problem(repo, bundles[-1], bundles[-1], NOT_TRACED, ("/sim",)) or \
+        section_problem(repo, a, bundles[-1], "debug-logging")
+
+
+def hold_settings(repo, a):
+    bundles = dated_bundles(repo, "docs/settings/")
+    if not bundles:
+        return "there is no settings bundle yet"
+    # Measured from the inventory, which is frozen: the ledger beside it moves with every ruled change.
+    # What the step built was reviewed when it was proposed, and debug lines and sample data are no settings.
+    return code_problem(repo, bundles[-1], bundles[-1].rstrip("/") + "/01_INVENTORY.md", NOT_A_SETTING,
+                        ("/settings", "/debug", "/sim")) or \
+        section_problem(repo, a, bundles[-1], "options-ui")
+
+
+def code_problem(repo, bundle, since, unread, own):
+    """None while no commit after the last one on `since` changed Lua the bundle's check reads, else why
+    the bundle no longer holds. A commit of a chain step in `own` does not count, nor does a corrected
+    comment or a bump's version number."""
+    for c in commits_since(repo, last_commit(repo, since)):
+        if c["chain"].endswith(own):
             continue
-        code = [f for f in c["files"] if f.endswith(".lua") and not NOT_TRACED.match(f)
+        code = [f for f in c["files"] if f.endswith(".lua") and not unread.match(f)
                 and lua_code(show(repo, c["sha"] + "^", f)) != lua_code(show(repo, c["sha"], f))]
         if code and RELEASE_SUBJECT.match(c["subject"]):
             before = c["sha"] + "^"
             more = beyond_a_bump(repo, before, c["sha"], toc_version(repo, before), toc_version(repo, c["sha"]))
             code = [f for f in code if more is None or f in more]
         if code:
-            return "%s changed code since %s: %s" % (short(c["sha"]), bundles[-1], listed(code))
-    return section_problem(repo, a, bundles[-1], "debug-logging")
+            return "%s changed code since %s: %s" % (short(c["sha"]), bundle, listed(code))
+    return None
 
 
 def section_problem(repo, a, bundle, section):

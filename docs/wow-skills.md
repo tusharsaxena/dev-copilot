@@ -73,16 +73,17 @@ Fixes everything it can, asks at most once, and says whether the addon can be re
 1. `wow-update` runs first, without its tests
 2. `wow-standards-audit` measures the addon against the standard
 3. `wow-apply-fixes` makes the code changes you accepted
-4. `wow-validate-seeds` checks the seed lists, for every client
-5. `wow-debug-coverage` checks the debug trace and the diagnostics report
-6. `wow-test-sim-mode-data` refreshes the test mode and simulator data
-7. `sync-docs` reconciles the docs, apart from the README
-8. `wow-readme` fixes the README
-9. `wow-release-checklist` proposes the version and drafts the release notes
-10. `wow-automated-tests` runs the release battery for that version
-11. `wow-release-checklist` answers every blocker and warning, and records the result
+4. `wow-settings` reviews the settings: what is missing, misplaced or badly worded
+5. `wow-validate-seeds` checks the seed lists, for every client
+6. `wow-debug-coverage` checks the debug trace and the diagnostics report
+7. `wow-test-sim-mode-data` refreshes the test mode and simulator data
+8. `sync-docs` reconciles the docs, apart from the README
+9. `wow-readme` fixes the README
+10. `wow-release-checklist` proposes the version and drafts the release notes
+11. `wow-automated-tests` runs the release battery for that version
+12. `wow-release-checklist` answers every blocker and warning, and records the result
 
-**Asks** once, after the first pass, for everything that needs your word: code changes, debug lines, library features,
+**Asks** once, after the first pass, for everything that needs your word: code changes, settings, debug lines, library features,
 seeds nobody has ruled on, claims it cannot confirm. It shows them with a recommendation each, and "take all recommendations" is
 the first choice. The chain then runs once more. **Ends** "ready", with a proposed version, or with the list of what
 only you can clear: smoke rows, an in-game capture, a decision. Do those and run it again.
@@ -166,7 +167,7 @@ journal's commits.
 
 | Skill | What it does | Used by |
 |---|---|---|
-| `wow-settings [review \| apply] [coverage \| layout \| words]... [all \| <Addon>... \| LibKa0s] [focus] [commit]` | Finds what a player cannot change, what is in the wrong place and what is badly worded, in one inventory. `review` proposes one panel and stops for your rulings; `apply` builds what you ruled in. Read from the code, never from screenshots. | - |
+| `wow-settings [review \| apply] [coverage \| layout \| words]... [all \| <Addon>... \| LibKa0s] [focus] [commit]` | Finds what a player cannot change, what is in the wrong place and what is badly worded, in one inventory. `review` proposes one panel and stops for your rulings; `apply` builds what you ruled in. Read from the code, never from screenshots. | `wow-pre-release` |
 
 ### CurseForge
 

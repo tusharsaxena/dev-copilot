@@ -56,7 +56,7 @@ Six commands cover the common jobs on a Ka0s addon. Each one runs a chain of sma
 |---|---|---|
 | `/dev-copilot:wow-new-addon` | you are starting a new addon | files, README check, first tests, audit, roster row |
 | `/dev-copilot:wow-update` | LibKa0s, the standard or the game client moved on | LibKa0s, standard, Interface numbers, tests |
-| `/dev-copilot:wow-pre-release` | you want to release soon | update, audit, your accepted fixes, seeds, debug output, sample data, docs, README, version, full tests, checklist |
+| `/dev-copilot:wow-pre-release` | you want to release soon | update, audit, your accepted fixes, settings, seeds, debug output, sample data, docs, README, version, full tests, checklist |
 | `/dev-copilot:wow-release` | the addon is ready | one question, then bump, merge and push, CurseForge page, second check, tag |
 | `/dev-copilot:wow-health` | you want to know what is wrong with it | review, audit, issues for the findings you accept |
 | `/dev-copilot:wow-curseforge-journal` | you want new downloads and comments | release files, then comments |

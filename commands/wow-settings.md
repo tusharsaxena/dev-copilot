@@ -1,5 +1,5 @@
 ---
-description: Make a Ka0s addon's settings panel complete, well arranged and clearly worded, in one inventory and one round of rulings. Three parts, all by default. coverage finds what the addon draws and does that a player cannot change, and proposes a setting, a skin token or a fixed-by-design row for each. layout arranges pages, tabs and sections so players can find things, without moving a stored path. words checks every row's label, tooltip, units, default sentence, tails, glossary and density. review (the default, read-only on addon code, read from the code and never from screenshots) writes docs/settings/<YYYY-MM-DD>/ (01_INVENTORY, 02_FINDINGS, 03_PROPOSAL, 04_PLAN), shows one target panel and stops for the owner's rulings. apply builds only what was ruled in, test-first, with docs and smoke rows with blank Results. Checks against the fetched standard (options-ui and its neighbors, cited, never copied). A LibKa0s mode covers the library's own widgets, tabs and composed rows. Scope is the repo at the cwd, named addons, or all. Commits only when passed `commit`.
+description: Make a Ka0s addon's settings panel complete, well arranged and clearly worded, in one inventory and one round of rulings. Three parts, all by default. coverage finds what the addon draws and does that a player cannot change, and proposes a setting, a skin token or a fixed-by-design row for each. layout arranges pages, tabs and sections so players can find things, without moving a stored path. words checks every row's label, tooltip, units, default sentence, tails, glossary and density. review (the default, read-only on addon code, read from the code and never from screenshots) writes docs/settings/<YYYY-MM-DD>/ (01_INVENTORY, 02_FINDINGS, 03_PROPOSAL, 04_PLAN), shows one target panel and stops for the owner's rulings. apply builds only what was ruled in, test-first, with docs and smoke rows with blank Results. Checks against the fetched standard (options-ui and its neighbors, cited, never copied). A LibKa0s mode covers the library's own widgets, tabs and composed rows. Scope is the repo at the cwd, named addons, or all. Commits only when passed `commit`. wow-pre-release runs the review as one of its steps.
 argument-hint: [review | apply] [coverage | layout | words]... [all | <Addon>... | LibKa0s] [focus] [commit]
 allowed-tools: [Bash, Read, Write, Edit, Glob, Grep, WebFetch, AskUserQuestion]
 ---
@@ -65,6 +65,8 @@ They always run in that order, and each works on the result of the one before it
   inventory and the standards check still cover the whole panel, because a token or a shared field usually
   reaches more than one surface. A word that is both a part and a page name means the part; quote the page name
   to mean the page (`"Layout"`).
+- **`orchestrated`** and **`rulings=<file>`** mean a chain runs this command; see *Orchestrated mode*. They are not a
+  focus.
 - **`commit`** commits as each step says. Without it nothing is staged or committed: Ka0s addon `CLAUDE.md`
   files forbid committing unasked.
 
@@ -80,6 +82,7 @@ Any other word: say which one and stop.
 | `/dev-copilot:wow-revendor-libka0s` | **Picking up what the library draws and says.** A composed row keeps the library's words. A gap in one is filed on `LibKa0s`, never patched under `libs/` or overridden through the locale table. Each addon gets the fix at its next re-vendor. |
 | `/dev-copilot:wow-scaffold` | **A new addon's first panel.** |
 | `/dev-copilot:wow-screenshot-showcase` | **The CurseForge gallery.** This command never takes or reads its pictures. |
+| `/dev-copilot:wow-pre-release` | **When the review runs before a release.** Its `settings` step runs `review` over all three parts, or reuses the newest bundle when nothing has outdated it. |
 | `/dev-copilot:wow-release-checklist` | **The release check.** The blank smoke rows added here block the next release until they are passed or ruled (releasing-§2.B8), and a setting read on a hot path may owe a fresh perf run in game (releasing-§2.B11). This command never runs that check and never bumps a version. |
 
 ## Before anything — confirm this is a WoW repo
@@ -528,7 +531,7 @@ a closed bundle.
 
 | File | Holds |
 |---|---|
-| `01_INVENTORY.md` | A header (the addon and its version, the vendored LibKa0s tag, the standard version fetched, the clients, the bundles it follows), 1.1's tables, the density counts, the renderer's rules as read, and the baseline. |
+| `01_INVENTORY.md` | A header (the addon and its version, the vendored LibKa0s tag, the standard version fetched, the clients, the bundles it follows), 1.1's tables, the density counts, the renderer's rules as read, and the baseline. The standard goes on a line of its own, `- **Standard:** v<version>`: `prerelease.py holds` reads it back. |
 | `02_FINDINGS.md` | `## Coverage now` (the totals per mark and per client), `## Missing (SC)`, `## Misplaced (SL)`, `## Badly worded (SR)` by tab in draw order, `## Upstream items`, `## Side findings`, `## Taste notes`, `## For another part`, `## Carried forward`. |
 | `03_PROPOSAL.md` | The target panel, page by page, tab by tab, section by section, marking every row that is new, moved or re-worded, and what stays with the rule that fixes it; the decisions; the standards check; the trade-offs; the mockups; the fixed-by-design draft. |
 | `04_PLAN.md` | `Status:`, `Lenses:`, then `## Rulings`, `## Final layout`, `## Claude's calls` and `## Ledger`. |
@@ -706,10 +709,50 @@ is a new bundle. Report:
 Commit only with `commit`, one commit per item or group as above, each updating the ledger. Never push or merge without
 the owner's word.
 
+## Orchestrated mode
+
+With `orchestrated` in the arguments, `/dev-copilot:wow-pre-release` runs this command as its `settings` step in a
+subagent, for the addon at the cwd, with all three parts. Read *Orchestrated mode* in
+`<root>/orchestration/CONTRACT.md` and follow it, and return the result block. Running the chain is the owner's ask for
+local commits on the work branch, never for a push. What is particular to this command:
+
+- **Never ask.** Saving the questions takes the place of 1.8, and every other AskUserQuestion here has a fixed answer:
+  the parts are all three, and an open bundle is followed by a new one, as below.
+- **Does the last run still hold?** Ask `prerelease.py holds --step settings`. It holds only when no answer is waiting,
+  no commit since the newest inventory changed Lua that the review reads (this step's own work, debug lines, sample
+  data, comments and a version bump aside), and the standard's `options-ui` section still reads as it did for it.
+- **Answers first.** An answer filed under this step is the owner's ruling on that decision. Record it under
+  `## Rulings` in the bundle that asked, work out `## Final layout` from the answers together, and run `apply` on them, on
+  the branch the chain chose. Mark each one applied in the commit that builds it. *Yes* is your recommendation as shown.
+  *Fixed* is a register row. *No* is *keep*, and *leave* is *later*. A decision with no answer is not built.
+- **An answer that leads where the proposal did not** comes back as a new question, `<id>:followup`, and nothing is built
+  from a guess. The approved one stays open.
+- **Then review again.** Write a new bundle when code changed since the last inventory: start from that inventory, read
+  again only what the changed files can affect, and name the bundle it follows. Read everything when there is no
+  earlier inventory, or when the standard's section changed. With nothing changed but this step's own work, write no new bundle.
+- **Close the bundle before it.** Set `Status: closed` once its answered items are done. Decisions nobody ruled move to
+  the new bundle's `## Carried forward`, with the same question ids.
+- **Each decision is a question,** saved with `questions add --step settings`: `kind: settings`, so that the answer comes
+  back to this step, today's state and the proposed one as before and after, its consequences, a recommendation,
+  `changes_files: true` and `blocks_release: false`. Never use `kind: code` here: it would send the answer to the `fixes`
+  step.
+- **Ids that outlive a run:** `SETTINGS:<kind>:<place>`, never the bundle's `D-n`, which changes from run to run. The kind is
+  `gap` (`SETTINGS:gap:<file>:<element>`), `move` (`SETTINGS:move:<page>/<tab>`) or `words`
+  (`SETTINGS:words:<page>/<tab>`). Write the id beside its decision in `03_PROPOSAL.md`.
+- **Keep the list short.** One question per tab for its wording, one per tab or page for a new arrangement, and one per
+  element for a new setting, or per surface when its settings only make sense together. A taste note is never a
+  question. Recommend *leave* for a finding no player would notice.
+- **What the owner already settled is not asked again:** a *keep*, a *later* whose evidence has not changed, a
+  fixed-by-design row, or a finding the newest audit lists. Name the audit row beside it.
+- **Do not offer *file*.** No step may write to GitHub. A library finding is `kind: other` with `changes_files: false`;
+  a yes means reporting it on `LibKa0s`, which the main session does.
+- **A question whose finding is gone** is removed with `questions applied --id <id> --gone`.
+- **A red gate** before or after a change returns `failed` with the output.
+- **`owner_only`** lists the smoke rows added, each with its `file:line`.
+
 ## Split across agents
 
-This command is owner-run, and no orchestrator calls it. A lead may still split it the way
-`<root>/orchestration/CONTRACT.md` splits a chain: `review` up to 1.7 in a subagent, 1.8 in the main session, `apply` in
+By hand, a lead may still split this command the way `<root>/orchestration/CONTRACT.md` splits a chain: `review` up to 1.7 in a subagent, 1.8 in the main session, `apply` in
 a subagent. A subagent never asks: it returns the decisions as questions. It leaves the ledger rows for 2.6 open, and the
 main session files those issues. Nothing starts `apply` before the rulings are recorded in `04_PLAN.md`.
 

@@ -423,7 +423,7 @@ class ReleaseRefreshesTestSimData(unittest.TestCase):
 
     def test_the_chain_runs_the_release_mode_and_asks_nothing(self):
         chain = read("commands/wow-pre-release.md")
-        self.assertIn("| 6 `sim` | `wow-test-sim-mode-data` | `release` | subagent |", chain)
+        self.assertIn("| 7 `sim` | `wow-test-sim-mode-data` | `release` | subagent |", chain)
         table = chain[chain.index("| Without asking |"):chain.index("Show functions over")]
         self.assertIn("\n| Test and sim data |", table)   # the first column: done without asking
         overlay = read("profiles/wow/bump-version.md")
@@ -596,6 +596,32 @@ class SettingsSpec(unittest.TestCase):
             self.assertIn("| `/dev-copilot:%s` |" % neighbor, text)
 
 
+class SettingsInTheChain(unittest.TestCase):
+    """The `settings` step of wow-pre-release (owner ruling of 2026-12-30): every decision goes into the one
+    list, its answer comes back to the same step, and none of them holds a release back."""
+
+    def test_the_step_comes_before_everything_that_reads_the_code(self):
+        chain = read("commands/wow-pre-release.md")
+        self.assertIn("| 4 `settings` | `wow-settings` | `review` | subagent |", chain)
+        places = [chain.index("`%s` | `" % s) for s in ("fixes", "settings", "seeds", "debug", "sim", "docs", "tests")]
+        self.assertEqual(places, sorted(places))
+        self.assertIn("| Settings to add, move or word better |", chain)
+
+    def test_answers_come_back_to_the_same_step(self):
+        flat = " ".join(read("commands/wow-settings.md").split())
+        mode = flat[flat.index("## Orchestrated mode"):flat.index("## Split across agents")]
+        for needed in ("holds --step settings", "questions add --step settings", "`kind: settings`",
+                       "Never use `kind: code` here", "**Answers first.**", "`SETTINGS:<kind>:<place>`",
+                       "`blocks_release: false`", "**Never ask.**", "takes the place of 1.8"):
+            self.assertIn(needed, mode)
+        self.assertNotIn("no orchestrator calls it", flat)
+
+    def test_its_bundle_reads_back_in_the_helper(self):
+        import prerelease
+        self.assertIn("`- **Standard:** v<version>`", read("commands/wow-settings.md"))
+        self.assertTrue(prerelease.RECORD_STORES.match("docs/settings/2026-12-30/01_INVENTORY.md"))
+
+
 class DebugCoverageSpec(unittest.TestCase):
     """wow-debug-coverage (LibKa0s#173): read-only until ruled, the living standard, the roster read, ids that
     outlive a run, and gaps that come back to its own chain step."""
@@ -658,7 +684,7 @@ class DebugCoverageSpec(unittest.TestCase):
         self.assertIn("Never use `kind: code` here", mode)
         self.assertIn("**Answers first.**", mode)
         self.assertIn("`DEBUG:<kind>:<file>:<function>`", read(self.SPEC))
-        self.assertIn("| 5 `debug` | `wow-debug-coverage` | `check` | subagent |", read("commands/wow-pre-release.md"))
+        self.assertIn("| 6 `debug` | `wow-debug-coverage` | `check` | subagent |", read("commands/wow-pre-release.md"))
 
 
 class ReleaseChecklistSpec(unittest.TestCase):
