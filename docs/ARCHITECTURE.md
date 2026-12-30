@@ -82,7 +82,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   `Evidence: ForeverDB`): `status` (the newest `vYYYY.MM.DD.N` tag of
   `foreverfraddons/forever-db`, GitHub tags API then `git ls-remote`), `fetch` (the tag's TOC and Lua
   files from raw GitHub, or read-only from an install; the TOC Version check; its own reader for the
-  generated Lua; the row-count check against `meta.counts`) and `get`. It writes only to
+  generated Lua, which skips only the code files named in `CODE_FILES`; the row-count check against `meta.counts`) and `get`. It writes only to
   `${XDG_CACHE_HOME:-~/.cache}/ka0s-seeds/foreverdb/<tag>/`, never into a repo, because the data is
   GPL-3.0. `scripts/test_foreverdb.py` — its unit test, over an invented fixture, with no network.
 - `scripts/prerelease.py` — the release helper. With no subcommand it prints the mechanical half of
