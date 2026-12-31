@@ -370,8 +370,8 @@ class DocsTest(unittest.TestCase):
     def test_the_counts(self):
         text = read("docs/ARCHITECTURE.md")
         total = len(names("commands/*.md"))
-        self.assertEqual(total, 40)
-        for said in ("40 commands", "14 shared", "26 WoW-only", "6 orchestrators", "20 specialists", "13 overlays"):
+        self.assertEqual(total, 41)
+        for said in ("41 commands", "15 shared", "26 WoW-only", "6 orchestrators", "20 specialists", "13 overlays"):
             self.assertIn(said, text)
         self.assertEqual(len(names("profiles/wow/*.md")), 13)
         for name in ORCHESTRATORS + SPECIALISTS:

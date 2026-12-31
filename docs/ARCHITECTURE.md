@@ -94,6 +94,10 @@ which are **addressed by name or path** and therefore breaking to rename.
   `smoke-dirt`, and the attempt file's `questions`, `waive`, `set-version` and `set-interface`. It writes only
   `docs/pre-release-checklist/attempt.json`. `scripts/test_prerelease.py` — its unit test, over throwaway
   repos, with no network.
+- `scripts/progress.py` — the facts behind one `progress-update`: `start` records the baseline, copies itself
+  beside its state file and prints a cron expression; `tick` prints what changed since the last one (commits per
+  repo, agents finished, running or silent) in at most five short lines. It writes only its state file and that
+  copy. `scripts/test_progress.py` — its unit test, over an invented session folder and throwaway repos.
 - `orchestration/` — what the six orchestrators share. `CONTRACT.md` is how the main session runs a chain, and
   what `orchestrated` means in a specialist's arguments. `wow-chain.js` is the one Workflow script; the main
   session launches a scratchpad copy of it, because the tool refuses a path inside the plugin folder. Claude Code
@@ -139,10 +143,10 @@ which are **addressed by name or path** and therefore breaking to rename.
   and carrying no README rule, the checklist running it as B16 (B13 left to doc drift outside the README) and
   the one-part README editors pointing at it, `releasing-§2.B14` owed until the bump is merged and pushed, and
   that the library half of `bump-version`, its generic spec and `finalize`'s docs step kept their full gates.
-- `commands/*.md` — slash-command specs (`/dev-copilot:<name>`), **40 commands**, each also invocable as a Skill
+- `commands/*.md` — slash-command specs (`/dev-copilot:<name>`), **41 commands**, each also invocable as a Skill
   of the same name:
-  - **14 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
-    `execution-status`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
+  - **15 shared**: `diff`, `commit`, `sync-docs`, `review`, `run-tests`, `bump-version`, `finalize`,
+    `execution-status`, `progress-update`, `issue-add`, `issue-audit`, `issue-triage`, `issue-details`,
     `issue-fetch-all`, `issue-summary`. Generic core; WoW behavior in an overlay.
   - **26 WoW-only**, with no overlay. Each opens with a guard step: a refusal, or for `wow-new-addon` and
     `wow-scaffold` a nesting check. `docs/wow-skills.md` says what each does.
@@ -163,7 +167,7 @@ which are **addressed by name or path** and therefore breaking to rename.
   rotation rather than addons alone).
 - `profiles/wow/*.md` — **13 overlays** for WoW: one per shared command that has WoW deltas
   (`bump-version`, `commit`, `diff`, `finalize`, the six `issue-*`, `run-tests`, `sync-docs`) plus
-  `agent-review.md` for the review agent. `review` (the wrapper) and `execution-status` have none.
+  `agent-review.md` for the review agent. `review` (the wrapper), `execution-status` and `progress-update` have none.
   Read by the matching base's Step 0, only when the profile is `wow`.
 - `hooks/hooks.json` — registers both hooks: `PreToolUse(Bash)` → `scripts/bounded-runs-hook.sh` and
   `PostToolUse(Write|Edit|MultiEdit)` → `scripts/normalize-eol.sh`, each by
@@ -272,6 +276,9 @@ a breaking change (a major version bump), not a refactor:
   `wow-scaffold`, `wow-revendor-standards`, `wow-settings`, `wow-release-checklist`,
   `wow-debug-coverage`, `wow-test-sim-mode-data` and `wow-readme` hard-stop without it, and so does the chain that runs one; `review` degrades and says so.
   The `issue-*` family stops without an authenticated `gh`.
+- **`progress-update` reads Claude Code's own session folder,** whose layout is not documented (workflow journals,
+  subagent transcripts and their `.meta.json`). `progress.py` leaves out what it cannot read, so a layout change
+  costs detail and never an error. Its timer fires only between turns and ends with the session.
 - **A chain is run by the main session, not by code.** `wow-chain.js` orders the agents and `prerelease.py` decides
   what may be released, and both are tested. Following `CONTRACT.md` is judgment: which answers were given, when to
   stop. Without the Workflow tool the steps run one after another with `Task`.
@@ -301,7 +308,7 @@ tree of executable specs, or a single row for a frozen store.
 | `docs/ARCHITECTURE.md` | This file, the hub |
 | `LICENSE` | MIT |
 | `docs/wow-skills.md` | Every WoW skill, each chain, which one to run, and what they need |
-| `commands/*.md` (40 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
+| `commands/*.md` (41 files) | Slash-command specs: executable instructions Claude Code runs, not documentation |
 | `agents/*.md` (2 files) | Subagent specs: executable, not documentation |
 | `profiles/wow/*.md` (13 files) | WoW overlays read by the bases' Step 0: executable, not documentation |
 | `orchestration/CONTRACT.md` | How the main session runs a chain: executable, not documentation |
